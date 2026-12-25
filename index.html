@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b6e2f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Τα Πάντα Όλα">
+<title>Τα Πάντα Όλα</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="lock" class="lock hidden">
+  <div class="lock-card">
+    <img src="icon.svg" alt="" class="lock-icon">
+    <h1>Τα Πάντα Όλα</h1>
+    <p>Βάλε το PIN σου για να ανοίξεις την εφαρμογή.</p>
+    <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" maxlength="12">
+    <button id="pinUnlock" class="btn primary big">Ξεκλείδωμα</button>
+    <p id="pinError" class="error"></p>
+  </div>
+</div>
+
+<header id="topbar" class="topbar hidden">
+  <button id="backBtn" class="icon-btn hidden" aria-label="Πίσω">‹</button>
+  <div class="top-title">
+    <img src="icon.svg" alt="">
+    <div><strong id="pageTitle">Τα Πάντα Όλα</strong><span id="pageSub"></span></div>
+  </div>
+  <button id="searchBtn" class="icon-btn" aria-label="Αναζήτηση">⌕</button>
+</header>
+
+<main id="view" class="view hidden"></main>
+
+<nav id="tabbar" class="tabbar hidden" aria-label="Κύρια πλοήγηση">
+  <button data-nav="home"><span>⌂</span>Αρχική</button>
+  <button data-nav="calendar"><span>▦</span>Ημερολόγιο</button>
+  <button data-nav="lists"><span>✓</span>Λίστες</button>
+  <button data-nav="matches"><span>●</span>Αγώνες</button>
+  <button data-nav="more"><span>•••</span>Περισσότερα</button>
+</nav>
+
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

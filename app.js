@@ -1,0 +1,1368 @@
+'use strict';
+/* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
+const LS_KEY = 'ta-panta-ola-state-v1';
+const $ = (s, el) => (el || document).querySelector(s);
+const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const dstr = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const todayStr = () => dstr(new Date());
+const parseD = (s) => { const p = String(s || '').split('-').map(Number); return p.length === 3 ? new Date(p[0], p[1] - 1, p[2]) : null; };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const daysBetween = (a, b) => Math.round((parseD(b) - parseD(a)) / 86400000);
+const MONTHS = ['Ιανουάριος','Φεβρουάριος','Μάρτιος','Απρίλιος','Μάιος','Ιούνιος','Ιούλιος','Αύγουστος','Σεπτέμβριος','Οκτώβριος','Νοέμβριος','Δεκέμβριος'];
+const MONTHS_GEN = ['Ιανουαρίου','Φεβρουαρίου','Μαρτίου','Απριλίου','Μαΐου','Ιουνίου','Ιουλίου','Αυγούστου','Σεπτεμβρίου','Οκτωβρίου','Νοεμβρίου','Δεκεμβρίου'];
+const DAYS = ['Κυριακή','Δευτέρα','Τρίτη','Τετάρτη','Πέμπτη','Παρασκευή','Σάββατο'];
+const fmtDate = (s) => { const d = parseD(s); return d ? d.getDate() + ' ' + MONTHS_GEN[d.getMonth()] + ' ' + d.getFullYear() : ''; };
+const fmtDateShort = (s) => { const d = parseD(s); return d ? DAYS[d.getDay()].slice(0, 3) + ' ' + d.getDate() + '/' + (d.getMonth() + 1) : ''; };
+const money = (n) => (Number(n) || 0).toLocaleString('el-GR', { style: 'currency', currency: 'EUR' });
+const relDay = (s) => {
+  const n = daysBetween(todayStr(), s);
+  if (n === 0) return 'σήμερα'; if (n === 1) return 'αύριο'; if (n === -1) return 'χθες';
+  return n > 0 ? 'σε ' + n + ' μέρες' : 'πριν ' + (-n) + ' μέρες';
+};
+
+const DEFAULT_STATE = {
+  version: 1,
+  items: [], habits: [], habitLogs: {}, goals: [], expenses: [], shopping: [],
+  birthdays: [], journal: {}, photos: {}, countdowns: [], bills: [], docs: [],
+  tickets: [], customPhrases: [], savedPhrases: [], phraseIndex: null,
+  newsTopics: [],
+  settings: {
+    pinHash: '', budget: 0, lat: 37.9838, lon: 23.7275, place: 'Αθήνα',
+    notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
+    birthdayLeadDays: 3
+  },
+  cache: { weather: null, matches: null, standings: null, news: {}, ts: {} }
+};
+let S = loadState();
+function loadState() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    const parsed = JSON.parse(raw);
+    const merged = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
+    merged.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings)), parsed.settings || {});
+    merged.settings.notif = Object.assign({}, DEFAULT_STATE.settings.notif, (parsed.settings || {}).notif || {});
+    merged.cache = Object.assign({ weather: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
+    return merged;
+  } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_STATE)); }
+}
+function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { toast('Δεν χωράει άλλο στο κινητό — κάνε αντίγραφο ασφαλείας.'); } }
+
+let toastTimer = null;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+}
+
+/* ---------- Greek holidays + Orthodox Easter ---------- */
+function orthodoxEaster(year) {
+  const a = year % 4, b = year % 7, c = year % 19;
+  const d = (19 * c + 15) % 30;
+  const e = (2 * a + 4 * b - d + 34) % 7;
+  const month = Math.floor((d + e + 114) / 31);
+  const day = ((d + e + 114) % 31) + 1;
+  return addDays(new Date(year, month - 1, day), 13); // Julian -> Gregorian
+}
+function holidaysOfYear(year) {
+  const easter = orthodoxEaster(year);
+  const list = [
+    [year + '-01-01', 'Πρωτοχρονιά'], [year + '-01-06', 'Θεοφάνια'],
+    [year + '-03-25', 'Εικοστή Πέμπτη Μαρτίου'], [year + '-05-01', 'Πρωτομαγιά'],
+    [year + '-08-15', 'Κοίμηση της Θεοτόκου'], [year + '-10-28', 'Ημέρα του Όχι'],
+    [year + '-12-25', 'Χριστούγεννα'], [year + '-12-26', 'Σύναξη Θεοτόκου']
+  ];
+  const movable = [
+    [-48, 'Καθαρά Δευτέρα'], [-2, 'Μεγάλη Παρασκευή'], [-1, 'Μεγάλο Σάββατο'],
+    [0, 'Κυριακή του Πάσχα'], [1, 'Δευτέρα του Πάσχα'], [49, 'Πεντηκοστή'], [50, 'Αγίου Πνεύματος']
+  ];
+  movable.forEach(([off, name]) => list.push([dstr(addDays(easter, off)), name]));
+  const map = {};
+  list.forEach(([d, n]) => { map[d] = map[d] ? map[d] + ' · ' + n : n; });
+  return map;
+}
+let holidayCache = {};
+const holidayOn = (dateStr) => {
+  const y = Number(dateStr.slice(0, 4));
+  if (!holidayCache[y]) holidayCache[y] = holidaysOfYear(y);
+  return holidayCache[y][dateStr] || '';
+};
+
+/* ---------- Greek name days (fixed + movable) ---------- */
+const NAME_DAYS = {
+'01-01':'Βασίλης, Βασιλική','01-02':'Σεραφείμ','01-05':'Θεόπεμπτος, Συγκλητική','01-06':'Φώτης, Φωτεινή, Ιορδάνης, Θεοφάνης',
+'01-07':'Γιάννης, Ιωάννης, Ιωάννα, Πρόδρομος','01-11':'Θεοδόσιος','01-12':'Τατιανή','01-14':'Νίνα','01-17':'Αντώνης, Αντωνία',
+'01-18':'Αθανάσιος, Κύριλλος','01-19':'Μακάριος','01-20':'Ευθύμιος, Ευθυμία','01-21':'Μάξιμος, Νεόφυτος','01-22':'Αναστάσιος, Αναστασία, Τιμόθεος',
+'01-23':'Αγαθάγγελος','01-24':'Ξένη','01-25':'Γρηγόρης, Γρηγορία','01-26':'Ξενοφών','01-27':'Χρυσόστομος','01-28':'Παλλάδιος, Χάρις',
+'01-30':'Τρεις Ιεράρχες','01-31':'Ευδοξία, Κύρος','02-01':'Τρύφων','02-02':'Υπαπαντή','02-03':'Συμεών, Άννα','02-04':'Ισίδωρος',
+'02-05':'Αγάθη','02-06':'Φώτιος','02-07':'Παρθένιος','02-08':'Ζαχαρίας','02-09':'Νικηφόρος','02-10':'Χαράλαμπος, Χαραλαμπία',
+'02-11':'Βλάσης, Βλασία','02-12':'Μελέτιος','02-13':'Πρίσκιλλα','02-14':'Βαλεντίνος','02-16':'Πάμφιλος','02-17':'Θεόδωρος, Θεοδώρα',
+'02-19':'Φιλοθέη','02-20':'Λέων','02-22':'Ανθούσα','02-23':'Πολύκαρπος','02-24':'Ιωάννης Πρόδρομος','02-26':'Φωτεινή (Σαμαρείτιδα)',
+'02-28':'Μαριάννα','03-01':'Ευδοκία','03-02':'Ευθαλία','03-03':'Κλεόνικος','03-04':'Γεράσιμος','03-07':'Ευγένιος','03-08':'Θεοφύλακτος',
+'03-09':'Σαράντα Μάρτυρες','03-11':'Σωφρόνιος','03-12':'Θεοφάνης','03-13':'Λέανδρος','03-15':'Αγάπιος','03-17':'Αλέξιος',
+'03-19':'Χρυσάνθη, Δαρεία','03-20':'Κλαυδία','03-21':'Βήσσα','03-23':'Λουκάς','03-24':'Αρτέμων','03-25':'Ευάγγελος, Ευαγγελία, Άγγελος, Αγγελική',
+'03-26':'Πούλιος','03-27':'Λυδία, Ματρώνα','03-31':'Υπάτιος','04-01':'Μαρία η Αιγυπτία','04-03':'Νικήτας','04-04':'Θεόδουλος',
+'04-05':'Κλαύδιος','04-06':'Ευτύχιος','04-07':'Καλλιόπη','04-08':'Ηρωδίων','04-09':'Ευψύχιος','04-10':'Ηρακλής, Μιλτιάδης',
+'04-12':'Ακάκιος','04-13':'Γερόντιος','04-14':'Αριστάρχος','04-15':'Λεωνίδας','04-16':'Γαληνή, Χιονία','04-17':'Μακάριος',
+'04-19':'Αγαθάγγελος','04-20':'Ζακχαίος','04-22':'Νέαρχος, Ναθαναήλ','04-23':'Γιώργος, Γεώργιος, Γεωργία','04-24':'Ελισάβετ',
+'04-25':'Μάρκος, Νίκη','04-26':'Βασιλεύς','04-27':'Συμεών','04-28':'Μέμνων','04-29':'Ιάσων, Σωσίπατρος','04-30':'Ιάκωβος',
+'05-01':'Ιερεμίας, Τάμαρα','05-02':'Αθανάσιος','05-03':'Τιμόθεος, Μαύρα','05-04':'Πελαγία','05-05':'Ειρήνη, Ειρηναίος, Εφραίμ',
+'05-06':'Σεραφείμ','05-07':'Ακάκιος','05-08':'Ιωάννης Θεολόγος','05-09':'Χριστόφορος, Ησαΐας','05-10':'Σίμων','05-11':'Μεθόδιος, Κύριλλος',
+'05-12':'Επιφάνιος','05-13':'Γλυκερία','05-14':'Θεράπων, Ισίδωρος','05-15':'Αχίλλειος, Παχώμιος','05-16':'Θεόδωρος','05-17':'Ανδρόνικος, Ιουνία',
+'05-18':'Ιουλία','05-19':'Πατρίκιος','05-20':'Λυδία','05-21':'Κωνσταντίνος, Κωνσταντίνα, Ελένη, Έλενα','05-22':'Αιμίλιος',
+'05-23':'Μιχαήλ','05-24':'Συμεών','05-25':'Ιωάννης Πρόδρομος','05-26':'Αλφαίος','05-27':'Ιωάννης ο Ρώσος','05-28':'Ευτυχία',
+'05-29':'Θεοδοσία','05-30':'Εμμέλεια','05-31':'Ερμείας','06-01':'Ιουστίνος','06-02':'Νικηφόρος','06-03':'Ιερίας','06-04':'Μάρθα',
+'06-05':'Δωρόθεος','06-06':'Ιλαρίων','06-07':'Παναγής','06-08':'Καλλιόπη','06-09':'Ροδάνθη','06-11':'Βαρθολομαίος, Βαρνάβας',
+'06-12':'Ονούφριος','06-13':'Ακυλίνα','06-14':'Ελισαίος','06-15':'Αυγουστίνος, Μόνικα','06-16':'Τύχων','06-17':'Ισαύρος',
+'06-18':'Λεόντιος','06-19':'Ζώσιμος, Παΐσιος','06-20':'Μεθόδιος','06-21':'Ιουλιανός','06-22':'Ευσέβιος','06-23':'Αριστοκλής',
+'06-24':'Ιωάννης Πρόδρομος','06-25':'Φεβρωνία','06-26':'Δαβίδ','06-27':'Σαμψών','06-28':'Κύρος','06-29':'Πέτρος, Παύλος, Πετρούλα, Παυλίνα',
+'06-30':'Απόστολος, Αποστολία','07-01':'Κοσμάς, Δαμιανός, Ανάργυρος','07-02':'Βλαχέρνα','07-03':'Υάκινθος','07-04':'Ανδρέας Κρήτης',
+'07-05':'Λαμπαδός','07-06':'Σισώης','07-07':'Κυριακή','07-08':'Προκόπης','07-09':'Παγκράτιος','07-11':'Ευφημία, Όλγα',
+'07-12':'Βερονίκη','07-13':'Σάρα','07-14':'Νικόδημος','07-15':'Κήρυκος, Ιουλίττα, Βλαδίμηρος','07-16':'Αθηνογένης',
+'07-17':'Μαρίνα, Μαργαρίτα','07-18':'Αιμιλιανός','07-19':'Μακρίνα','07-20':'Ηλίας, Ηλιάνα','07-22':'Μαγδαληνή, Μαριλένα',
+'07-23':'Φωκάς','07-24':'Χριστίνα','07-25':'Άννα, Ευπραξία','07-26':'Παρασκευή, Ερμόλαος','07-27':'Παντελής, Παντελεήμων',
+'07-28':'Ειρήνη Χρυσοβαλάντου, Ακάκιος','07-29':'Καλλίνικος, Θεοδώρα','07-30':'Σίλας, Σιλουανός','07-31':'Ευδόκιμος, Ιωσήφ',
+'08-01':'Ελέσσα, Σολομονή','08-02':'Ιουστινιανός','08-03':'Σαλώμη','08-04':'Εξακουστοδιανός','08-05':'Ευσίγνιος','08-06':'Σωτήρης, Σωτηρία, Σωτήριος',
+'08-07':'Δομέτιος','08-08':'Τριαντάφυλλος, Τριανταφυλλιά','08-09':'Ματθίας','08-10':'Λαυρέντιος, Ιππόλυτος','08-11':'Εύπλους',
+'08-12':'Φώτιος','08-13':'Μάξιμος','08-14':'Μαρκέλλα','08-15':'Μαρία, Μαριάννα, Μάριος, Δέσποινα, Παναγιώτης, Παναγιώτα',
+'08-16':'Σταμάτης, Σταματία, Σαράντης','08-17':'Λευκοθέα, Μύρων','08-18':'Αρσένιος, Φλώρος, Λαύρος','08-19':'Ανδρέας Στρατηλάτης',
+'08-20':'Σαμουήλ, Ηλιόδωρος','08-21':'Θαδδαίος, Βάσσα','08-22':'Αγαθόνικος','08-23':'Ειρηναίος','08-24':'Ευτύχιος, Κοσμάς Αιτωλός',
+'08-25':'Βαρθολομαίος, Τίτος','08-26':'Ναταλία, Αδριανός','08-27':'Φανούριος, Φανή','08-28':'Δάμων','08-29':'Ιωάννης Πρόδρομος',
+'08-30':'Αλέξανδρος, Αλεξάνδρα','08-31':'Τίμη Ζώνη Θεοτόκου','09-01':'Αθηνά, Αδαμάντιος, Ελπινίκη, Θεανώ, Κλεοπάτρα, Μαργαρίτα, Μελπομένη, Σαπφώ, Συμεών',
+'09-02':'Μάμας','09-03':'Άνθιμος, Αρίστη, Αριστείδης, Πολύδωρος','09-04':'Ερμιόνη, Μωυσής, Ροζαλία','09-05':'Ζαχαρίας, Ελισάβετ',
+'09-06':'Ευδόξιος','09-07':'Σώζων','09-08':'Δέσποινα, Μαρία, Μαριάννα, Παναγιώτης, Παναγιώτα, Τσαμπίκος','09-09':'Ιωακείμ, Άννα',
+'09-10':'Κλήμης, Μηνοδώρα, Μητροδώρα, Νυμφοδώρα','09-11':'Ευανθία, Θεοδώρα','09-12':'Αυτόνομος','09-13':'Αριστείδης, Κορνήλιος',
+'09-14':'Σταύρος, Σταυρούλα, Θεοκλής','09-15':'Βησσαρίων, Νικήτας','09-16':'Ευφημία, Λουντμίλα','09-17':'Σοφία, Πίστη, Ελπίδα, Αγάπη',
+'09-18':'Αριάδνη, Κάστωρ','09-19':'Σάββατος','09-20':'Ευστάθιος, Θεοπίστη','09-21':'Ιωνάς','09-22':'Φωκάς, Λουίζα',
+'09-23':'Ξανθίππη, Πολυξένη, Ραΐς','09-24':'Θέκλα, Μυρσίνη, Μυρτώ, Περσεφόνη','09-25':'Ευφροσύνη, Φροσύνη','09-26':'Ιωάννης Θεολόγος',
+'09-27':'Ακυλίνα, Καλλίστρατος','09-28':'Χαρίτων','09-29':'Κυριάκος','09-30':'Στρατόνικος','10-01':'Ανανίας, Ρωμανός, Θηρεσία',
+'10-02':'Κυπριανός, Ιουστίνη','10-03':'Διονύσιος Αρεοπαγίτης','10-04':'Ιερόθεος, Βερίνα','10-05':'Χαριτίνη, Μεθοδία',
+'10-06':'Θωμάς','10-07':'Σέργιος, Βάκχος, Πολυχρόνης','10-08':'Πελαγία','10-09':'Ιάκωβος Αλφαίου','10-10':'Ευλάμπιος, Ευλαμπία',
+'10-11':'Φίλιππος, Θεοφάνης','10-12':'Ανδρόμαχος, Συμεών','10-13':'Χρυσή, Αγαθονίκη','10-14':'Γερβάσιος, Ναζάριος',
+'10-15':'Λουκιανός','10-16':'Λογγίνος','10-17':'Αντίγονος, Ωσηέ','10-18':'Λουκάς, Μαρίνος','10-19':'Κλεοπάτρα, Φήλιξ',
+'10-20':'Αρτέμιος, Γεράσιμος, Κερασία','10-21':'Ορσαλία, Σωκράτης, Χριστόδουλος','10-22':'Αβέρκιος','10-23':'Ιάκωβος Αδελφόθεος',
+'10-24':'Σεβαστιανή','10-25':'Χρυσάνθη, Ταβιθά','10-26':'Δημήτρης, Δημητρία, Δήμητρα','10-27':'Νέστορας','10-28':'Ευνίκη',
+'10-29':'Αβραάμ, Μελχισεδέκ','10-30':'Ζηνοβία, Ζηνόβιος, Αστέριος, Κλεόπας','10-31':'Αμπλία, Στάχης','11-01':'Κοσμάς, Δαμιανός, Ανάργυρος, Δαβίδ',
+'11-02':'Ακίνδυνος, Ελπιδοφόρος','11-03':'Ακεψιμάς, Ιωσήφ','11-04':'Ιωαννίκιος','11-05':'Γαλακτίων, Επιστήμη','11-06':'Λεονάρδος',
+'11-07':'Θεμέλη, Θεόδοτος','11-08':'Μιχάλης, Μιχαήλ, Μιχαέλα, Γαβριήλ, Γαβριέλα, Ραφαήλ, Ραφαέλα, Άγγελος, Αγγελική, Στέλιος, Σταμάτης, Σταματία, Σεραφείμ, Ταξιάρχης',
+'11-09':'Νεκτάριος, Θεοκτίστη, Μαύρα','11-10':'Αρσένιος, Ηρωδίων, Μίλος, Ορέστης, Ροδίων, Σωσίπατρος','11-11':'Βίκτωρ, Βικτώρια, Μηνάς, Δράκων',
+'11-12':'Νείλος','11-13':'Χρυσόστομος, Δαμασκηνός','11-14':'Γρηγόρης Παλαμάς, Φίλιππος','11-15':'Ελπίδιος, Λεοπόλδος',
+'11-16':'Ματθαίος, Ιφιγένεια','11-17':'Γεννάδιος','11-18':'Πλάτων, Ρωμανός','11-19':'Αβδιού','11-20':'Δεναχίς, Γρηγόρης Δεκαπολίτης',
+'11-21':'Μαρία, Μαριάννα, Μάριος, Δέσποινα, Παναγιώτης, Παναγιώτα, Σουλτάνα, Βιργινία','11-22':'Βαλέρια, Κικιλία, Φιλήμων',
+'11-23':'Αμφιλόχιος, Έλενος','11-24':'Κλήμης, Ερσογένης','11-25':'Αικατερίνη, Κατερίνα, Μερκούριος','11-26':'Νίκων, Στυλιανός, Στέλιος, Στέλλα',
+'11-27':'Ιάκωβος Πέρσης','11-28':'Ειρήναρχος','11-29':'Φαίδρα, Φιλομένη','11-30':'Ανδρέας, Ανδριανή, Ανδρονίκη',
+'12-01':'Αρετή, Θεόκλητος, Ναούμ, Φιλάρετος','12-02':'Μερόπη, Σολομών, Πορφύριος','12-03':'Γλυκέριος','12-04':'Βαρβάρα, Σεραφείμ',
+'12-05':'Σάββας, Διογένης','12-06':'Νίκος, Νικόλαος, Νικολέτα','12-07':'Αμβρόσιος','12-08':'Πατάπιος','12-09':'Άννα, Σωσθένης',
+'12-10':'Μηνάς, Ερμογένης','12-11':'Δανιήλ, Λεόντιος','12-12':'Σπύρος, Σπυρίδων, Σπυριδούλα','12-13':'Ευστράτιος, Ευγενία, Λουκία',
+'12-14':'Αρριανός, Λεύκιος','12-15':'Ελευθέριος, Ελευθερία, Ανθή, Σωσσάνα','12-16':'Θεοφανώ, Μόδεστος','12-17':'Δανιήλ, Διονύσιος, Ιακώς',
+'12-18':'Σεβαστιανός, Φλώρος','12-19':'Αγλαΐα','12-20':'Ιγνάτιος','12-21':'Θεμιστοκλής, Ιουλιανή','12-22':'Αναστασία, Νατάσα, Ζωήλος',
+'12-23':'Νήφων','12-24':'Ευγενία','12-25':'Χρήστος, Χριστίνα, Χριστόφορος, Εμμανουήλ, Μανώλης','12-26':'Εμμανουήλ, Μανώλης, Παναγιώτης, Παναγιώτα',
+'12-27':'Στέφανος, Στεφανία','12-28':'Δόμνα, Μυγδόνιος','12-29':'Θαδδαίος','12-30':'Ανύσιος, Φιλέταιρος','12-31':'Μελανία'
+};
+function nameDaysOn(dateStr) {
+  const out = [];
+  const fixed = NAME_DAYS[dateStr.slice(5)];
+  if (fixed) out.push(fixed);
+  const d = parseD(dateStr);
+  const easter = orthodoxEaster(d.getFullYear());
+  const off = Math.round((d - easter) / 86400000);
+  const movable = { '-8': 'Λάζαρος', '-7': 'Βάιος, Βαΐα, Δάφνη', '1': 'Αναστάσιος, Αναστασία, Λάμπρος, Λαμπρινή, Πασχάλης, Πασχαλία', '5': 'Ζωή, Ζωής, Πηγή', '39': 'Αναλήψεως', '50': 'Τριάδα, Κορίνα' };
+  if (movable[off]) out.push(movable[off]);
+  // St George moves to Easter Monday when 23/4 falls in Lent/Holy Week
+  if (dateStr.slice(5) === '04-23' && d < easter) out.length = 0;
+  if (off === 1 && parseD(d.getFullYear() + '-04-23') < easter) out.push('Γιώργος, Γεώργιος, Γεωργία');
+  return out.join(' · ');
+}
+
+/* ---------- Phrases & songs ---------- */
+const PHRASES = [
+  'Η μέρα σου ξεκινάει τώρα. Κάν’ την να αξίζει.',
+  'Μικρά βήματα κάθε μέρα, μεγάλα αποτελέσματα στο τέλος.',
+  'Δεν χρειάζεται να είσαι τέλειος. Χρειάζεται να συνεχίζεις.',
+  'Ό,τι κι αν γίνει σήμερα, εσύ αποφασίζεις πώς θα αντιδράσεις.',
+  'Η πειθαρχία είναι να κάνεις αυτό που πρέπει, ακόμα κι όταν δεν έχεις όρεξη.',
+  'Ξεκίνα πριν νιώσεις έτοιμος. Η ετοιμότητα έρχεται στην πορεία.',
+  'Ένα πράγμα τη φορά. Έτσι χτίζονται όλα.',
+  'Η καλή μέρα φαίνεται από το πρωί — φτιάξ’ την εσύ.',
+  'Μην συγκρίνεσαι με τους άλλους. Συγκρίσου με τον χθεσινό εαυτό σου.',
+  'Όσο δύσκολο κι αν φαίνεται, έχεις περάσει και χειρότερα.',
+  'Η συνέπεια κερδίζει το ταλέντο όταν το ταλέντο δεν δουλεύει.',
+  'Κάνε σήμερα αυτό που ο αυριανός εαυτός σου θα σε ευχαριστήσει.',
+  'Δεν υπάρχει αποτυχία, μόνο μαθήματα.',
+  'Πίστεψε στη διαδικασία, ακόμα κι όταν δεν βλέπεις αποτέλεσμα.',
+  'Η ενέργειά σου είναι πολύτιμη. Δώσ’ την σε ό,τι αξίζει.',
+  'Σήμερα είναι μια καλή μέρα για να ξεκινήσεις.',
+  'Ό,τι δεν σε σκοτώνει, σε κάνει πιο δυνατό.',
+  'Η υπομονή είναι δύναμη.',
+  'Μην περιμένεις την τέλεια στιγμή. Πάρε τη στιγμή και κάν’ την τέλεια.',
+  'Το μυστικό είναι να μην τα παρατάς.',
+  'Κάθε πρωί είναι μια δεύτερη ευκαιρία.',
+  'Δούλεψε σιωπηλά, άσε την επιτυχία να κάνει θόρυβο.',
+  'Είσαι πιο δυνατός απ’ όσο νομίζεις.',
+  'Η ζωή είναι 10% τι σου συμβαίνει και 90% πώς αντιδράς.',
+  'Στόχευσε ψηλά, ακόμα κι αν αστοχήσεις θα πέσεις ανάμεσα στ’ αστέρια.',
+  'Ένα χαμόγελο αλλάζει τη μέρα — και τη δική σου και των άλλων.',
+  'Προχώρα, ακόμα κι αν είναι με μικρά βήματα.',
+  'Η ευγνωμοσύνη μετατρέπει ό,τι έχουμε σε αρκετό.',
+  'Μην αφήνεις το χθες να σου κλέψει το σήμερα.',
+  'Κάνε το καλό και ρίξ’ το στον γιαλό.',
+  'Όποιος θέλει, βρίσκει τρόπο. Όποιος δεν θέλει, βρίσκει δικαιολογία.'
+];
+const SONGS = [
+  ['Άξιον Εστί','Μίκης Θεοδωράκης'],['Ζεϊμπέκικο της Ευδοκίας','Μάνος Λοΐζος'],['Το παλιό μου παλτό','Χάρις Αλεξίου'],
+  ['Μη μου μιλάς για καλοκαίρια','Σωκράτης Μάλαμας'],['Θα πιω απόψε το φεγγάρι','Μάνος Λοΐζος'],['Όλα σε θυμίζουν','Χάρις Αλεξίου'],
+  ['Τα παιδιά του Πειραιά','Μελίνα Μερκούρη'],['Συννεφιασμένη Κυριακή','Βασίλης Τσιτσάνης'],['Φραγκοσυριανή','Μάρκος Βαμβακάρης'],
+  ['Άντρα μου πάει','Στέλιος Καζαντζίδης'],['Υπάρχω','Στέλιος Καζαντζίδης'],['Μη μου θυμώνεις μάτια μου','Γιώργος Νταλάρας'],
+  ['Το μέλλον','Νίκος Πορτοκάλογλου'],['Θάλασσα','Σωκράτης Μάλαμας'],['Πρωινό τσιγάρο','Νότης Σφακιανάκης'],
+  ['Ένα γράμμα','Μίλτος Πασχαλίδης'],['Σαν τον μετανάστη','Δημήτρης Μητροπάνος'],['Ρόζα','Δημήτρης Μητροπάνος'],
+  ['Bohemian Rhapsody','Queen'],['Hotel California','Eagles'],['Imagine','John Lennon'],['Hey Jude','The Beatles'],
+  ['Sweet Child O Mine','Guns N Roses'],['Billie Jean','Michael Jackson'],['One','U2'],['Wonderwall','Oasis'],
+  ['Hallelujah','Leonard Cohen'],['Perfect','Ed Sheeran'],['Levitating','Dua Lipa'],['Blinding Lights','The Weeknd']
+];
+const dayOfYear = (d) => Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
+function phraseOfDay() {
+  const all = PHRASES.concat(S.customPhrases);
+  if (S.phraseIndex != null && all[S.phraseIndex]) return all[S.phraseIndex];
+  return all[dayOfYear(new Date()) % all.length];
+}
+function songOfDay() { return SONGS[dayOfYear(new Date()) % SONGS.length]; }
+
+/* ---------- Navigation ---------- */
+let route = 'home';
+let routeArg = null;
+const TITLES = {
+  home: ['Τα Πάντα Όλα', ''], calendar: ['Ημερολόγιο', 'Μήνας · Εβδομάδα · Χρονιά'],
+  lists: ['Λίστες', 'Εκκρεμότητες και σημειώσεις'], matches: ['Αγώνες', 'Παναθηναϊκός και πρωταθλήματα'],
+  more: ['Περισσότερα', 'Όλες οι ενότητες'], briefing: ['Πρωινή σύνοψη', 'Η μέρα σου με μια ματιά'],
+  weather: ['Καιρός', 'Σήμερα και αύριο'], news: ['Ειδήσεις', 'Παναθηναϊκός · Ελλάδα · θέματα σου'],
+  goals: ['Στόχοι', 'Πρόοδος και προθεσμίες'], money: ['Χρήματα', 'Έξοδα · προϋπολογισμός · λογαριασμοί'],
+  shopping: ['Ψώνια', 'Λίστα αγορών'], people: ['Γενέθλια και γιορτές', 'Μην ξεχάσεις κανέναν'],
+  habits: ['Συνήθειες', 'Σερί και καθημερινή πρόοδος'], journal: ['Ημερολόγιο ημέρας', 'Διάθεση και φωτογραφία'],
+  countdowns: ['Αντίστροφες μετρήσεις', 'Πόσες μέρες μένουν'], docs: ['Έγγραφα', 'Λήξεις σημαντικών εγγράφων'],
+  tickets: ['Εισιτήρια και εκδρομές', 'Υπενθυμίσεις για αγώνες και ταξίδια'],
+  review: ['Ανασκόπηση', 'Μήνας και χρονιά σε αριθμούς'], search: ['Αναζήτηση', 'Σε όλα όσα έχεις γράψει'],
+  settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή']
+};
+function go(r, arg) {
+  route = r; routeArg = arg || null;
+  const t = TITLES[r] || TITLES.home;
+  $('#pageTitle').textContent = t[0]; $('#pageSub').textContent = t[1];
+  $('#backBtn').classList.toggle('hidden', ['home','calendar','lists','matches','more'].includes(r));
+  $$('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.nav === r));
+  window.scrollTo(0, 0);
+  render();
+}
+function render() {
+  const v = $('#view');
+  const fn = VIEWS[route] || VIEWS.home;
+  v.innerHTML = fn();
+  if (AFTER[route]) AFTER[route]();
+}
+const VIEWS = {};
+const AFTER = {};
+
+/* ---------- Shared bits ---------- */
+const TYPE_LABEL = { todo: 'Να μην ξεχάσω', reply: 'Να απαντήσω', note: 'Σημείωση', interest: 'Με ενδιαφέρει' };
+const pendingItems = () => S.items.filter((i) => !i.done);
+const dueToday = () => pendingItems().filter((i) => i.date && i.date <= todayStr());
+function itemHTML(i) {
+  const overdue = i.date && i.date < todayStr() && !i.done;
+  return '<div class="item' + (i.done ? ' done' : '') + '">' +
+    '<button class="check' + (i.done ? ' done' : '') + '" data-act="toggle-item" data-id="' + i.id + '" aria-label="Ολοκλήρωση">' + (i.done ? '✓' : '') + '</button>' +
+    '<div class="grow"><div class="title">' + (i.pinned ? '📌 ' : '') + esc(i.title) + '</div>' +
+    '<div>' + (i.important ? '<span class="pill red">Σημαντικό</span>' : '') +
+    '<span class="pill grey">' + esc(TYPE_LABEL[i.type] || 'Σημείωση') + '</span>' +
+    (i.date ? '<span class="pill' + (overdue ? ' red' : '') + '">' + fmtDateShort(i.date) + (i.time ? ' ' + esc(i.time) : '') + ' · ' + relDay(i.date) + '</span>' : '') + '</div>' +
+    (i.note ? '<div class="muted small">' + esc(i.note) + '</div>' : '') +
+    '<div class="actions">' +
+    '<button class="btn small-btn" data-act="pin-item" data-id="' + i.id + '">' + (i.pinned ? 'Ξεκαρφίτσωμα' : 'Καρφίτσωμα') + '</button>' +
+    '<button class="btn small-btn" data-act="postpone-item" data-id="' + i.id + '">Αύριο</button>' +
+    '<button class="btn small-btn danger" data-act="del-item" data-id="' + i.id + '">Διαγραφή</button>' +
+    '</div></div></div>';
+}
+function sortItems(list) {
+  return list.slice().sort((a, b) =>
+    (b.pinned - a.pinned) || (b.important - a.important) ||
+    String(a.date || '9999').localeCompare(String(b.date || '9999')) ||
+    String(a.time || '').localeCompare(String(b.time || '')));
+}
+function nextBirthday(b) {
+  const now = new Date(); const t = todayStr();
+  let y = now.getFullYear();
+  let cand = y + '-' + b.date.slice(5);
+  if (cand < t) cand = (y + 1) + '-' + b.date.slice(5);
+  return cand;
+}
+function weatherSummaryHTML() {
+  const w = S.cache.weather;
+  if (!w || !w.current) return '<span class="muted">Ο καιρός δεν φορτώθηκε ακόμα.</span>';
+  const c = w.current;
+  return '<strong>' + Math.round(c.temperature_2m) + '°C</strong> ' + esc(weatherText(c.weather_code)) +
+    ' · ' + esc(S.settings.place) +
+    (w.daily && w.daily.temperature_2m_max ? ' · έως ' + Math.round(w.daily.temperature_2m_max[0]) + '°C' : '');
+}
+function weatherText(code) {
+  const map = {0:'Αίθριος',1:'Σχεδόν αίθριος',2:'Λίγα σύννεφα',3:'Συννεφιά',45:'Ομίχλη',48:'Ομίχλη',51:'Ψιχάλα',53:'Ψιχάλα',55:'Ψιχάλα',61:'Βροχή',63:'Βροχή',65:'Δυνατή βροχή',66:'Παγωμένη βροχή',67:'Παγωμένη βροχή',71:'Χιόνι',73:'Χιόνι',75:'Πυκνό χιόνι',77:'Χιονόκοκκοι',80:'Μπόρες',81:'Μπόρες',82:'Δυνατές μπόρες',85:'Χιονομπόρες',86:'Χιονομπόρες',95:'Καταιγίδα',96:'Καταιγίδα με χαλάζι',99:'Καταιγίδα με χαλάζι'};
+  return map[code] || '—';
+}
+function nextMatch() {
+  const m = S.cache.matches;
+  if (!m) return null;
+  const all = [].concat(m.footballNext || [], m.basketNext || [], m.volleyNext || []);
+  all.sort((a, b) => String(a.dateEvent + a.strTime).localeCompare(String(b.dateEvent + b.strTime)));
+  return all.find((e) => e.dateEvent >= todayStr()) || all[0] || null;
+}
+function matchLine(e) {
+  if (!e) return '<span class="muted">Δεν φορτώθηκαν αγώνες ακόμα.</span>';
+  const score = (e.intHomeScore != null && e.intHomeScore !== '') ? ' <strong>' + esc(e.intHomeScore) + '–' + esc(e.intAwayScore) + '</strong>' : '';
+  return esc(e.strHomeTeam) + ' – ' + esc(e.strAwayTeam) + score +
+    '<div class="muted small">' + esc(e.strLeague || '') + ' · ' + fmtDateShort(e.dateEvent) + (e.strTime ? ' ' + esc(String(e.strTime).slice(0, 5)) : '') + ' · ' + relDay(e.dateEvent) + '</div>';
+}
+
+/* ---------- Home ---------- */
+VIEWS.home = () => {
+  const now = new Date();
+  const today = sortItems(dueToday());
+  const replies = pendingItems().filter((i) => i.type === 'reply').length;
+  const doneToday = S.items.filter((i) => i.done && i.doneDate === todayStr()).length;
+  const habitsDone = S.habits.filter((h) => (S.habitLogs[h.id] || []).includes(todayStr())).length;
+  const nm = nextMatch();
+  const song = songOfDay();
+  const menu = [
+    ['calendar','▦','Ημερολόγιο',0],['lists','✓','Λίστες',pendingItems().length],
+    ['matches','●','Αγώνες',0],['news','▤','Ειδήσεις',0],
+    ['weather','☀','Καιρός',0],['people','🎂','Γενέθλια',0],
+    ['money','€','Χρήματα',0],['goals','◎','Στόχοι',0],
+    ['habits','↻','Συνήθειες',0],['journal','✎','Ημερολόγιο ημέρας',0],
+    ['shopping','🛒','Ψώνια',S.shopping.filter((x) => !x.done).length],['more','•••','Περισσότερα',0]
+  ];
+  return '' +
+  '<div class="card hero"><div class="muted">' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] + ' ' + now.getFullYear() +
+    (holidayOn(todayStr()) ? ' · ' + esc(holidayOn(todayStr())) : '') + '</div>' +
+    '<div class="phrase">«' + esc(phraseOfDay()) + '»</div>' +
+    '<div class="row wrap"><button class="btn small-btn" data-act="phrase-next">Άλλη φράση</button>' +
+    '<button class="btn small-btn" data-act="phrase-save">Αποθήκευση</button>' +
+    '<button class="btn small-btn" data-act="phrase-add">Δική μου φράση</button></div>' +
+    (S.savedPhrases.length ? '<div class="muted small" style="margin-top:8px">Αποθηκευμένες: ' + S.savedPhrases.map(esc).join(' · ') + '</div>' : '') +
+  '</div>' +
+  '<div class="card"><div class="row"><div class="grow"><h3>Η μέρα σου</h3><div>' + weatherSummaryHTML() + '</div>' +
+    '<div class="muted small">Εκκρεμότητες σήμερα: <strong>' + today.length + '</strong> · Απαντήσεις που χρωστάς: <strong>' + replies + '</strong> · Έγινε σήμερα: <strong>' + doneToday + '</strong>' +
+    (S.habits.length ? ' · Συνήθειες: <strong>' + habitsDone + '/' + S.habits.length + '</strong>' : '') + '</div></div></div>' +
+    '<button class="btn primary big" data-nav-go="briefing" style="margin-top:10px">Πρωινή σύνοψη</button></div>' +
+  '<div class="card"><h3>Γρήγορη προσθήκη</h3>' +
+    '<div class="chips" id="quickTypes">' + Object.keys(TYPE_LABEL).map((k, idx) =>
+      '<button class="chip' + (idx === 0 ? ' on' : '') + '" data-qtype="' + k + '">' + TYPE_LABEL[k] + '</button>').join('') + '</div>' +
+    '<input id="quickTitle" placeholder="Τι θέλεις να θυμάσαι;" autocomplete="off">' +
+    '<div class="row" style="margin-top:8px"><input type="date" id="quickDate" value="' + todayStr() + '" class="grow">' +
+    '<input type="time" id="quickTime" style="width:130px"></div>' +
+    '<label><input type="checkbox" id="quickImportant" style="width:auto"> Σημαντικό</label>' +
+    '<button class="btn primary big" data-act="quick-add">Προσθήκη</button></div>' +
+  (today.length ? '<div class="card"><h3>Για σήμερα</h3>' + today.slice(0, 5).map(itemHTML).join('') +
+    (today.length > 5 ? '<button class="btn" data-nav-go="lists">Όλες οι εκκρεμότητες (' + today.length + ')</button>' : '') + '</div>' : '') +
+  '<div class="card"><h3>Επόμενος αγώνας Παναθηναϊκού</h3><div>' + matchLine(nm) + '</div>' +
+    '<div class="actions"><button class="btn small-btn" data-nav-go="matches">Όλοι οι αγώνες</button></div></div>' +
+  '<div class="card"><h3>Τραγούδι της ημέρας</h3><div><strong>' + esc(song[0]) + '</strong> — ' + esc(song[1]) + '</div>' +
+    '<div class="actions"><a class="btn small-btn" target="_blank" rel="noopener" href="https://open.spotify.com/search/' +
+    encodeURIComponent(song[0] + ' ' + song[1]) + '">Άκουσέ το στο Spotify</a></div></div>' +
+  '<div class="grid">' + menu.map((m) =>
+    '<button class="menu-btn" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] +
+    (m[3] ? '<span class="badge">' + m[3] + '</span>' : '') + '</button>').join('') + '</div>';
+};
+AFTER.home = () => {
+  $$('#quickTypes .chip').forEach((c) => c.onclick = () => {
+    $$('#quickTypes .chip').forEach((x) => x.classList.remove('on')); c.classList.add('on');
+  });
+};
+
+/* ---------- Morning briefing ---------- */
+VIEWS.briefing = () => {
+  const t = todayStr(); const tomorrow = dstr(addDays(new Date(), 1));
+  const tasks = sortItems(dueToday());
+  const bdays = S.birthdays.map((b) => ({ b, next: nextBirthday(b) }))
+    .filter((x) => daysBetween(t, x.next) <= S.settings.birthdayLeadDays)
+    .sort((a, b) => a.next.localeCompare(b.next));
+  const bills = S.bills.filter((b) => !b.paid && b.due && daysBetween(t, b.due) <= 3)
+    .sort((a, b) => a.due.localeCompare(b.due));
+  const nm = nextMatch();
+  const matchToday = nm && nm.dateEvent === t;
+  const news = (S.cache.news['Παναθηναϊκός'] || []).slice(0, 3);
+  const song = songOfDay();
+  const section = (title, body) => '<div class="card"><h3>' + title + '</h3>' + body + '</div>';
+  return '<div class="card hero"><h2>Καλημέρα, George</h2><div class="phrase">«' + esc(phraseOfDay()) + '»</div>' +
+    '<div class="muted">' + DAYS[new Date().getDay()] + ' ' + fmtDate(t) + (holidayOn(t) ? ' · ' + esc(holidayOn(t)) : '') + '</div></div>' +
+    section('Καιρός', '<div>' + weatherSummaryHTML() + '</div><div class="actions"><button class="btn small-btn" data-nav-go="weather">Αναλυτικά</button></div>') +
+    section('Εκκρεμότητες (' + tasks.length + ')', tasks.length ? tasks.map(itemHTML).join('') : '<p class="muted">Τίποτα εκκρεμές για σήμερα. Καθαρή μέρα!</p>') +
+    section('Γιορτάζουν σήμερα', '<p>' + esc(nameDaysOn(t) || '—') + '</p><p class="muted small">Αύριο: ' + esc(nameDaysOn(tomorrow) || '—') + '</p>') +
+    section('Γενέθλια', bdays.length ? bdays.map((x) => '<div class="item"><div class="grow"><div class="title">' + esc(x.b.name) + '</div><div class="muted small">' + fmtDateShort(x.next) + ' · ' + relDay(x.next) + '</div></div></div>').join('') : '<p class="muted">Κανένα γενέθλιο τις επόμενες μέρες.</p>') +
+    section('Λογαριασμοί', bills.length ? bills.map((b) => '<div class="item"><div class="grow"><div class="title">' + esc(b.name) + ' — ' + money(b.amount) + '</div><div class="muted small">Λήγει ' + fmtDateShort(b.due) + ' · ' + relDay(b.due) + '</div></div></div>').join('') : '<p class="muted">Κανένας λογαριασμός δεν λήγει άμεσα.</p>') +
+    section(matchToday ? 'Αγώνας σήμερα!' : 'Επόμενος αγώνας', '<div>' + matchLine(nm) + '</div>') +
+    section('Κορυφαίες ειδήσεις Παναθηναϊκού', news.length ? news.map((n) => '<div class="news-item"><a target="_blank" rel="noopener" href="' + esc(n.link) + '">' + esc(n.title) + '</a><div class="muted small">' + esc(n.source || '') + '</div></div>').join('') : '<p class="muted">Οι ειδήσεις δεν φορτώθηκαν ακόμα.</p>') +
+    section('Τραγούδι της ημέρας', '<p><strong>' + esc(song[0]) + '</strong> — ' + esc(song[1]) + '</p><a class="btn small-btn" target="_blank" rel="noopener" href="https://open.spotify.com/search/' + encodeURIComponent(song[0] + ' ' + song[1]) + '">Spotify</a>');
+};
+
+/* ---------- Lists ---------- */
+let listFilter = 'pending';
+VIEWS.lists = () => {
+  const groups = { overdue: [], today: [], tomorrow: [], later: [], nodate: [] };
+  const t = todayStr(); const tom = dstr(addDays(new Date(), 1));
+  sortItems(pendingItems()).forEach((i) => {
+    if (!i.date) groups.nodate.push(i);
+    else if (i.date < t) groups.overdue.push(i);
+    else if (i.date === t) groups.today.push(i);
+    else if (i.date === tom) groups.tomorrow.push(i);
+    else groups.later.push(i);
+  });
+  const done = S.items.filter((i) => i.done).sort((a, b) => String(b.doneDate).localeCompare(String(a.doneDate)));
+  const chips = [['pending','Εκκρεμούν'],['reply','Να απαντήσω'],['note','Σημειώσεις'],['interest','Με ενδιαφέρει'],['done','Ολοκληρωμένα']]
+    .map((c) => '<button class="chip' + (listFilter === c[0] ? ' on' : '') + '" data-list-filter="' + c[0] + '">' + c[1] + '</button>').join('');
+  let body = '';
+  if (listFilter === 'pending') {
+    const secs = [['overdue','Εκπρόθεσμα'],['today','Σήμερα'],['tomorrow','Αύριο'],['later','Αργότερα'],['nodate','Χωρίς ημερομηνία']];
+    body = secs.filter((s) => groups[s[0]].length).map((s) =>
+      '<div class="card"><h3>' + s[1] + ' (' + groups[s[0]].length + ')</h3>' + groups[s[0]].map(itemHTML).join('') + '</div>').join('') ||
+      '<div class="card"><p class="muted">Δεν έχεις εκκρεμότητες. Όλα καθαρά!</p></div>';
+  } else if (listFilter === 'done') {
+    body = '<div class="card">' + (done.length ? done.map(itemHTML).join('') : '<p class="muted">Τίποτα ολοκληρωμένο ακόμα.</p>') + '</div>';
+  } else {
+    const list = sortItems(S.items.filter((i) => i.type === listFilter && !i.done));
+    body = '<div class="card">' + (list.length ? list.map(itemHTML).join('') : '<p class="muted">Κενή λίστα.</p>') + '</div>';
+  }
+  return '<div class="card"><h3>Νέα εγγραφή</h3>' +
+    '<div class="chips" id="listTypes">' + Object.keys(TYPE_LABEL).map((k, idx) =>
+      '<button class="chip' + (idx === 0 ? ' on' : '') + '" data-qtype="' + k + '">' + TYPE_LABEL[k] + '</button>').join('') + '</div>' +
+    '<input id="quickTitle" placeholder="Τίτλος" autocomplete="off">' +
+    '<textarea id="quickNote" placeholder="Σημείωση (προαιρετικά)" style="margin-top:8px"></textarea>' +
+    '<div class="row" style="margin-top:8px"><input type="date" id="quickDate" class="grow"><input type="time" id="quickTime" style="width:130px"></div>' +
+    '<label><input type="checkbox" id="quickImportant" style="width:auto"> Σημαντικό</label>' +
+    '<button class="btn primary big" data-act="quick-add">Προσθήκη</button></div>' +
+    '<div class="chips">' + chips + '</div>' + body;
+};
+AFTER.lists = () => {
+  $$('#listTypes .chip').forEach((c) => c.onclick = () => {
+    $$('#listTypes .chip').forEach((x) => x.classList.remove('on')); c.classList.add('on');
+  });
+  $$('[data-list-filter]').forEach((c) => c.onclick = () => { listFilter = c.dataset.listFilter; render(); });
+};
+
+/* ---------- Calendar ---------- */
+let calMode = 'month';
+let calCursor = new Date(); calCursor.setDate(1);
+let calSelected = todayStr();
+function dayDots(dateStr) {
+  const dots = [];
+  if (S.items.some((i) => !i.done && i.date === dateStr)) dots.push('<span class="dot"></span>');
+  if (S.birthdays.some((b) => b.date.slice(5) === dateStr.slice(5))) dots.push('<span class="dot red"></span>');
+  if (S.journal[dateStr]) dots.push('<span class="dot gold"></span>');
+  if (S.habits.some((h) => (S.habitLogs[h.id] || []).includes(dateStr))) dots.push('<span class="dot blue"></span>');
+  return dots.length ? '<span class="dots">' + dots.join('') + '</span>' : '';
+}
+function monthGrid(year, month, compact) {
+  const first = new Date(year, month, 1);
+  const startOffset = (first.getDay() + 6) % 7; // Monday first
+  const start = addDays(first, -startOffset);
+  let html = '<div class="cal-grid">' + ['Δε','Τρ','Τε','Πε','Πα','Σά','Κυ'].map((d) => '<div class="cal-dow">' + d + '</div>').join('');
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(start, i); const ds = dstr(d);
+    const other = d.getMonth() !== month;
+    if (compact && other && i >= 35) continue;
+    const hol = holidayOn(ds);
+    html += '<button class="cal-day' + (other ? ' other' : '') + (ds === todayStr() ? ' today' : '') + (ds === calSelected ? ' sel' : '') +
+      '" data-cal-day="' + ds + '">' + d.getDate() +
+      (!compact && hol ? '<span class="hol">' + esc(hol) + '</span>' : '') + dayDots(ds) + '</button>';
+  }
+  return html + '</div>';
+}
+VIEWS.calendar = () => {
+  const y = calCursor.getFullYear(); const m = calCursor.getMonth();
+  let head = '<div class="chips">' + [['month','Μήνας'],['week','Εβδομάδα'],['year','Χρονιά']].map((c) =>
+    '<button class="chip' + (calMode === c[0] ? ' on' : '') + '" data-cal-mode="' + c[0] + '">' + c[1] + '</button>').join('') +
+    '<button class="chip" data-act="cal-today">Σήμερα</button></div>';
+  let body = '';
+  if (calMode === 'month') {
+    body = '<div class="card"><div class="cal-head"><button class="btn small-btn" data-cal-nav="-1">‹</button>' +
+      '<h2>' + MONTHS[m] + ' ' + y + '</h2><button class="btn small-btn" data-cal-nav="1">›</button></div>' +
+      monthGrid(y, m, false) +
+      '<div class="row" style="margin-top:10px"><select id="calMonthSel" class="grow">' +
+      MONTHS.map((mn, i) => '<option value="' + i + '"' + (i === m ? ' selected' : '') + '>' + mn + '</option>').join('') + '</select>' +
+      '<input type="number" id="calYearSel" value="' + y + '" style="width:110px">' +
+      '<button class="btn" data-act="cal-jump">Μετάβαση</button></div>' +
+      '<p class="muted small">Τελείες: πράσινη εκκρεμότητα · κόκκινη γενέθλια · χρυσή ημερολόγιο · μπλε συνήθεια</p></div>';
+  } else if (calMode === 'week') {
+    const sel = parseD(calSelected);
+    const monday = addDays(sel, -((sel.getDay() + 6) % 7));
+    body = '<div class="card"><div class="cal-head"><button class="btn small-btn" data-cal-week="-7">‹</button>' +
+      '<h2>' + fmtDateShort(dstr(monday)) + ' – ' + fmtDateShort(dstr(addDays(monday, 6))) + '</h2>' +
+      '<button class="btn small-btn" data-cal-week="7">›</button></div>' +
+      Array.from({ length: 7 }, (_, i) => {
+        const d = addDays(monday, i); const ds = dstr(d);
+        const items = S.items.filter((x) => !x.done && x.date === ds);
+        return '<div class="item"><div class="grow"><div class="title">' + DAYS[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1) +
+          (ds === todayStr() ? ' <span class="pill">Σήμερα</span>' : '') + '</div>' +
+          (holidayOn(ds) ? '<div class="small" style="color:var(--red)">' + esc(holidayOn(ds)) + '</div>' : '') +
+          (nameDaysOn(ds) ? '<div class="muted small">Γιορτάζουν: ' + esc(nameDaysOn(ds)) + '</div>' : '') +
+          items.map((x) => '<div class="small">• ' + esc(x.title) + (x.time ? ' (' + esc(x.time) + ')' : '') + '</div>').join('') +
+          '</div><button class="btn small-btn" data-cal-day="' + ds + '">Άνοιγμα</button></div>';
+      }).join('') + '</div>';
+  } else {
+    body = '<div class="card"><div class="cal-head"><button class="btn small-btn" data-cal-year="-1">‹</button>' +
+      '<h2>' + y + '</h2><button class="btn small-btn" data-cal-year="1">›</button></div>' +
+      '<p class="muted small">Πάσχα: ' + fmtDate(dstr(orthodoxEaster(y))) + '</p><div class="year-grid">' +
+      MONTHS.map((mn, i) => '<button class="menu-btn" data-cal-month="' + i + '">' + mn + '</button>').join('') + '</div></div>';
+  }
+  const selItems = sortItems(S.items.filter((i) => i.date === calSelected));
+  const selBdays = S.birthdays.filter((b) => b.date.slice(5) === calSelected.slice(5));
+  const detail = '<div class="card"><h3>' + DAYS[parseD(calSelected).getDay()] + ' ' + fmtDate(calSelected) + '</h3>' +
+    (holidayOn(calSelected) ? '<p style="color:var(--red)"><strong>' + esc(holidayOn(calSelected)) + '</strong></p>' : '') +
+    (nameDaysOn(calSelected) ? '<p class="muted">Γιορτάζουν: ' + esc(nameDaysOn(calSelected)) + '</p>' : '') +
+    selBdays.map((b) => '<p>🎂 Γενέθλια: <strong>' + esc(b.name) + '</strong></p>').join('') +
+    (selItems.length ? selItems.map(itemHTML).join('') : '<p class="muted">Καμία εγγραφή αυτή τη μέρα.</p>') +
+    (S.journal[calSelected] ? '<p class="muted small">Ημερολόγιο: ' + esc(S.journal[calSelected].text || '') + '</p>' : '') +
+    '<div class="actions"><button class="btn small-btn" data-act="cal-add">+ Εγγραφή αυτή τη μέρα</button></div></div>';
+  return head + body + detail;
+};
+AFTER.calendar = () => {
+  $$('[data-cal-mode]').forEach((b) => b.onclick = () => { calMode = b.dataset.calMode; render(); });
+  $$('[data-cal-nav]').forEach((b) => b.onclick = () => { calCursor.setMonth(calCursor.getMonth() + Number(b.dataset.calNav)); render(); });
+  $$('[data-cal-week]').forEach((b) => b.onclick = () => { calSelected = dstr(addDays(parseD(calSelected), Number(b.dataset.calWeek))); render(); });
+  $$('[data-cal-year]').forEach((b) => b.onclick = () => { calCursor.setFullYear(calCursor.getFullYear() + Number(b.dataset.calYear)); render(); });
+  $$('[data-cal-month]').forEach((b) => b.onclick = () => { calCursor.setMonth(Number(b.dataset.calMonth)); calMode = 'month'; render(); });
+  $$('[data-cal-day]').forEach((b) => b.onclick = () => {
+    calSelected = b.dataset.calDay;
+    const d = parseD(calSelected); calCursor = new Date(d.getFullYear(), d.getMonth(), 1);
+    render();
+  });
+};
+
+/* ---------- Weather ---------- */
+VIEWS.weather = () => {
+  const w = S.cache.weather;
+  let body = '<p class="muted">Ο καιρός δεν φορτώθηκε. Έλεγξε τη σύνδεσή σου και πάτα Ανανέωση.</p>';
+  if (w && w.current && w.daily) {
+    const c = w.current; const d = w.daily;
+    const dayCard = (idx, label) => '<div class="stat"><div class="muted small">' + label + ' ' + fmtDateShort(d.time[idx]) + '</div>' +
+      '<div class="n">' + Math.round(d.temperature_2m_max[idx]) + '°</div>' +
+      '<div class="small">' + esc(weatherText(d.weather_code[idx])) + '<br>Ελάχ. ' + Math.round(d.temperature_2m_min[idx]) + '°C' +
+      '<br>Πιθανότητα βροχής: ' + (d.precipitation_probability_max[idx] != null ? d.precipitation_probability_max[idx] + '%' : '—') + '</div></div>';
+    body = '<div class="big-num">' + Math.round(c.temperature_2m) + '°C</div>' +
+      '<p>' + esc(weatherText(c.weather_code)) + ' · ' + esc(S.settings.place) +
+      '<br><span class="muted small">Αίσθηση ' + Math.round(c.apparent_temperature) + '°C · Υγρασία ' + c.relative_humidity_2m + '% · Άνεμος ' + Math.round(c.wind_speed_10m) + ' km/h</span></p>' +
+      '<div class="stat-grid">' + dayCard(0, 'Σήμερα') + dayCard(1, 'Αύριο') + '</div>' +
+      (d.time[2] ? '<h3 style="margin-top:14px">Επόμενες μέρες</h3>' + d.time.slice(2, 7).map((t, i) =>
+        '<div class="item"><div class="grow">' + DAYS[parseD(t).getDay()] + ' ' + fmtDateShort(t) + ' · ' + esc(weatherText(d.weather_code[i + 2])) + '</div>' +
+        '<strong>' + Math.round(d.temperature_2m_min[i + 2]) + '° – ' + Math.round(d.temperature_2m_max[i + 2]) + '°</strong></div>').join('') : '');
+  }
+  return '<div class="card">' + body +
+    '<div class="actions" style="margin-top:12px"><button class="btn primary" data-act="weather-refresh">Ανανέωση</button>' +
+    '<button class="btn" data-act="weather-geo">Η τοποθεσία μου</button></div>' +
+    '<p class="muted small">Πηγή: Open-Meteo. Προεπιλογή: Αθήνα.</p></div>';
+};
+
+/* ---------- Matches / standings ---------- */
+let matchTab = 'football';
+function eventHTML(e) {
+  const hasScore = e.intHomeScore != null && e.intHomeScore !== '';
+  const live = /live|in play|1h|2h|ht/i.test(String(e.strStatus || '')) ||
+    (e.dateEvent === todayStr() && hasScore && !/finished|ft|aet/i.test(String(e.strStatus || '')));
+  const paoWon = hasScore && ((/panathinaikos/i.test(e.strHomeTeam) && Number(e.intHomeScore) > Number(e.intAwayScore)) ||
+    (/panathinaikos/i.test(e.strAwayTeam) && Number(e.intAwayScore) > Number(e.intHomeScore)));
+  const draw = hasScore && e.intHomeScore === e.intAwayScore;
+  return '<div class="match"><div class="teams"><div>' + (live ? '<span class="live-dot"></span>' : '') +
+    esc(e.strHomeTeam) + ' – ' + esc(e.strAwayTeam) +
+    (hasScore ? ' <span class="pill' + (paoWon ? '' : draw ? ' amber' : ' red') + '">' + (paoWon ? 'Νίκη' : draw ? 'Ισοπαλία' : 'Ήττα') + '</span>' : '') + '</div>' +
+    '<div class="muted small">' + esc(e.strLeague || '') + ' · ' + fmtDateShort(e.dateEvent) +
+    (e.strTime ? ' ' + esc(String(e.strTime).slice(0, 5)) : '') + ' · ' + relDay(e.dateEvent) +
+    (e.strVenue ? ' · ' + esc(e.strVenue) : '') + (live ? ' · ΖΩΝΤΑΝΑ' : '') + '</div></div>' +
+    (hasScore ? '<div class="score">' + esc(e.intHomeScore) + '–' + esc(e.intAwayScore) + '</div>' : '') + '</div>';
+}
+VIEWS.matches = () => {
+  const m = S.cache.matches;
+  const tabs = [['football','Ποδόσφαιρο'],['basket','Μπάσκετ'],['volley','Βόλεϊ & άλλα'],['standings','Βαθμολογίες']]
+    .map((t) => '<button class="chip' + (matchTab === t[0] ? ' on' : '') + '" data-match-tab="' + t[0] + '">' + t[1] + '</button>').join('');
+  let body = '';
+  if (matchTab === 'standings') {
+    const st = S.cache.standings;
+    const table = (title, rows) => '<div class="card"><h3>' + title + '</h3>' + (rows && rows.length ?
+      '<table><tr><th>#</th><th>Ομάδα</th><th>Αγ</th><th>Ν-Ι-Η</th><th>Β</th></tr>' +
+      rows.map((r) => '<tr' + (/panathinaikos/i.test(r.strTeam) ? ' class="pao"' : '') + '><td>' + esc(r.intRank) + '</td><td>' + esc(r.strTeam) +
+        '</td><td>' + esc(r.intPlayed) + '</td><td>' + esc(r.intWin) + '-' + esc(r.intDraw) + '-' + esc(r.intLoss) +
+        '</td><td><strong>' + esc(r.intPoints) + '</strong></td></tr>').join('') + '</table>'
+      : '<p class="muted">Η βαθμολογία δεν φορτώθηκε.</p>') + '</div>';
+    body = table('Super League', st && st.superLeague) + table('Greek Basket League', st && st.basketLeague);
+  } else {
+    const key = matchTab === 'football' ? 'football' : matchTab === 'basket' ? 'basket' : 'volley';
+    const next = m ? (m[key + 'Next'] || []) : [];
+    const last = m ? (m[key + 'Last'] || []) : [];
+    body = '<div class="card"><h3>Επόμενοι αγώνες</h3>' +
+      (next.length ? next.map(eventHTML).join('') : '<p class="muted">Δεν φορτώθηκαν επόμενοι αγώνες. Πάτα Ανανέωση.</p>') + '</div>' +
+      '<div class="card"><h3>Τελευταία αποτελέσματα</h3>' +
+      (last.length ? last.map(eventHTML).join('') : '<p class="muted">Δεν φορτώθηκαν αποτελέσματα.</p>') + '</div>' +
+      (matchTab === 'volley' ? '<p class="muted small">Βόλεϊ, πόλο και άλλα τμήματα: τα δεδομένα είναι best-effort από το TheSportsDB και μπορεί να λείπουν.</p>' : '');
+  }
+  return '<div class="chips">' + tabs + '</div>' + body +
+    '<div class="card"><button class="btn primary big" data-act="matches-refresh">Ανανέωση αγώνων</button>' +
+    '<p class="muted small">Πηγή: TheSportsDB (δωρεάν). Ενώ η εφαρμογή είναι ανοιχτή, ελέγχει για αλλαγή σκορ κάθε λεπτό και σε ειδοποιεί αν έχεις δώσει άδεια ειδοποιήσεων.</p>' +
+    '<div class="actions"><button class="btn small-btn" data-nav-go="tickets">Εισιτήρια και εκδρομές</button>' +
+    '<button class="btn small-btn" data-nav-go="news">Ειδήσεις Παναθηναϊκού</button></div></div>';
+};
+AFTER.matches = () => { $$('[data-match-tab]').forEach((b) => b.onclick = () => { matchTab = b.dataset.matchTab; render(); }); };
+
+/* ---------- News ---------- */
+let newsTopic = 'Παναθηναϊκός';
+VIEWS.news = () => {
+  const topics = ['Παναθηναϊκός', 'Ελλάδα'].concat(S.newsTopics);
+  if (!topics.includes(newsTopic)) newsTopic = topics[0];
+  const items = S.cache.news[newsTopic] || [];
+  return '<div class="chips">' + topics.map((t) =>
+    '<button class="chip' + (newsTopic === t ? ' on' : '') + '" data-news-topic="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' +
+    '<div class="card">' + (items.length ? items.map((n) =>
+      '<div class="news-item"><a target="_blank" rel="noopener" href="' + esc(n.link) + '">' + esc(n.title) + '</a>' +
+      '<div class="muted small">' + esc(n.source || '') + (n.pubDate ? ' · ' + esc(new Date(n.pubDate).toLocaleString('el-GR', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })) : '') + '</div></div>').join('')
+      : '<p class="muted">Οι ειδήσεις για «' + esc(newsTopic) + '» δεν φορτώθηκαν. Πάτα Ανανέωση ή άνοιξέ τες απευθείας:</p>' +
+        '<p><a target="_blank" rel="noopener" href="https://news.google.com/search?q=' + encodeURIComponent(newsTopic) + '&hl=el&gl=GR&ceid=GR:el">Google News: ' + esc(newsTopic) + '</a></p>') +
+    '<button class="btn primary big" data-act="news-refresh" style="margin-top:10px">Ανανέωση ειδήσεων</button></div>' +
+    '<div class="card"><h3>Δικό σου θέμα</h3><input id="newTopic" placeholder="π.χ. EuroLeague, τεχνολογία, καιρός Αθήνα">' +
+    '<button class="btn big" data-act="news-add-topic" style="margin-top:8px">Προσθήκη θέματος</button>' +
+    (S.newsTopics.length ? '<div class="actions">' + S.newsTopics.map((t) =>
+      '<button class="btn small-btn danger" data-act="news-del-topic" data-topic="' + esc(t) + '">✕ ' + esc(t) + '</button>').join('') + '</div>' : '') + '</div>';
+};
+AFTER.news = () => {
+  $$('[data-news-topic]').forEach((b) => b.onclick = () => { newsTopic = b.dataset.newsTopic; render(); fetchNews(newsTopic); });
+};
+
+/* ---------- Live data fetchers (graceful failure, cached) ---------- */
+async function fetchJSON(url, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 12000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally { clearTimeout(timer); }
+}
+async function fetchWeather(silent) {
+  try {
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + S.settings.lat + '&longitude=' + S.settings.lon +
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FAthens&forecast_days=7';
+    S.cache.weather = await fetchJSON(url);
+    S.cache.ts.weather = Date.now(); save();
+    if (['home','weather','briefing'].includes(route)) render();
+    return true;
+  } catch (e) { if (!silent) toast('Ο καιρός δεν φορτώθηκε.'); return false; }
+}
+const TSDB = 'https://www.thesportsdb.com/api/v1/json/3/';
+async function teamEvents(teamId) {
+  const [next, last] = await Promise.all([
+    fetchJSON(TSDB + 'eventsnext.php?id=' + teamId).catch(() => null),
+    fetchJSON(TSDB + 'eventslast.php?id=' + teamId).catch(() => null)
+  ]);
+  return { next: (next && next.events) || [], last: (last && last.results) || [] };
+}
+async function findTeamId(name, sport) {
+  try {
+    const data = await fetchJSON(TSDB + 'searchteams.php?t=' + encodeURIComponent(name));
+    const teams = (data && data.teams) || [];
+    const match = teams.find((t) => !sport || String(t.strSport).toLowerCase() === sport) || teams[0];
+    return match ? match.idTeam : null;
+  } catch (e) { return null; }
+}
+let lastScores = {};
+async function fetchMatches(silent) {
+  try {
+    const football = await teamEvents('133746'); // Panathinaikos FC
+    const basket = await teamEvents('135636');   // Panathinaikos BC
+    let volley = { next: [], last: [] };
+    const volleyId = await findTeamId('Panathinaikos', 'volleyball');
+    if (volleyId && volleyId !== '133746' && volleyId !== '135636') volley = await teamEvents(volleyId);
+    const season = (() => { const n = new Date(); const y = n.getMonth() >= 6 ? n.getFullYear() : n.getFullYear() - 1; return y + '-' + (y + 1); })();
+    const [sl, bl] = await Promise.all([
+      fetchJSON(TSDB + 'lookuptable.php?l=4336&s=' + season).catch(() => null),
+      fetchJSON(TSDB + 'lookuptable.php?l=4452&s=' + season).catch(() => null)
+    ]);
+    const prev = S.cache.matches;
+    S.cache.matches = {
+      footballNext: football.next, footballLast: football.last,
+      basketNext: basket.next, basketLast: basket.last,
+      volleyNext: volley.next, volleyLast: volley.last
+    };
+    S.cache.standings = { superLeague: (sl && sl.table) || [], basketLeague: (bl && bl.table) || [] };
+    S.cache.ts.matches = Date.now(); save();
+    checkScoreChanges(prev, S.cache.matches);
+    if (['home','matches','briefing'].includes(route)) render();
+    return true;
+  } catch (e) { if (!silent) toast('Οι αγώνες δεν φορτώθηκαν.'); return false; }
+}
+function checkScoreChanges(prev, now) {
+  if (!prev || !S.settings.notif.matches) return;
+  const collect = (m) => [].concat(m.footballNext || [], m.basketNext || [], m.volleyNext || [], m.footballLast || [], m.basketLast || []);
+  const before = {};
+  collect(prev).forEach((e) => { before[e.idEvent] = e.intHomeScore + '-' + e.intAwayScore; });
+  collect(now).forEach((e) => {
+    const score = e.intHomeScore + '-' + e.intAwayScore;
+    if (e.dateEvent === todayStr() && e.intHomeScore != null && e.intHomeScore !== '' &&
+        before[e.idEvent] && before[e.idEvent] !== score && lastScores[e.idEvent] !== score) {
+      lastScores[e.idEvent] = score;
+      notify('Αλλαγή σκορ: ' + e.strHomeTeam + ' – ' + e.strAwayTeam, 'Σκορ τώρα ' + e.intHomeScore + '–' + e.intAwayScore);
+    }
+  });
+}
+async function fetchNews(topic, silent) {
+  const query = topic === 'Ελλάδα' ? 'Ελλάδα' : topic;
+  const rss = 'https://news.google.com/rss/search?q=' + encodeURIComponent(query) + '&hl=el&gl=GR&ceid=GR:el';
+  try {
+    const data = await fetchJSON('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(rss));
+    if (!data || data.status !== 'ok' || !Array.isArray(data.items)) throw new Error('rss');
+    S.cache.news[topic] = data.items.slice(0, 20).map((it) => {
+      const parts = String(it.title || '').split(' - ');
+      return { title: it.title, link: it.link, pubDate: it.pubDate, source: parts.length > 1 ? parts[parts.length - 1] : '' };
+    });
+    S.cache.ts['news:' + topic] = Date.now(); save();
+    if (route === 'news' && newsTopic === topic) render();
+    if (route === 'briefing') render();
+    return true;
+  } catch (e) { if (!silent) toast('Οι ειδήσεις δεν φορτώθηκαν.'); return false; }
+}
+
+/* ---------- More hub ---------- */
+VIEWS.more = () => {
+  const menu = [
+    ['briefing','☀','Πρωινή σύνοψη'],['weather','🌦','Καιρός'],['news','▤','Ειδήσεις'],
+    ['goals','◎','Στόχοι'],['money','€','Χρήματα'],['shopping','🛒','Ψώνια'],
+    ['people','🎂','Γενέθλια & γιορτές'],['habits','↻','Συνήθειες'],['journal','✎','Ημερολόγιο ημέρας'],
+    ['countdowns','⏳','Αντίστροφες μετρήσεις'],['docs','🪪','Έγγραφα'],['tickets','🎟','Εισιτήρια & εκδρομές'],
+    ['review','▥','Ανασκόπηση'],['search','⌕','Αναζήτηση'],['settings','⚙','Ρυθμίσεις'],
+    ['install','📱','Εγκατάσταση στο iPhone']
+  ];
+  return '<div class="grid">' + menu.map((m) =>
+    '<button class="menu-btn" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] + '</button>').join('') + '</div>';
+};
+
+/* ---------- Goals ---------- */
+VIEWS.goals = () => '<div class="card"><h3>Νέος στόχος</h3>' +
+  '<input id="goalTitle" placeholder="Τι θέλεις να πετύχεις;">' +
+  '<div class="row" style="margin-top:8px"><input type="date" id="goalDate" class="grow">' +
+  '<input type="number" id="goalTarget" placeholder="Στόχος (π.χ. 30)" style="width:140px"></div>' +
+  '<button class="btn primary big" data-act="goal-add" style="margin-top:8px">Προσθήκη στόχου</button></div>' +
+  (S.goals.length ? S.goals.map((g) => {
+    const pct = g.target > 0 ? Math.min(100, Math.round((g.current / g.target) * 100)) : (g.done ? 100 : 0);
+    return '<div class="card"><div class="title" style="font-weight:700">' + esc(g.title) + (g.done ? ' ✓' : '') + '</div>' +
+      (g.date ? '<div class="muted small">Προθεσμία: ' + fmtDate(g.date) + ' · ' + relDay(g.date) + '</div>' : '') +
+      '<div class="progress" style="margin:10px 0"><div style="width:' + pct + '%"></div></div>' +
+      '<div class="muted small">' + (g.target > 0 ? g.current + ' / ' + g.target + ' · ' : '') + pct + '%</div>' +
+      '<div class="actions">' +
+      (g.target > 0 ? '<button class="btn small-btn" data-act="goal-minus" data-id="' + g.id + '">−1</button>' +
+        '<button class="btn small-btn" data-act="goal-plus" data-id="' + g.id + '">+1</button>' : '') +
+      '<button class="btn small-btn" data-act="goal-toggle" data-id="' + g.id + '">' + (g.done ? 'Επαναφορά' : 'Ολοκληρώθηκε') + '</button>' +
+      '<button class="btn small-btn danger" data-act="goal-del" data-id="' + g.id + '">Διαγραφή</button></div></div>';
+  }).join('') : '<div class="card"><p class="muted">Δεν έχεις στόχους ακόμα. Βάλε τον πρώτο!</p></div>');
+
+/* ---------- Money: expenses, budget, bills ---------- */
+const EXP_CATS = ['Φαγητό','Καφές/Έξοδος','Μετακίνηση','Σπίτι','Λογαριασμοί','Ρούχα','Υγεία','Διασκέδαση','Αθλητικά','Άλλο'];
+VIEWS.money = () => {
+  const now = new Date(); const ym = now.getFullYear() + '-' + pad(now.getMonth() + 1);
+  const monthExp = S.expenses.filter((e) => String(e.date).startsWith(ym));
+  const total = monthExp.reduce((a, e) => a + (Number(e.amount) || 0), 0);
+  const byCat = {};
+  monthExp.forEach((e) => { byCat[e.category] = (byCat[e.category] || 0) + (Number(e.amount) || 0); });
+  const budget = Number(S.settings.budget) || 0;
+  const bills = S.bills.slice().sort((a, b) => String(a.due).localeCompare(String(b.due)));
+  return '<div class="card"><h3>' + MONTHS[now.getMonth()] + ' ' + now.getFullYear() + '</h3>' +
+    '<div class="big-num">' + money(total) + '</div>' +
+    (budget > 0 ? '<div class="progress" style="margin:8px 0"><div style="width:' + Math.min(100, Math.round(total / budget * 100)) + '%"></div></div>' +
+      '<p class="muted small">Προϋπολογισμός ' + money(budget) + ' · ' +
+      (total <= budget ? 'Μένουν ' + money(budget - total) : '<strong style="color:var(--red)">Ξεπέρασες κατά ' + money(total - budget) + '</strong>') + '</p>'
+      : '<p class="muted small">Βάλε μηνιαίο προϋπολογισμό παρακάτω για να βλέπεις πόσα μένουν.</p>') +
+    (Object.keys(byCat).length ? '<table><tr><th>Κατηγορία</th><th>Ποσό</th></tr>' +
+      Object.entries(byCat).sort((a, b) => b[1] - a[1]).map((kv) => '<tr><td>' + esc(kv[0]) + '</td><td>' + money(kv[1]) + '</td></tr>').join('') + '</table>' : '') +
+    '<label>Μηνιαίος προϋπολογισμός (€)</label><div class="row"><input type="number" id="budgetInput" value="' + (budget || '') + '" placeholder="π.χ. 800" class="grow">' +
+    '<button class="btn primary" data-act="budget-save">Αποθήκευση</button></div></div>' +
+
+    '<div class="card"><h3>Νέο έξοδο</h3><input id="expTitle" placeholder="Τι αγόρασες / πλήρωσες;">' +
+    '<div class="row" style="margin-top:8px"><input type="number" step="0.01" id="expAmount" placeholder="Ποσό €" class="grow">' +
+    '<select id="expCat" style="width:150px">' + EXP_CATS.map((c) => '<option>' + c + '</option>').join('') + '</select></div>' +
+    '<input type="date" id="expDate" value="' + todayStr() + '" style="margin-top:8px">' +
+    '<button class="btn primary big" data-act="exp-add" style="margin-top:8px">Προσθήκη εξόδου</button>' +
+    (S.expenses.length ? '<h3 style="margin-top:16px">Πρόσφατα έξοδα</h3>' + S.expenses.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 15).map((e) =>
+      '<div class="item"><div class="grow"><div class="title">' + esc(e.title) + '</div><div class="muted small">' + esc(e.category) + ' · ' + fmtDateShort(e.date) + '</div></div>' +
+      '<strong>' + money(e.amount) + '</strong><button class="btn small-btn danger" data-act="exp-del" data-id="' + e.id + '">✕</button></div>').join('') : '') + '</div>' +
+
+    '<div class="card"><h3>Λογαριασμοί και συνδρομές</h3>' +
+    (bills.length ? bills.map((b) => {
+      const d = b.due ? daysBetween(todayStr(), b.due) : null;
+      return '<div class="item"><button class="check' + (b.paid ? ' done' : '') + '" data-act="bill-toggle" data-id="' + b.id + '">' + (b.paid ? '✓' : '') + '</button>' +
+        '<div class="grow"><div class="title"' + (b.paid ? ' style="text-decoration:line-through;color:var(--muted)"' : '') + '>' + esc(b.name) + ' — ' + money(b.amount) + '</div>' +
+        '<div class="muted small">' + (b.due ? 'Λήγει ' + fmtDate(b.due) + ' · ' + relDay(b.due) : 'Χωρίς ημερομηνία') +
+        (b.repeat ? ' · ' + esc(b.repeat) : '') + (!b.paid && d !== null && d <= 3 ? ' <span class="pill red">Σύντομα!</span>' : '') + '</div></div>' +
+        '<button class="btn small-btn danger" data-act="bill-del" data-id="' + b.id + '">✕</button></div>';
+    }).join('') : '<p class="muted">Κανένας λογαριασμός. Πρόσθεσε ΔΕΗ, κινητό, συνδρομές κ.λπ.</p>') +
+    '<input id="billName" placeholder="Όνομα (π.χ. ΔΕΗ, Netflix, κινητό)" style="margin-top:10px">' +
+    '<div class="row" style="margin-top:8px"><input type="number" step="0.01" id="billAmount" placeholder="Ποσό €" class="grow">' +
+    '<input type="date" id="billDue" style="width:160px"></div>' +
+    '<select id="billRepeat" style="margin-top:8px"><option value="">Μία φορά</option><option>Κάθε μήνα</option><option>Κάθε 2 μήνες</option><option>Κάθε χρόνο</option></select>' +
+    '<button class="btn primary big" data-act="bill-add" style="margin-top:8px">Προσθήκη λογαριασμού</button></div>';
+};
+
+/* ---------- Shopping ---------- */
+VIEWS.shopping = () => '<div class="card"><h3>Λίστα για ψώνια</h3>' +
+  '<div class="row"><input id="shopTitle" placeholder="Τι χρειάζεσαι;" class="grow">' +
+  '<button class="btn primary" data-act="shop-add">Προσθήκη</button></div>' +
+  (S.shopping.length ? S.shopping.slice().sort((a, b) => a.done - b.done).map((x) =>
+    '<div class="item"><button class="check' + (x.done ? ' done' : '') + '" data-act="shop-toggle" data-id="' + x.id + '">' + (x.done ? '✓' : '') + '</button>' +
+    '<div class="grow title"' + (x.done ? ' style="text-decoration:line-through;color:var(--muted)"' : '') + '>' + esc(x.title) + '</div>' +
+    '<button class="btn small-btn danger" data-act="shop-del" data-id="' + x.id + '">✕</button></div>').join('')
+    : '<p class="muted">Η λίστα είναι άδεια.</p>') +
+  (S.shopping.some((x) => x.done) ? '<button class="btn" data-act="shop-clear" style="margin-top:10px">Καθαρισμός αγορασμένων</button>' : '') + '</div>';
+
+/* ---------- Birthdays & name days ---------- */
+VIEWS.people = () => {
+  const t = todayStr(); const tom = dstr(addDays(new Date(), 1));
+  const list = S.birthdays.map((b) => ({ b, next: nextBirthday(b) })).sort((a, b) => a.next.localeCompare(b.next));
+  return '<div class="card"><h3>Γιορτάζουν</h3>' +
+    '<p><strong>Σήμερα:</strong> ' + esc(nameDaysOn(t) || '—') + '</p>' +
+    '<p><strong>Αύριο:</strong> ' + esc(nameDaysOn(tom) || '—') + '</p>' +
+    '<h3 style="margin-top:12px">Επόμενες 7 μέρες</h3>' +
+    Array.from({ length: 7 }, (_, i) => {
+      const ds = dstr(addDays(new Date(), i + 1));
+      return '<div class="item"><div class="grow"><strong>' + DAYS[parseD(ds).getDay()] + ' ' + fmtDateShort(ds) + '</strong>' +
+        '<div class="muted small">' + esc(nameDaysOn(ds) || '—') + '</div></div></div>';
+    }).join('') + '</div>' +
+    '<div class="card"><h3>Γενέθλια</h3>' +
+    (list.length ? list.map((x) => {
+      const d = daysBetween(t, x.next);
+      const age = x.b.date.length === 10 ? Number(x.next.slice(0, 4)) - Number(x.b.date.slice(0, 4)) : null;
+      return '<div class="item"><div class="grow"><div class="title">🎂 ' + esc(x.b.name) +
+        (d === 0 ? ' <span class="pill red">Σήμερα!</span>' : d <= S.settings.birthdayLeadDays ? ' <span class="pill amber">' + relDay(x.next) + '</span>' : '') + '</div>' +
+        '<div class="muted small">' + fmtDateShort(x.next) + ' · ' + relDay(x.next) + (age ? ' · γίνεται ' + age : '') + '</div></div>' +
+        '<button class="btn small-btn danger" data-act="bday-del" data-id="' + x.b.id + '">✕</button></div>';
+    }).join('') : '<p class="muted">Δεν έχεις βάλει γενέθλια ακόμα.</p>') +
+    '<input id="bdayName" placeholder="Όνομα" style="margin-top:10px">' +
+    '<label>Ημερομηνία γέννησης</label><input type="date" id="bdayDate">' +
+    '<button class="btn primary big" data-act="bday-add" style="margin-top:8px">Προσθήκη γενεθλίων</button></div>';
+};
+
+/* ---------- Habits ---------- */
+function habitStreak(id) {
+  const logs = new Set(S.habitLogs[id] || []);
+  let streak = 0; let d = new Date();
+  if (!logs.has(dstr(d))) d = addDays(d, -1);
+  while (logs.has(dstr(d))) { streak++; d = addDays(d, -1); }
+  return streak;
+}
+VIEWS.habits = () => {
+  const suggestions = ['Γυμναστική','Διάβασμα 20 λεπτά','Νερό 2 λίτρα','Χωρίς ζάχαρη','Περπάτημα','Ύπνος πριν τις 12'];
+  return '<div class="card"><h3>Νέα συνήθεια</h3><div class="row"><input id="habitTitle" placeholder="π.χ. Γυμναστική" class="grow">' +
+    '<button class="btn primary" data-act="habit-add">Προσθήκη</button></div>' +
+    '<div class="chips" style="margin-top:10px">' + suggestions.filter((s) => !S.habits.some((h) => h.title === s))
+      .map((s) => '<button class="chip" data-act="habit-suggest" data-title="' + esc(s) + '">+ ' + esc(s) + '</button>').join('') + '</div></div>' +
+    (S.habits.length ? S.habits.map((h) => {
+      const done = (S.habitLogs[h.id] || []).includes(todayStr());
+      const last7 = Array.from({ length: 7 }, (_, i) => dstr(addDays(new Date(), i - 6)));
+      return '<div class="card"><div class="row"><button class="check' + (done ? ' done' : '') + '" data-act="habit-toggle" data-id="' + h.id + '">' + (done ? '✓' : '') + '</button>' +
+        '<div class="grow"><div class="title" style="font-weight:700">' + esc(h.title) + '</div>' +
+        '<div class="muted small">Σερί: <strong>' + habitStreak(h.id) + ' μέρες</strong> · Σύνολο: ' + (S.habitLogs[h.id] || []).length + '</div>' +
+        '<div class="row" style="margin-top:6px">' + last7.map((ds) =>
+          '<span class="pill' + ((S.habitLogs[h.id] || []).includes(ds) ? '' : ' grey') + '">' + DAYS[parseD(ds).getDay()].slice(0, 2) + '</span>').join('') + '</div></div>' +
+        '<button class="btn small-btn danger" data-act="habit-del" data-id="' + h.id + '">✕</button></div></div>';
+    }).join('') : '<div class="card"><p class="muted">Καμία συνήθεια ακόμα. Ξεκίνα με μία μικρή!</p></div>');
+};
+
+/* ---------- Journal + photo of the day ---------- */
+let journalDate = todayStr();
+let journalMood = 0;
+const MOODS = ['😞','😐','🙂','😀','🤩'];
+VIEWS.journal = () => {
+  const entry = S.journal[journalDate] || { text: '', mood: 0 };
+  journalMood = entry.mood || 0;
+  const last7 = Array.from({ length: 7 }, (_, i) => dstr(addDays(new Date(), i - 6)));
+  const photo = S.photos[journalDate];
+  const gallery = Object.keys(S.photos).sort().reverse();
+  return '<div class="card"><h3>' + (journalDate === todayStr() ? 'Σήμερα' : fmtDate(journalDate)) + '</h3>' +
+    '<input type="date" id="journalDate" value="' + journalDate + '">' +
+    '<label>Πώς νιώθεις;</label><div class="mood-row">' + MOODS.map((m, i) =>
+      '<button class="mood-btn' + (journalMood === i + 1 ? ' on' : '') + '" data-mood="' + (i + 1) + '">' + m + '</button>').join('') + '</div>' +
+    '<label>Η μέρα μου</label><textarea id="journalText" placeholder="Τι έγινε σήμερα; Τι έμαθες; Τι σε έκανε χαρούμενο;">' + esc(entry.text || '') + '</textarea>' +
+    '<button class="btn primary big" data-act="journal-save" style="margin-top:8px">Αποθήκευση</button>' +
+    '<h3 style="margin-top:16px">Διάθεση τελευταίων 7 ημερών</h3><div class="mood-bars">' +
+    last7.map((ds) => { const m = (S.journal[ds] || {}).mood || 0;
+      return '<div class="mood-col"><div class="mood-bar" style="height:' + (m * 14 + 4) + 'px"></div>' + DAYS[parseD(ds).getDay()].slice(0, 2) + '<br>' + (m ? MOODS[m - 1] : '·') + '</div>'; }).join('') + '</div></div>' +
+
+    '<div class="card"><h3>Φωτογραφία της ημέρας</h3>' +
+    (photo ? '<img src="' + photo.data + '" alt="" style="width:100%;border-radius:14px">' +
+      '<p class="muted small">' + esc(photo.caption || '') + '</p>' +
+      '<button class="btn danger" data-act="photo-del">Διαγραφή φωτογραφίας</button>'
+      : '<p class="muted">Δεν έχεις φωτογραφία για αυτή τη μέρα.</p>') +
+    '<label>Διάλεξε φωτογραφία</label><input type="file" id="photoInput" accept="image/*">' +
+    '<input id="photoCaption" placeholder="Λεζάντα (προαιρετικά)" style="margin-top:8px">' +
+    '<button class="btn primary big" data-act="photo-add" style="margin-top:8px">Αποθήκευση φωτογραφίας</button>' +
+    '<p class="muted small">Η φωτογραφία μικραίνει αυτόματα και μένει μόνο στο κινητό σου.</p></div>' +
+
+    (gallery.length ? '<div class="card"><h3>Γκαλερί</h3><div class="photo-grid">' + gallery.map((ds) =>
+      '<figure><img src="' + S.photos[ds].data + '" alt=""><figcaption>' + fmtDateShort(ds) +
+      (S.photos[ds].caption ? ' · ' + esc(S.photos[ds].caption) : '') + '</figcaption></figure>').join('') + '</div></div>' : '');
+};
+AFTER.journal = () => {
+  $('#journalDate').onchange = (e) => { journalDate = e.target.value || todayStr(); render(); };
+  $$('[data-mood]').forEach((b) => b.onclick = () => {
+    journalMood = Number(b.dataset.mood);
+    $$('[data-mood]').forEach((x) => x.classList.toggle('on', Number(x.dataset.mood) === journalMood));
+  });
+};
+
+/* ---------- Countdowns ---------- */
+VIEWS.countdowns = () => '<div class="card"><h3>Νέα αντίστροφη μέτρηση</h3>' +
+  '<input id="cdTitle" placeholder="Τι περιμένεις; (π.χ. διακοπές, ντέρμπι)">' +
+  '<input type="date" id="cdDate" style="margin-top:8px">' +
+  '<button class="btn primary big" data-act="cd-add" style="margin-top:8px">Προσθήκη</button></div>' +
+  (S.countdowns.length ? S.countdowns.slice().sort((a, b) => a.date.localeCompare(b.date)).map((c) => {
+    const d = daysBetween(todayStr(), c.date);
+    return '<div class="card"><div class="row"><div class="grow"><div class="title" style="font-weight:700">' + esc(c.title) + '</div>' +
+      '<div class="muted small">' + fmtDate(c.date) + '</div></div>' +
+      '<div style="text-align:center"><div class="big-num">' + (d >= 0 ? d : 0) + '</div><div class="muted small">' +
+      (d === 0 ? 'Σήμερα!' : d === 1 ? 'μέρα μένει' : d > 1 ? 'μέρες μένουν' : 'πέρασε') + '</div></div>' +
+      '<button class="btn small-btn danger" data-act="cd-del" data-id="' + c.id + '">✕</button></div></div>';
+  }).join('') : '<div class="card"><p class="muted">Τίποτα ακόμα. Βάλε κάτι που περιμένεις με χαρά!</p></div>');
+
+/* ---------- Documents ---------- */
+VIEWS.docs = () => '<div class="card"><h3>Σημαντικά έγγραφα</h3>' +
+  '<p class="muted small">Μόνο ημερομηνίες λήξης — ποτέ αριθμούς εγγράφων. Όλα μένουν στο κινητό σου.</p>' +
+  (S.docs.length ? S.docs.slice().sort((a, b) => String(a.expiry).localeCompare(String(b.expiry))).map((d) => {
+    const days = d.expiry ? daysBetween(todayStr(), d.expiry) : null;
+    return '<div class="item"><div class="grow"><div class="title">' + esc(d.name) +
+      (days !== null && days < 0 ? ' <span class="pill red">Έληξε!</span>' : days !== null && days <= 60 ? ' <span class="pill amber">Λήγει σύντομα</span>' : '') + '</div>' +
+      '<div class="muted small">Λήξη: ' + (d.expiry ? fmtDate(d.expiry) + ' · ' + relDay(d.expiry) : '—') + (d.note ? ' · ' + esc(d.note) : '') + '</div></div>' +
+      '<button class="btn small-btn danger" data-act="doc-del" data-id="' + d.id + '">✕</button></div>';
+  }).join('') : '<p class="muted">Κανένα έγγραφο. Πρόσθεσε ταυτότητα, δίπλωμα, διαβατήριο κ.λπ.</p>') +
+  '<input id="docName" placeholder="Έγγραφο (π.χ. Ταυτότητα)" style="margin-top:10px">' +
+  '<label>Ημερομηνία λήξης</label><input type="date" id="docExpiry">' +
+  '<input id="docNote" placeholder="Σημείωση (προαιρετικά)" style="margin-top:8px">' +
+  '<button class="btn primary big" data-act="doc-add" style="margin-top:8px">Προσθήκη εγγράφου</button></div>';
+
+/* ---------- Tickets & trips ---------- */
+VIEWS.tickets = () => '<div class="card"><h3>Εισιτήρια και εκδρομές</h3>' +
+  '<p class="muted small">Βάλε αγώνες που θέλεις να πας ή ταξίδια, και θα σου θυμίζω πότε να κλείσεις εισιτήρια.</p>' +
+  (S.tickets.length ? S.tickets.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).map((t) =>
+    '<div class="item"><button class="check' + (t.booked ? ' done' : '') + '" data-act="ticket-toggle" data-id="' + t.id + '">' + (t.booked ? '✓' : '') + '</button>' +
+    '<div class="grow"><div class="title">' + esc(t.title) + (t.booked ? ' <span class="pill">Κλεισμένο</span>' : '') + '</div>' +
+    '<div class="muted small">' + (t.date ? fmtDate(t.date) + ' · ' + relDay(t.date) : '') +
+    (t.remindDate && !t.booked ? ' · Υπενθύμιση εισιτηρίων: ' + fmtDateShort(t.remindDate) + ' (' + relDay(t.remindDate) + ')' : '') +
+    (t.note ? ' · ' + esc(t.note) : '') + '</div></div>' +
+    '<button class="btn small-btn danger" data-act="ticket-del" data-id="' + t.id + '">✕</button></div>').join('')
+    : '<p class="muted">Τίποτα ακόμα.</p>') +
+  '<input id="ticketTitle" placeholder="π.χ. Παναθηναϊκός – Ολυμπιακός, ταξίδι Θεσσαλονίκη" style="margin-top:10px">' +
+  '<label>Ημερομηνία αγώνα / ταξιδιού</label><input type="date" id="ticketDate">' +
+  '<label>Να μου θυμίσεις για εισιτήρια στις</label><input type="date" id="ticketRemind">' +
+  '<input id="ticketNote" placeholder="Σημείωση (προαιρετικά)" style="margin-top:8px">' +
+  '<button class="btn primary big" data-act="ticket-add" style="margin-top:8px">Προσθήκη</button></div>' +
+  '<div class="card"><h3>Επόμενος αγώνας</h3><div>' + matchLine(nextMatch()) + '</div></div>';
+
+/* ---------- Review ---------- */
+VIEWS.review = () => {
+  const now = new Date();
+  const ym = now.getFullYear() + '-' + pad(now.getMonth() + 1);
+  const y = String(now.getFullYear());
+  const stats = (prefix, label) => {
+    const done = S.items.filter((i) => i.done && String(i.doneDate || '').startsWith(prefix)).length;
+    const exp = S.expenses.filter((e) => String(e.date).startsWith(prefix)).reduce((a, e) => a + (Number(e.amount) || 0), 0);
+    const journalDays = Object.keys(S.journal).filter((d) => d.startsWith(prefix)).length;
+    const moods = Object.entries(S.journal).filter(([d, v]) => d.startsWith(prefix) && v.mood).map(([, v]) => v.mood);
+    const avgMood = moods.length ? (moods.reduce((a, b) => a + b, 0) / moods.length).toFixed(1) : '—';
+    const habitDays = Object.values(S.habitLogs).flat().filter((d) => d.startsWith(prefix)).length;
+    const photos = Object.keys(S.photos).filter((d) => d.startsWith(prefix)).length;
+    const cell = (n, l) => '<div class="stat"><div class="n">' + n + '</div><div class="muted small">' + l + '</div></div>';
+    return '<div class="card"><h3>' + label + '</h3><div class="stat-grid">' +
+      cell(done, 'Ολοκληρωμένες εγγραφές') + cell(money(exp), 'Έξοδα') +
+      cell(journalDays, 'Μέρες ημερολογίου') + cell(avgMood + ' / 5', 'Μέση διάθεση') +
+      cell(habitDays, 'Συνήθειες που έγιναν') + cell(photos, 'Φωτογραφίες') + '</div></div>';
+  };
+  const bestStreak = S.habits.reduce((a, h) => Math.max(a, habitStreak(h.id)), 0);
+  return stats(ym, MONTHS[now.getMonth()] + ' ' + now.getFullYear()) + stats(y, 'Χρονιά ' + y) +
+    '<div class="card"><h3>Στόχοι και συνήθειες</h3><p>Στόχοι ολοκληρωμένοι: <strong>' +
+    S.goals.filter((g) => g.done).length + ' / ' + S.goals.length + '</strong><br>Καλύτερο τρέχον σερί συνήθειας: <strong>' +
+    bestStreak + ' μέρες</strong></p></div>';
+};
+
+/* ---------- Search ---------- */
+VIEWS.search = () => '<div class="card"><input id="searchInput" placeholder="Ψάξε σε σημειώσεις, έξοδα, στόχους, έγγραφα…" autocomplete="off">' +
+  '<div id="searchResults" style="margin-top:10px"><p class="muted">Γράψε κάτι για να ψάξεις σε όλα.</p></div></div>';
+AFTER.search = () => {
+  const input = $('#searchInput'); input.focus();
+  input.oninput = () => {
+    const q = input.value.trim().toLowerCase();
+    const box = $('#searchResults');
+    if (!q) { box.innerHTML = '<p class="muted">Γράψε κάτι για να ψάξεις σε όλα.</p>'; return; }
+    const hit = (s) => String(s || '').toLowerCase().includes(q);
+    const groups = [];
+    const items = S.items.filter((i) => hit(i.title) || hit(i.note));
+    if (items.length) groups.push(['Εγγραφές', items.map((i) => '<div class="item"><div class="grow"><div class="title">' + esc(i.title) + '</div><div class="muted small">' + esc(TYPE_LABEL[i.type] || '') + (i.date ? ' · ' + fmtDateShort(i.date) : '') + (i.done ? ' · ολοκληρωμένο' : '') + '</div></div></div>').join('')]);
+    const goals = S.goals.filter((g) => hit(g.title));
+    if (goals.length) groups.push(['Στόχοι', goals.map((g) => '<div class="item"><div class="grow title">' + esc(g.title) + '</div></div>').join('')]);
+    const exps = S.expenses.filter((e) => hit(e.title) || hit(e.category));
+    if (exps.length) groups.push(['Έξοδα', exps.map((e) => '<div class="item"><div class="grow"><div class="title">' + esc(e.title) + '</div><div class="muted small">' + fmtDateShort(e.date) + '</div></div><strong>' + money(e.amount) + '</strong></div>').join('')]);
+    const bdays = S.birthdays.filter((b) => hit(b.name));
+    if (bdays.length) groups.push(['Γενέθλια', bdays.map((b) => '<div class="item"><div class="grow title">🎂 ' + esc(b.name) + '</div><div class="muted small">' + fmtDateShort(nextBirthday(b)) + '</div></div>').join('')]);
+    const docs = S.docs.filter((d) => hit(d.name) || hit(d.note));
+    if (docs.length) groups.push(['Έγγραφα', docs.map((d) => '<div class="item"><div class="grow title">' + esc(d.name) + '</div><div class="muted small">' + (d.expiry ? 'Λήξη ' + fmtDateShort(d.expiry) : '') + '</div></div>').join('')]);
+    const journal = Object.entries(S.journal).filter(([, v]) => hit(v.text));
+    if (journal.length) groups.push(['Ημερολόγιο', journal.map(([d, v]) => '<div class="item"><div class="grow"><div class="title">' + fmtDate(d) + '</div><div class="muted small">' + esc(String(v.text).slice(0, 120)) + '</div></div></div>').join('')]);
+    const shop = S.shopping.filter((x) => hit(x.title));
+    if (shop.length) groups.push(['Ψώνια', shop.map((x) => '<div class="item"><div class="grow title">' + esc(x.title) + '</div></div>').join('')]);
+    const bills = S.bills.filter((b) => hit(b.name));
+    if (bills.length) groups.push(['Λογαριασμοί', bills.map((b) => '<div class="item"><div class="grow title">' + esc(b.name) + '</div><strong>' + money(b.amount) + '</strong></div>').join('')]);
+    box.innerHTML = groups.length ? groups.map((g) => '<h3 style="margin-top:14px">' + g[0] + '</h3>' + g[1]).join('')
+      : '<p class="muted">Δεν βρέθηκε τίποτα για «' + esc(input.value) + '».</p>';
+  };
+};
+
+/* ---------- Settings / install ---------- */
+VIEWS.settings = () => {
+  const n = S.settings.notif;
+  const toggle = (key, label) => '<label><input type="checkbox" style="width:auto" data-notif="' + key + '"' + (n[key] ? ' checked' : '') + '> ' + label + '</label>';
+  return '<div class="card"><h3>Ειδοποιήσεις</h3>' +
+    '<p class="muted small">Η εφαρμογή ελέγχει όταν ανοίγει και ενώ είναι ανοιχτή. Για ειδοποιήσεις στο iPhone, πρόσθεσέ την πρώτα στην αρχική οθόνη και δώσε άδεια.</p>' +
+    '<button class="btn primary big" data-act="notif-permission">Άδεια ειδοποιήσεων</button>' +
+    '<p class="muted small">Κατάσταση: ' + ('Notification' in window ? esc(Notification.permission) : 'δεν υποστηρίζεται εδώ') + '</p>' +
+    toggle('tasks', 'Εκκρεμότητες και απαντήσεις') + toggle('birthdays', 'Γενέθλια και γιορτές') +
+    toggle('bills', 'Λογαριασμοί που λήγουν') + toggle('matches', 'Αλλαγή σκορ Παναθηναϊκού') +
+    toggle('news', 'Ειδήσεις') +
+    '<label>Υπενθύμιση γενεθλίων πόσες μέρες πριν</label>' +
+    '<input type="number" id="leadDays" value="' + S.settings.birthdayLeadDays + '" min="0" max="30">' +
+    '<button class="btn" data-act="lead-save" style="margin-top:8px">Αποθήκευση</button></div>' +
+
+    '<div class="card"><h3>Κλείδωμα με PIN</h3>' +
+    (S.settings.pinHash ? '<p>Το PIN είναι ενεργό.</p>' +
+      '<label>Τρέχον PIN</label><input type="password" inputmode="numeric" id="pinCurrent">' +
+      '<label>Νέο PIN (κενό για απενεργοποίηση)</label><input type="password" inputmode="numeric" id="pinNew">' +
+      '<button class="btn primary big" data-act="pin-change" style="margin-top:8px">Αλλαγή / απενεργοποίηση PIN</button>'
+      : '<p class="muted small">Βάλε PIN για να μην βλέπει κανείς τις σημειώσεις σου. Αποθηκεύεται μόνο κρυπτογραφημένο (hash).</p>' +
+      '<label>Νέο PIN</label><input type="password" inputmode="numeric" id="pinNew">' +
+      '<button class="btn primary big" data-act="pin-set" style="margin-top:8px">Ενεργοποίηση PIN</button>') + '</div>' +
+
+    '<div class="card"><h3>Αντίγραφο ασφαλείας</h3>' +
+    '<p class="muted small">Όλα τα δεδομένα σου ζουν μόνο σε αυτό το κινητό. Κατέβαζε αντίγραφο κάθε τόσο.</p>' +
+    '<button class="btn primary big" data-act="backup-export">Λήψη αντιγράφου (JSON)</button>' +
+    '<label>Επαναφορά από αντίγραφο</label><input type="file" id="backupInput" accept="application/json,.json">' +
+    '<button class="btn big" data-act="backup-import" style="margin-top:8px">Επαναφορά</button></div>' +
+
+    '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>';
+};
+AFTER.settings = () => {
+  $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); toast('Αποθηκεύτηκε.'); });
+};
+VIEWS.install = () => '<div class="card"><h3>Βάλε το «Τα Πάντα Όλα» στο iPhone σου</h3>' +
+  '<ol class="steps">' +
+  '<li>Άνοιξε αυτή τη σελίδα στο <strong>Safari</strong> (όχι μέσα από άλλη εφαρμογή).</li>' +
+  '<li>Πάτα το κουμπί <strong>Κοινοποίηση</strong> (το τετράγωνο με το βέλος προς τα πάνω).</li>' +
+  '<li>Κύλισε κάτω και πάτα <strong>«Προσθήκη στην αφετηρία»</strong> (Add to Home Screen).</li>' +
+  '<li>Αν δεις διακόπτη <strong>«Άνοιγμα ως εφαρμογή»</strong>, άφησέ τον ανοιχτό.</li>' +
+  '<li>Πάτα <strong>«Προσθήκη»</strong>. Έτοιμο — το εικονίδιο είναι στην αρχική οθόνη σου, σαν κανονική εφαρμογή.</li>' +
+  '<li>Άνοιξέ την από το εικονίδιο και πήγαινε <strong>Ρυθμίσεις → Άδεια ειδοποιήσεων</strong> για να ενεργοποιήσεις τις ειδοποιήσεις.</li>' +
+  '</ol><p class="muted small">Δεν χρειάζεται App Store. Η εφαρμογή δουλεύει και χωρίς internet για ό,τι έχεις ήδη γράψει.</p></div>';
+
+/* ---------- Notifications & due checks ---------- */
+function notify(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, { body, icon: 'icon.svg' })).catch(() => new Notification(title, { body }));
+    } else new Notification(title, { body });
+  } catch (e) { /* ignore */ }
+}
+function dueCheck() {
+  const t = todayStr(); const msgs = [];
+  if (S.settings.notif.tasks) {
+    const due = dueToday();
+    if (due.length) msgs.push(['Έχεις ' + due.length + ' εκκρεμότητες', due.slice(0, 3).map((i) => i.title).join(' · ')]);
+  }
+  if (S.settings.notif.birthdays) {
+    S.birthdays.forEach((b) => {
+      const d = daysBetween(t, nextBirthday(b));
+      if (d >= 0 && d <= S.settings.birthdayLeadDays) msgs.push(['🎂 Γενέθλια: ' + b.name, relDay(nextBirthday(b))]);
+    });
+    if (nameDaysOn(t)) msgs.push(['Γιορτάζουν σήμερα', nameDaysOn(t)]);
+  }
+  if (S.settings.notif.bills) {
+    S.bills.filter((b) => !b.paid && b.due && daysBetween(t, b.due) <= 3 && daysBetween(t, b.due) >= -7)
+      .forEach((b) => msgs.push(['Λογαριασμός: ' + b.name, money(b.amount) + ' · λήγει ' + relDay(b.due)]));
+    S.docs.filter((d) => d.expiry && daysBetween(t, d.expiry) <= 60 && daysBetween(t, d.expiry) >= 0)
+      .forEach((d) => msgs.push(['Έγγραφο λήγει: ' + d.name, relDay(d.expiry)]));
+    S.tickets.filter((x) => !x.booked && x.remindDate && x.remindDate <= t)
+      .forEach((x) => msgs.push(['Εισιτήρια: ' + x.title, 'Ώρα να κλείσεις εισιτήρια']));
+  }
+  if (S.settings.notif.matches) {
+    const nm = nextMatch();
+    if (nm && nm.dateEvent === t) msgs.push(['Αγώνας Παναθηναϊκού σήμερα', nm.strHomeTeam + ' – ' + nm.strAwayTeam + (nm.strTime ? ' στις ' + String(nm.strTime).slice(0, 5) : '')]);
+  }
+  msgs.slice(0, 4).forEach(([title, body]) => notify(title, body));
+  return msgs;
+}
+
+/* ---------- PIN ---------- */
+async function sha256(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ta-panta-ola:' + text));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* ---------- Actions ---------- */
+const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+function addItemFromForm() {
+  const title = val('quickTitle');
+  if (!title) { toast('Γράψε πρώτα τι θέλεις να θυμάσαι.'); return; }
+  const typeBtn = document.querySelector('[data-qtype].on');
+  S.items.push({
+    id: uid(), title, type: typeBtn ? typeBtn.dataset.qtype : 'todo',
+    note: val('quickNote'), date: val('quickDate') || '', time: val('quickTime'),
+    important: !!($('#quickImportant') && $('#quickImportant').checked),
+    pinned: false, done: false, doneDate: '', created: todayStr()
+  });
+  save(); toast('Προστέθηκε!'); render();
+}
+document.addEventListener('click', async (ev) => {
+  const navGo = ev.target.closest('[data-nav-go]');
+  if (navGo) { go(navGo.dataset.navGo); return; }
+  const el = ev.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act; const id = el.dataset.id;
+  const item = S.items.find((i) => i.id === id);
+  switch (act) {
+    case 'phrase-next': {
+      const all = PHRASES.concat(S.customPhrases);
+      S.phraseIndex = Math.floor(Math.random() * all.length); save(); render(); break;
+    }
+    case 'phrase-save': {
+      const p = phraseOfDay();
+      if (!S.savedPhrases.includes(p)) S.savedPhrases.push(p);
+      save(); toast('Η φράση αποθηκεύτηκε.'); render(); break;
+    }
+    case 'phrase-add': {
+      const p = prompt('Γράψε τη δική σου φράση:');
+      if (p && p.trim()) { S.customPhrases.push(p.trim()); S.phraseIndex = PHRASES.length + S.customPhrases.length - 1; save(); render(); }
+      break;
+    }
+    case 'quick-add': addItemFromForm(); break;
+    case 'toggle-item':
+      if (item) { item.done = !item.done; item.doneDate = item.done ? todayStr() : ''; save(); render(); }
+      break;
+    case 'pin-item': if (item) { item.pinned = !item.pinned; save(); render(); } break;
+    case 'postpone-item':
+      if (item) { item.date = dstr(addDays(parseD(item.date || todayStr()), 1)); save(); toast('Μεταφέρθηκε για αύριο.'); render(); }
+      break;
+    case 'del-item': S.items = S.items.filter((i) => i.id !== id); save(); render(); break;
+    case 'cal-today': calSelected = todayStr(); calCursor = new Date(); calCursor.setDate(1); render(); break;
+    case 'cal-jump': {
+      const m = Number(val('calMonthSel')); const y = Number(val('calYearSel'));
+      if (y > 1900 && y < 2200) { calCursor = new Date(y, m, 1); render(); }
+      break;
+    }
+    case 'cal-add': go('lists'); setTimeout(() => { const d = $('#quickDate'); if (d) d.value = calSelected; const t = $('#quickTitle'); if (t) t.focus(); }, 50); break;
+    case 'weather-refresh': toast('Ανανέωση καιρού…'); await fetchWeather(); render(); break;
+    case 'weather-geo':
+      if (!navigator.geolocation) { toast('Η τοποθεσία δεν υποστηρίζεται.'); break; }
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        S.settings.lat = pos.coords.latitude; S.settings.lon = pos.coords.longitude; S.settings.place = 'Η τοποθεσία μου';
+        save(); await fetchWeather(); render(); toast('Ο καιρός ενημερώθηκε για την τοποθεσία σου.');
+      }, () => toast('Δεν δόθηκε άδεια τοποθεσίας. Μένουμε στην Αθήνα.'));
+      break;
+    case 'matches-refresh': toast('Ανανέωση αγώνων…'); await fetchMatches(); render(); break;
+    case 'news-refresh': toast('Ανανέωση ειδήσεων…'); await fetchNews(newsTopic); render(); break;
+    case 'news-add-topic': {
+      const t = val('newTopic');
+      if (t && !S.newsTopics.includes(t)) { S.newsTopics.push(t); newsTopic = t; save(); render(); fetchNews(t); }
+      break;
+    }
+    case 'news-del-topic':
+      S.newsTopics = S.newsTopics.filter((t) => t !== el.dataset.topic); save(); render(); break;
+    case 'goal-add': {
+      const title = val('goalTitle'); if (!title) { toast('Γράψε τον στόχο.'); break; }
+      S.goals.push({ id: uid(), title, date: val('goalDate'), target: Number(val('goalTarget')) || 0, current: 0, done: false });
+      save(); render(); break;
+    }
+    case 'goal-plus': case 'goal-minus': {
+      const g = S.goals.find((x) => x.id === id);
+      if (g) { g.current = Math.max(0, g.current + (act === 'goal-plus' ? 1 : -1)); if (g.target && g.current >= g.target) g.done = true; save(); render(); }
+      break;
+    }
+    case 'goal-toggle': { const g = S.goals.find((x) => x.id === id); if (g) { g.done = !g.done; save(); render(); } break; }
+    case 'goal-del': S.goals = S.goals.filter((x) => x.id !== id); save(); render(); break;
+    case 'budget-save': S.settings.budget = Number(val('budgetInput')) || 0; save(); toast('Ο προϋπολογισμός αποθηκεύτηκε.'); render(); break;
+    case 'exp-add': {
+      const title = val('expTitle'); const amount = Number(val('expAmount'));
+      if (!title || !amount) { toast('Βάλε τίτλο και ποσό.'); break; }
+      S.expenses.push({ id: uid(), title, amount, category: val('expCat') || 'Άλλο', date: val('expDate') || todayStr() });
+      save(); toast('Το έξοδο καταγράφηκε.'); render(); break;
+    }
+    case 'exp-del': S.expenses = S.expenses.filter((x) => x.id !== id); save(); render(); break;
+    case 'bill-add': {
+      const name = val('billName'); if (!name) { toast('Βάλε όνομα λογαριασμού.'); break; }
+      S.bills.push({ id: uid(), name, amount: Number(val('billAmount')) || 0, due: val('billDue'), repeat: val('billRepeat'), paid: false });
+      save(); render(); break;
+    }
+    case 'bill-toggle': {
+      const b = S.bills.find((x) => x.id === id);
+      if (b) {
+        b.paid = !b.paid;
+        if (b.paid && b.repeat && b.due) {
+          const d = parseD(b.due);
+          if (b.repeat === 'Κάθε μήνα') d.setMonth(d.getMonth() + 1);
+          else if (b.repeat === 'Κάθε 2 μήνες') d.setMonth(d.getMonth() + 2);
+          else if (b.repeat === 'Κάθε χρόνο') d.setFullYear(d.getFullYear() + 1);
+          b.due = dstr(d); b.paid = false; toast('Πληρώθηκε! Επόμενη λήξη: ' + fmtDate(b.due));
+        }
+        save(); render();
+      }
+      break;
+    }
+    case 'bill-del': S.bills = S.bills.filter((x) => x.id !== id); save(); render(); break;
+    case 'shop-add': {
+      const title = val('shopTitle'); if (!title) break;
+      S.shopping.push({ id: uid(), title, done: false }); save(); render(); break;
+    }
+    case 'shop-toggle': { const x = S.shopping.find((s) => s.id === id); if (x) { x.done = !x.done; save(); render(); } break; }
+    case 'shop-del': S.shopping = S.shopping.filter((x) => x.id !== id); save(); render(); break;
+    case 'shop-clear': S.shopping = S.shopping.filter((x) => !x.done); save(); render(); break;
+    case 'bday-add': {
+      const name = val('bdayName'); const date = val('bdayDate');
+      if (!name || !date) { toast('Βάλε όνομα και ημερομηνία.'); break; }
+      S.birthdays.push({ id: uid(), name, date }); save(); toast('Τα γενέθλια προστέθηκαν!'); render(); break;
+    }
+    case 'bday-del': S.birthdays = S.birthdays.filter((x) => x.id !== id); save(); render(); break;
+    case 'habit-add': case 'habit-suggest': {
+      const title = act === 'habit-suggest' ? el.dataset.title : val('habitTitle');
+      if (!title) break;
+      S.habits.push({ id: uid(), title }); save(); render(); break;
+    }
+    case 'habit-toggle': {
+      const logs = S.habitLogs[id] || (S.habitLogs[id] = []);
+      const t = todayStr();
+      const idx = logs.indexOf(t);
+      if (idx >= 0) logs.splice(idx, 1); else logs.push(t);
+      save(); render(); break;
+    }
+    case 'habit-del': S.habits = S.habits.filter((x) => x.id !== id); delete S.habitLogs[id]; save(); render(); break;
+    case 'journal-save':
+      S.journal[journalDate] = { text: val('journalText'), mood: journalMood };
+      save(); toast('Το ημερολόγιο αποθηκεύτηκε.'); render(); break;
+    case 'photo-add': {
+      const input = $('#photoInput');
+      if (!input || !input.files || !input.files[0]) { toast('Διάλεξε πρώτα φωτογραφία.'); break; }
+      const caption = val('photoCaption');
+      const img = new Image();
+      const url = URL.createObjectURL(input.files[0]);
+      img.onload = () => {
+        const max = 900; const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        S.photos[journalDate] = { data: canvas.toDataURL('image/jpeg', 0.72), caption };
+        save(); toast('Η φωτογραφία αποθηκεύτηκε.'); render();
+      };
+      img.onerror = () => toast('Η φωτογραφία δεν διαβάστηκε.');
+      img.src = url;
+      break;
+    }
+    case 'photo-del': delete S.photos[journalDate]; save(); render(); break;
+    case 'cd-add': {
+      const title = val('cdTitle'); const date = val('cdDate');
+      if (!title || !date) { toast('Βάλε τίτλο και ημερομηνία.'); break; }
+      S.countdowns.push({ id: uid(), title, date }); save(); render(); break;
+    }
+    case 'cd-del': S.countdowns = S.countdowns.filter((x) => x.id !== id); save(); render(); break;
+    case 'doc-add': {
+      const name = val('docName'); if (!name) { toast('Βάλε όνομα εγγράφου.'); break; }
+      S.docs.push({ id: uid(), name, expiry: val('docExpiry'), note: val('docNote') }); save(); render(); break;
+    }
+    case 'doc-del': S.docs = S.docs.filter((x) => x.id !== id); save(); render(); break;
+    case 'ticket-add': {
+      const title = val('ticketTitle'); if (!title) { toast('Βάλε τίτλο.'); break; }
+      S.tickets.push({ id: uid(), title, date: val('ticketDate'), remindDate: val('ticketRemind'), note: val('ticketNote'), booked: false });
+      save(); render(); break;
+    }
+    case 'ticket-toggle': { const x = S.tickets.find((s) => s.id === id); if (x) { x.booked = !x.booked; save(); render(); } break; }
+    case 'ticket-del': S.tickets = S.tickets.filter((x) => x.id !== id); save(); render(); break;
+    case 'notif-permission':
+      if (!('Notification' in window)) { toast('Οι ειδοποιήσεις δεν υποστηρίζονται εδώ. Πρόσθεσε την εφαρμογή στην αρχική οθόνη πρώτα.'); break; }
+      { const perm = await Notification.requestPermission();
+        toast(perm === 'granted' ? 'Οι ειδοποιήσεις ενεργοποιήθηκαν!' : 'Δεν δόθηκε άδεια ειδοποιήσεων.');
+        if (perm === 'granted') dueCheck();
+        render(); }
+      break;
+    case 'lead-save':
+      S.settings.birthdayLeadDays = Math.max(0, Math.min(30, Number(val('leadDays')) || 0));
+      save(); toast('Αποθηκεύτηκε.'); break;
+    case 'pin-set': {
+      const pin = val('pinNew');
+      if (pin.length < 4) { toast('Το PIN πρέπει να έχει τουλάχιστον 4 ψηφία.'); break; }
+      S.settings.pinHash = await sha256(pin); save(); toast('Το PIN ενεργοποιήθηκε.'); render(); break;
+    }
+    case 'pin-change': {
+      const current = val('pinCurrent'); const next = val('pinNew');
+      if (await sha256(current) !== S.settings.pinHash) { toast('Λάθος τρέχον PIN.'); break; }
+      if (next && next.length < 4) { toast('Το νέο PIN πρέπει να έχει τουλάχιστον 4 ψηφία.'); break; }
+      S.settings.pinHash = next ? await sha256(next) : '';
+      save(); toast(next ? 'Το PIN άλλαξε.' : 'Το PIN απενεργοποιήθηκε.'); render(); break;
+    }
+    case 'backup-export': {
+      const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ta-panta-ola-backup-' + todayStr() + '.json';
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast('Το αντίγραφο κατέβηκε.');
+      break;
+    }
+    case 'backup-import': {
+      const input = $('#backupInput');
+      if (!input || !input.files || !input.files[0]) { toast('Διάλεξε πρώτα αρχείο αντιγράφου.'); break; }
+      try {
+        const parsed = JSON.parse(await input.files[0].text());
+        if (!parsed || typeof parsed !== 'object' || !('items' in parsed)) throw new Error('bad');
+        if (!confirm('Η επαναφορά θα αντικαταστήσει τα τωρινά δεδομένα. Συνέχεια;')) break;
+        localStorage.setItem(LS_KEY, JSON.stringify(parsed));
+        S = loadState(); toast('Η επαναφορά ολοκληρώθηκε!'); go('home');
+      } catch (e) { toast('Το αρχείο δεν είναι έγκυρο αντίγραφο.'); }
+      break;
+    }
+  }
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && ev.target && ev.target.id === 'quickTitle') addItemFromForm();
+  if (ev.key === 'Enter' && ev.target && ev.target.id === 'shopTitle') {
+    const b = document.querySelector('[data-act="shop-add"]'); if (b) b.click();
+  }
+});
+
+/* ---------- Init ---------- */
+function startApp() {
+  $('#lock').classList.add('hidden');
+  $('#topbar').classList.remove('hidden');
+  $('#view').classList.remove('hidden');
+  $('#tabbar').classList.remove('hidden');
+  go('home');
+  fetchWeather(true);
+  fetchMatches(true);
+  fetchNews('Παναθηναϊκός', true);
+  fetchNews('Ελλάδα', true);
+  setTimeout(dueCheck, 1500);
+  setInterval(() => { fetchMatches(true); }, 60000); // live score polling while open
+  setInterval(dueCheck, 30 * 60000);
+}
+$$('#tabbar button').forEach((b) => b.onclick = () => go(b.dataset.nav));
+$('#backBtn').onclick = () => go('more');
+$('#searchBtn').onclick = () => go('search');
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+if (S.settings.pinHash) {
+  $('#lock').classList.remove('hidden');
+  const tryUnlock = async () => {
+    const pin = $('#pinInput').value;
+    if (await sha256(pin) === S.settings.pinHash) startApp();
+    else { $('#pinError').textContent = 'Λάθος PIN. Δοκίμασε ξανά.'; $('#pinInput').value = ''; }
+  };
+  $('#pinUnlock').onclick = tryUnlock;
+  $('#pinInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') tryUnlock(); });
+} else {
+  startApp();
+}
