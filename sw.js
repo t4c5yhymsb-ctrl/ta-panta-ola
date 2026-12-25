@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'ta-panta-ola-v1';
+const CACHE = 'ta-panta-ola-v2';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -19,17 +19,15 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   // Live data: network only (the app itself caches last results in localStorage).
   if (url.origin !== self.location.origin) return;
+  // Network-first so updates arrive immediately; cache is the offline fallback.
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-      const network = fetch(event.request).then((res) => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(event.request, copy));
-        }
-        return res;
-      }).catch(() => cached);
-      return cached || network;
-    })
+    fetch(event.request).then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(event.request, copy));
+      }
+      return res;
+    }).catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });
 
