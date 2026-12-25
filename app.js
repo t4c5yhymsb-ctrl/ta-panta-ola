@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 6;
+const APP_VERSION = 7;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -95,7 +95,7 @@ const DEFAULT_STATE = {
   items: [], habits: [], habitLogs: {}, goals: [], expenses: [], shopping: [],
   birthdays: [], journal: {}, photos: {}, countdowns: [], bills: [], docs: [],
   tickets: [], customPhrases: [], savedPhrases: [], phraseIndex: null,
-  newsTopics: [],
+  newsTopics: [], usage: {},
   settings: {
     pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
@@ -113,6 +113,7 @@ function loadState() {
     merged.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings)), parsed.settings || {});
     merged.settings.notif = Object.assign({}, DEFAULT_STATE.settings.notif, (parsed.settings || {}).notif || {});
     merged.cache = Object.assign({ weather: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
+    if (!merged.usage || typeof merged.usage !== 'object') merged.usage = {};
     // Migration: old default was Athens; George asked for Vouliagmeni.
     // Only migrate the untouched old default, respect a user-changed location.
     if (merged.settings.place === 'Αθήνα' &&
@@ -323,10 +324,42 @@ const TITLES = {
   countdowns: ['Αντίστροφες μετρήσεις', 'Πόσες μέρες μένουν'], docs: ['Έγγραφα', 'Λήξεις σημαντικών εγγράφων'],
   tickets: ['Εισιτήρια και εκδρομές', 'Υπενθυμίσεις για αγώνες και ταξίδια'],
   review: ['Ανασκόπηση', 'Μήνας και χρονιά σε αριθμούς'], search: ['Αναζήτηση', 'Σε όλα όσα έχεις γράψει'],
-  settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή']
+  settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], sync: ['Συγχρονισμός με τον Jarvis', 'Αντιγραφή και εισαγωγή δεδομένων'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή']
 };
+const SECTIONS = {
+  reminder: ['🔔','Υπενθύμιση','Γράψε τι και πότε, και θα σου το θυμίσω','c-teal'],
+  briefing: ['☀','Πρωινή σύνοψη','Η μέρα σου με μια ματιά','c-amber'],
+  weather: ['🌦','Καιρός','Βουλιαγμένη: σήμερα, αύριο, άνεμος, δύση','c-sky'],
+  news: ['▤','Ειδήσεις','Παναθηναϊκός, Ελλάδα και θέματα σου','c-purple'],
+  goals: ['◎','Στόχοι','Πρόοδος με αριθμούς, για κάθε μονάδα','c-coral'],
+  money: ['€','Χρήματα','Έξοδα, προϋπολογισμός και λογαριασμοί','c-amber'],
+  shopping: ['🛒','Ψώνια','Η λίστα αγορών σου','c-teal'],
+  people: ['🎂','Γενέθλια & γιορτές','Γενέθλια και εορτολόγιο, μην ξεχάσεις κανέναν','c-pink'],
+  habits: ['↻','Συνήθειες','Καθημερινά τσεκ και σερί','c-green'],
+  journal: ['✎','Σημείωση & φωτογραφία ημέρας','Η μέρα σου, με λόγια και εικόνα','c-blue'],
+  countdowns: ['⏳','Αντίστροφες μετρήσεις','Πόσες μέρες μένουν για ό,τι περιμένεις','c-purple'],
+  docs: ['🪪','Έγγραφα','Λήξεις ταυτότητας, διπλώματος κ.λπ.','c-slate'],
+  tickets: ['🎟','Εισιτήρια & εκδρομές','Υπενθυμίσεις για αγώνες και ταξίδια','c-green'],
+  review: ['▥','Ανασκόπηση','Μήνας και χρονιά σε αριθμούς','c-teal'],
+  search: ['⌕','Αναζήτηση','Σε όλα όσα έχεις γράψει','c-slate'],
+  sync: ['🤖','Συγχρονισμός με τον Jarvis','Στείλε τα δεδομένα σου στον Jarvis ή φέρε ό,τι σου ετοιμάσει','c-blue'],
+  settings: ['⚙','Ρυθμίσεις','Ειδοποιήσεις, PIN και αντίγραφο ασφαλείας','c-slate'],
+  install: ['📱','Εγκατάσταση στο iPhone','Σαν κανονική εφαρμογή, χωρίς App Store','c-blue'],
+  calendar: ['▦','Ημερολόγιο','Μήνας, εβδομάδα, χρονιά, αργίες','c-blue'],
+  lists: ['🔔','Υπενθυμίσεις & λίστες','Ό,τι δεν πρέπει να ξεχάσεις','c-teal'],
+  matches: ['●','Αγώνες','Παναθηναϊκός, EuroLeague, πόλο, βαθμολογίες','c-green']
+};
+const HOME_ESSENTIALS = ['matches','calendar','goals','lists','news'];
+function trackUsage(r) {
+  if (!r || r === 'home' || r === 'more' || !SECTIONS[r]) return;
+  if (!S.usage || typeof S.usage !== 'object') S.usage = {};
+  const u = S.usage[r] || { count: 0, last: 0 };
+  u.count = (u.count || 0) + 1; u.last = Date.now();
+  S.usage[r] = u; save();
+}
 function go(r, arg) {
   route = r; routeArg = arg || null;
+  trackUsage(r);
   const t = TITLES[r] || TITLES.home;
   $('#pageTitle').textContent = t[0]; $('#pageSub').textContent = t[1];
   $('#backBtn').classList.toggle('hidden', ['home','calendar','lists','matches','more'].includes(r));
@@ -363,6 +396,8 @@ function itemHTML(i) {
     '<button class="btn small-btn" data-act="pin-item" data-id="' + i.id + '">' + (i.pinned ? 'Ξεκαρφίτσωμα' : 'Καρφίτσωμα') + '</button>' +
     '<button class="btn small-btn" data-act="postpone-item" data-id="' + i.id + '">Αύριο</button>' +
     '<button class="btn small-btn danger" data-act="del-item" data-id="' + i.id + '">Διαγραφή</button>' +
+    (i.remind && !i.done && i.date
+      ? '<button class="btn small-btn ics-btn" data-act="rem-ics" data-id="' + i.id + '">📅 Βάλε την στο ημερολόγιο του iPhone</button>' : '') +
     '</div></div></div>';
 }
 function sortItems(list) {
@@ -470,13 +505,16 @@ VIEWS.home = () => {
   const bdaysSoon = S.birthdays.filter((b) => daysBetween(todayStr(), nextBirthday(b)) <= S.settings.birthdayLeadDays).length;
   const names = nameDaysOn(todayStr());
   const nm = nextMatch();
-  const menu = [
-    ['calendar','▦','Ημερολόγιο','c-blue',0],['lists','🔔','Υπενθυμίσεις & λίστες','c-teal',pendingItems().length],
-    ['matches','●','Αγώνες','c-green',0],['news','▤','Ειδήσεις','c-purple',0],
-    ['weather','☀','Καιρός','c-sky',0],['people','🎂','Γενέθλια','c-pink',0],
-    ['money','€','Χρήματα','c-amber',0],['goals','◎','Στόχοι','c-coral',0],
-    ['more','•••','Περισσότερα','c-slate',0]
-  ];
+  const menu = HOME_ESSENTIALS.map((r) => [r, SECTIONS[r][0], SECTIONS[r][1], SECTIONS[r][3],
+    r === 'lists' ? pendingItems().length : 0])
+    .concat([['more','•••','Περισσότερα','c-slate',0]]);
+  const recent = Object.keys(S.usage || {})
+    .filter((r) => SECTIONS[r] && !HOME_ESSENTIALS.includes(r))
+    .sort((a, b) => (S.usage[b].last || 0) - (S.usage[a].last || 0)).slice(0, 4);
+  const recentHTML = recent.length
+    ? '<div class="recent-row"><span class="recent-label">Πρόσφατα</span>' + recent.map((r) =>
+        '<button class="today-chip" data-nav-go="' + r + '">' + SECTIONS[r][0] + ' ' + SECTIONS[r][1] + '</button>').join('') + '</div>'
+    : '';
   const matchBody = nm ? matchLine(nm)
     : matchesState.loading ? '<span class="muted">Φορτώνονται οι αγώνες…</span>'
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
@@ -494,10 +532,11 @@ VIEWS.home = () => {
     '<br><span class="muted small">' + goalFmt(activeGoal, activeGoal.current) + ' από ' + goalFmt(activeGoal, activeGoal.target) +
     (activeGoal.date ? ' · ' + relDay(activeGoal.date) : '') + '</span></span><span class="chev">›</span></button>' : '';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 6</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 7</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🎯 Στους στόχους βάζεις πλέον αριθμό κατευθείαν — ευρώ, followers, κιλά, χλμ, ό,τι θες: ' +
-    '«+ Πρόσθεσε» με γρήγορα κουμπιά στο μέγεθος του στόχου, διόρθωση συνολικού και ιστορικό με αναίρεση. Τέλος το +1/+1!</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🧹 Πιο καθαρή αρχική: μόνο τα καθημερινά μπροστά, όλα τα υπόλοιπα στα «Περισσότερα» με περιγραφές, και σειρά «Πρόσφατα».<br>' +
+    '📅 Κάθε υπενθύμιση μπαίνει πλέον στο ημερολόγιο του iPhone με ένα κουμπί — έτσι σε ειδοποιεί το iPhone ακόμα κι αν η εφαρμογή είναι κλειστή.<br>' +
+    '🤖 Νέος «Συγχρονισμός με τον Jarvis» στα Περισσότερα: αντίγραψε τα δεδομένα σου για τον Jarvis ή φέρε ό,τι σου ετοιμάσει.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -524,11 +563,62 @@ VIEWS.home = () => {
   goalCard +
   todayChipsHTML() +
   '<div class="refresh-row"><button class="btn refresh-btn' + (homeRefreshing ? ' spinning' : '') + '" data-act="home-refresh" aria-label="Ανανέωση καιρού, αγώνων και ειδήσεων"><span class="refresh-ic">↻</span> Ανανέωση όλων</button></div>' +
+  recentHTML +
   '<div class="grid">' + menu.map((m) =>
     '<button class="menu-btn ' + m[3] + '" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] +
     (m[4] ? '<span class="badge">' + m[4] + '</span>' : '') + '</button>').join('') + '</div>';
 };
 
+
+/* ---------- Reminder -> iPhone Calendar (.ics with VALARM) ----------
+   Free real notifications: the .ics goes into Apple Calendar, which
+   notifies at the set time even when this app is closed. */
+const icsEscape = (t) => String(t == null ? '' : t)
+  .replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const icsStamp = (d) => d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+  'T' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds());
+function reminderWhen(i) {
+  const d = parseD(i.date);
+  if (!d) return null;
+  const parts = String(i.time || '09:00').split(':').map(Number);
+  d.setHours(parts[0] || 9, parts[1] || 0, 0, 0);
+  return d;
+}
+function reminderICS(i) {
+  const start = reminderWhen(i);
+  if (!start) return '';
+  const end = new Date(start.getTime() + 30 * 60000);
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ta Panta Ola//EL', 'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    'UID:reminder-' + i.id + '@ta-panta-ola',
+    'DTSTAMP:' + icsStamp(new Date()),
+    'DTSTART:' + icsStamp(start),
+    'DTEND:' + icsStamp(end),
+    'SUMMARY:' + icsEscape('🔔 ' + i.title)];
+  if (i.note) lines.push('DESCRIPTION:' + icsEscape(i.note));
+  lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape(i.title),
+    'TRIGGER;RELATED=START:-PT0M', 'END:VALARM');
+  if (i.important) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY',
+    'DESCRIPTION:' + icsEscape('Σε 15 λεπτά: ' + i.title),
+    'TRIGGER;RELATED=START:-PT15M', 'END:VALARM');
+  lines.push('END:VEVENT', 'END:VCALENDAR');
+  return lines.join('\r\n');
+}
+async function downloadReminderICS(i) {
+  const ics = reminderICS(i);
+  if (!ics) { toast('Η υπενθύμιση δεν έχει ημερομηνία.'); return; }
+  const file = new File([ics], 'ypenthymisi.ics', { type: 'text/calendar' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: i.title }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = 'ypenthymisi.ics';
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('📅 Άνοιξε το αρχείο και πάτα «Προσθήκη» για να μπει στο ημερολόγιο του iPhone.');
+}
+let lastSavedReminderId = null;
 
 /* ---------- Basics: reminder / note / photo (find them immediately) ---------- */
 function basicsHTML() {
@@ -558,7 +648,16 @@ VIEWS.reminder = () => {
   const upcoming = sortItems(pendingItems().filter((i) => i.date))
     .sort((a, b) => String(a.date + (a.time || '23:59')).localeCompare(String(b.date + (b.time || '23:59'))));
   const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
-  return '<div class="card reminder-card"><h3>🔔 Νέα υπενθύμιση</h3>' +
+  const saved = lastSavedReminderId ? S.items.find((i) => i.id === lastSavedReminderId && !i.done) : null;
+  const savedCard = saved ?
+    '<div class="card saved-reminder-card"><h3>✅ Η υπενθύμιση μπήκε!</h3>' +
+    '<p style="margin:4px 0"><strong>' + esc(saved.title) + '</strong><br>' +
+    '<span class="muted small">' + fmtDateShort(saved.date) + ' · ' + relDay(saved.date) +
+    (saved.time ? ' στις ' + esc(saved.time) : '') + (saved.important ? ' · ⭐ σημαντικό' : '') + '</span></p>' +
+    '<button class="btn primary big" data-act="rem-ics" data-id="' + saved.id + '">📅 Βάλε την στο ημερολόγιο του iPhone</button>' +
+    '<p class="muted small">Έτσι θα σε ειδοποιήσει το iPhone στην ώρα της, ακόμα κι αν η εφαρμογή είναι κλειστή' +
+    (saved.important ? ' — και 15 λεπτά νωρίτερα, επειδή είναι σημαντική' : '') + '.</p></div>' : '';
+  return savedCard + '<div class="card reminder-card"><h3>🔔 Νέα υπενθύμιση</h3>' +
     '<label>Τι να σου θυμίσω;</label>' +
     '<input id="remTitle" placeholder="π.χ. Να πάρω τηλέφωνο τον Γιάννη" autocomplete="off">' +
     '<label>Πότε να σε υπενθυμίσω;</label>' +
@@ -571,6 +670,7 @@ VIEWS.reminder = () => {
     '<button class="chip" data-act="rem-preset" data-preset="week">Σε 1 εβδομάδα 09:00</button></div>' +
     '<label><input type="checkbox" id="remImportant" style="width:auto"> ⭐ Σημαντικό</label>' +
     '<button class="btn primary big" data-act="rem-add" style="margin-top:10px">🔔 Βάλε υπενθύμιση</button>' +
+    '<p class="muted small">📅 Μετά την αποθήκευση, πάτα «Βάλε την στο ημερολόγιο του iPhone» — έτσι το iPhone θα σε ειδοποιήσει στην ώρα της ακόμα κι αν η εφαρμογή είναι κλειστή.</p>' +
     (perm === 'granted'
       ? '<p class="muted small">✅ Οι ειδοποιήσεις είναι ενεργές — θα σου έρθει ειδοποίηση όταν φτάσει η ώρα, όσο η εφαρμογή είναι ανοιχτή ή την ανοίξεις μετά.</p>'
       : '<p class="muted small">Για να σου έρχεται ειδοποίηση στην ώρα της, δώσε άδεια ειδοποιήσεων:</p>' +
@@ -1112,19 +1212,137 @@ async function fetchNews(topic, silent) {
   } catch (e) { newsLoading = false; if (route === 'news') render(); if (!silent) toast('Οι ειδήσεις δεν φορτώθηκαν.'); return false; }
 }
 
-/* ---------- More hub ---------- */
+/* ---------- More hub: everything else, grouped with descriptions ---------- */
 VIEWS.more = () => {
-  const menu = [
-    ['reminder','🔔','Υπενθύμιση'],['briefing','☀','Πρωινή σύνοψη'],['weather','🌦','Καιρός'],['news','▤','Ειδήσεις'],
-    ['goals','◎','Στόχοι'],['money','€','Χρήματα'],['shopping','🛒','Ψώνια'],
-    ['people','🎂','Γενέθλια & γιορτές'],['habits','↻','Συνήθειες'],['journal','✎','Σημείωση & φωτογραφία ημέρας'],
-    ['countdowns','⏳','Αντίστροφες μετρήσεις'],['docs','🪪','Έγγραφα'],['tickets','🎟','Εισιτήρια & εκδρομές'],
-    ['review','▥','Ανασκόπηση'],['search','⌕','Αναζήτηση'],['settings','⚙','Ρυθμίσεις'],
-    ['install','📱','Εγκατάσταση στο iPhone']
+  const groups = [
+    ['Η μέρα μου', ['briefing','journal','habits','people','countdowns','weather','reminder']],
+    ['Χρήματα & ψώνια', ['money','shopping']],
+    ['Αγώνες & έξοδος', ['tickets','docs']],
+    ['Εργαλεία', ['search','review','sync','settings','install']]
   ];
-  const hues = ['c-coral','c-amber','c-sky','c-purple','c-coral','c-amber','c-teal','c-pink','c-green','c-blue','c-purple','c-slate','c-green','c-teal','c-slate','c-slate','c-blue'];
-  return '<div class="grid">' + menu.map((m, i) =>
-    '<button class="menu-btn ' + hues[i % hues.length] + '" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] + '</button>').join('') + '</div>';
+  const hubBtn = (r) => '<button class="hub-item" data-nav-go="' + r + '">' +
+    '<span class="hub-ic ' + SECTIONS[r][3] + '">' + SECTIONS[r][0] + '</span>' +
+    '<span class="grow hub-text"><strong>' + SECTIONS[r][1] + '</strong>' +
+    '<span class="muted small">' + SECTIONS[r][2] + '</span></span><span class="chev">›</span></button>';
+  return groups.map((g) =>
+    '<div class="hub-group"><h3 class="hub-title">' + g[0] + '</h3>' +
+    '<div class="card hub-card">' + g[1].map(hubBtn).join('') + '</div></div>').join('') +
+    '<p class="muted small" style="text-align:center">Στην αρχική μένουν μόνο τα καθημερινά: Αγώνες, Ημερολόγιο, Στόχοι, Υπενθυμίσεις & λίστες, Ειδήσεις.</p>';
+};
+
+/* ---------- Sync with Jarvis (free: clipboard / share / #jarvis= link) ----------
+   Export: compact JSON summary (NO photos, NO PIN hash) to paste to Muse.
+   Import: link  .../#jarvis=<base64url JSON>  or paste JSON / link below.
+   Format: {"items":[{"title":"...","date":"2026-12-27","time":"09:00","important":true}],
+            "goals":[{"title":"...","target":5000,"current":0,"unit":"€","date":"2027-06-01"}],
+            "birthdays":[{"name":"...","date":"2005-05-17"}]}
+   Merging never duplicates: items by title+date, goals by title, birthdays by name+date. */
+let lastJarvisImport = null;
+function jarvisExportData() {
+  return {
+    type: 'ta-panta-ola-jarvis', version: 1, exportedAt: new Date().toISOString(),
+    items: pendingItems().map((i) => ({
+      title: i.title, type: i.type || 'todo', date: i.date || '', time: i.time || '',
+      important: !!i.important, note: i.note || ''
+    })),
+    goals: S.goals.map((g) => ({
+      title: g.title, target: g.target || 0, current: g.current || 0,
+      unit: goalUnit(g), date: g.date || '', done: !!g.done
+    })),
+    birthdays: S.birthdays.map((b) => ({ name: b.name, date: b.date })),
+    habits: S.habits.map((h) => ({
+      title: h.title, streak: habitStreak(h.id),
+      doneToday: (S.habitLogs[h.id] || []).includes(todayStr())
+    }))
+  };
+}
+const jarvisKey = (t) => String(t || '').trim().toLowerCase();
+function jarvisImport(data) {
+  const added = []; let skipped = 0;
+  if (!data || typeof data !== 'object') return { added, skipped, error: true };
+  (Array.isArray(data.items) ? data.items : []).forEach((it) => {
+    if (!it || !it.title) { skipped++; return; }
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(it.date || '') ? it.date : '';
+    if (S.items.some((i) => jarvisKey(i.title) === jarvisKey(it.title) && (i.date || '') === date)) { skipped++; return; }
+    S.items.push({
+      id: uid(), title: String(it.title), type: TYPE_LABEL[it.type] ? it.type : 'todo',
+      note: String(it.note || ''), date, time: /^\d{2}:\d{2}$/.test(it.time || '') ? it.time : '',
+      important: !!it.important, pinned: false, done: false, doneDate: '', created: todayStr(),
+      remind: !!date, notifiedAt: 0
+    });
+    added.push('🔔 ' + it.title + (date ? ' · ' + fmtDateShort(date) + (it.time ? ' ' + it.time : '') : ''));
+  });
+  (Array.isArray(data.goals) ? data.goals : []).forEach((g) => {
+    if (!g || !g.title) { skipped++; return; }
+    if (S.goals.some((x) => jarvisKey(x.title) === jarvisKey(g.title))) { skipped++; return; }
+    S.goals.push({
+      id: uid(), title: String(g.title),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(g.date || '') ? g.date : '',
+      target: Number(g.target) > 0 ? Number(g.target) : 0,
+      current: Number(g.current) > 0 ? Number(g.current) : 0,
+      unit: String(g.unit || ''), log: [], done: !!g.done
+    });
+    added.push('🎯 Στόχος: ' + g.title);
+  });
+  (Array.isArray(data.birthdays) ? data.birthdays : []).forEach((b) => {
+    if (!b || !b.name || !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '')) { skipped++; return; }
+    if (S.birthdays.some((x) => jarvisKey(x.name) === jarvisKey(b.name) && x.date === b.date)) { skipped++; return; }
+    S.birthdays.push({ id: uid(), name: String(b.name), date: b.date });
+    added.push('🎂 Γενέθλια: ' + b.name);
+  });
+  if (added.length) save();
+  return { added, skipped };
+}
+function jarvisDecodeHash(hash) {
+  const m = String(hash || '').match(/jarvis=([A-Za-z0-9\-_]+)/);
+  if (!m) return null;
+  let b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+  while (b64.length % 4) b64 += '=';
+  const bin = atob(b64);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+}
+function jarvisParsePasted(text) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  if (t.includes('jarvis=')) return jarvisDecodeHash(t);
+  return JSON.parse(t);
+}
+function processJarvisHash() {
+  if (!location.hash || !location.hash.includes('jarvis=')) return false;
+  let result = null;
+  try { result = jarvisImport(jarvisDecodeHash(location.hash)); }
+  catch (e) { result = { added: [], skipped: 0, error: true }; }
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  lastJarvisImport = result;
+  go('sync');
+  return true;
+}
+VIEWS.sync = () => {
+  const res = lastJarvisImport;
+  const resultCard = res ?
+    '<div class="card saved-reminder-card"><h3>' +
+    (res.error ? '⚠️ Δεν διαβάστηκε η εισαγωγή'
+      : res.added.length ? '✅ Προστέθηκαν από τον Jarvis (' + res.added.length + ')'
+      : 'ℹ️ Τίποτα καινούργιο') + '</h3>' +
+    (res.error ? '<p class="muted small">Ο σύνδεσμος ή το κείμενο δεν ήταν σωστό. Ζήτα από τον Jarvis να το ξαναστείλει.</p>'
+      : (res.added.length ? res.added.map((a) => '<div class="item"><div class="grow">' + esc(a) + '</div></div>').join('') : '') +
+        (res.skipped ? '<p class="muted small">' + res.skipped + ' υπήρχαν ήδη και παραλείφθηκαν — τίποτα δεν διπλασιάστηκε.</p>' : '')) +
+    '<button class="btn" data-act="jarvis-result-close">Εντάξει</button></div>' : '';
+  return resultCard +
+    '<div class="card"><h3>🤖 Στείλε τα δεδομένα σου στον Jarvis</h3>' +
+    '<p class="muted small">Αντίγραψε μια σύνοψη (υπενθυμίσεις, στόχοι, γενέθλια, σερί συνηθειών — <strong>χωρίς φωτογραφίες και χωρίς PIN</strong>) ' +
+    'και επικόλλησέ την στη συνομιλία με τον Jarvis. Έτσι θα ξέρει τι έχεις στην εφαρμογή και θα σε βοηθάει με βάση αυτά.</p>' +
+    '<button class="btn primary big" data-act="jarvis-copy">📋 Αντιγραφή δεδομένων για τον Jarvis</button>' +
+    '<button class="btn big" data-act="jarvis-share" style="margin-top:8px">↗ Κοινοποίηση δεδομένων</button></div>' +
+    '<div class="card"><h3>📥 Φέρε ό,τι σου ετοιμάσει ο Jarvis</h3>' +
+    '<p class="muted small">Ο Jarvis μπορεί να σου στείλει σύνδεσμο της εφαρμογής που τελειώνει σε <code>#jarvis=…</code> — ' +
+    'μόλις τον ανοίξεις, ό,τι περιέχει (υπενθυμίσεις, στόχοι, γενέθλια) μπαίνει μόνο του, χωρίς διπλότυπα. ' +
+    'Ή επικόλλησε εδώ τον σύνδεσμο / το κείμενο που σου έστειλε:</p>' +
+    '<textarea id="jarvisPaste" placeholder="Επικόλλησε εδώ σύνδεσμο ή κείμενο από τον Jarvis…" style="min-height:90px"></textarea>' +
+    '<button class="btn primary big" data-act="jarvis-import" style="margin-top:8px">📥 Εισαγωγή</button>' +
+    '<p class="muted small">Μορφή: <code>{"items":[{"title":"Προπόνηση","date":"2026-12-27","time":"09:00","important":true}],' +
+    '"goals":[{"title":"Αποταμίευση","target":5000,"unit":"€"}],"birthdays":[{"name":"Γιάννης","date":"2005-05-17"}]}</code></p></div>';
 };
 
 /* ---------- Goals ---------- */
@@ -1503,10 +1721,14 @@ VIEWS.settings = () => {
     '<label>Επαναφορά από αντίγραφο</label><input type="file" id="backupInput" accept="application/json,.json">' +
     '<button class="btn big" data-act="backup-import" style="margin-top:8px">Επαναφορά</button></div>' +
 
+    '<div class="card"><h3>Συγχρονισμός με τον Jarvis</h3>' +
+    '<p class="muted small">Στείλε σύνοψη των δεδομένων σου στον Jarvis ή φέρε ό,τι σου ετοιμάσει — δωρεάν, χωρίς λογαριασμό.</p>' +
+    '<button class="btn big" data-nav-go="sync">🤖 Άνοιγμα συγχρονισμού</button></div>' +
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>' +
     '<div class="card"><h3>Έκδοση ' + APP_VERSION + '</h3>' +
-    '<p class="muted small">Τι νέο: 🎯 στους στόχους βάζεις αριθμό κατευθείαν, με μονάδα (€, followers, κιλά, χλμ…), ' +
-    'γρήγορα κουμπιά, διόρθωση συνολικού και ιστορικό με αναίρεση — χωρίς +1/+1.</p></div>';
+    '<p class="muted small">Τι νέο: 🧹 καθαρή αρχική με μόνο τα καθημερινά και «Πρόσφατα», όλα τα υπόλοιπα στα «Περισσότερα» με περιγραφές. ' +
+    '📅 Κάθε υπενθύμιση μπαίνει στο ημερολόγιο του iPhone για ειδοποίηση ακόμα και με κλειστή εφαρμογή. ' +
+    '🤖 Συγχρονισμός με τον Jarvis με αντιγραφή/σύνδεσμο.</p></div>';
 };
 AFTER.settings = () => {
   $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); toast('Αποθηκεύτηκε.'); });
@@ -1668,10 +1890,13 @@ document.addEventListener('click', async (ev) => {
         remind: true, notifiedAt: 0
       });
       save();
+      lastSavedReminderId = S.items[S.items.length - 1].id;
       toast('🔔 Έτοιμο! Θα σου το θυμίσω ' + relDay(date) + ' στις ' + time + '.');
       render();
+      window.scrollTo(0, 0);
       break;
     }
+    case 'rem-ics': if (item) await downloadReminderICS(item); break;
     case 'quick-add': addItemFromForm(); break;
     case 'changelog-dismiss': S.settings.changelogSeen = APP_VERSION; save(); render(); break;
     case 'quick-note': openJournal('note'); break;
@@ -1907,6 +2132,28 @@ document.addEventListener('click', async (ev) => {
       S.settings.pinHash = next ? await sha256(next) : '';
       save(); toast(next ? 'Το PIN άλλαξε.' : 'Το PIN απενεργοποιήθηκε.'); render(); break;
     }
+    case 'jarvis-copy': case 'jarvis-share': {
+      const text = JSON.stringify(jarvisExportData());
+      if (act === 'jarvis-share' && navigator.share) {
+        try { await navigator.share({ title: 'Τα δεδομένα μου για τον Jarvis', text }); break; }
+        catch (e) { if (e && e.name === 'AbortError') break; }
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText(text); toast('📋 Αντιγράφηκαν! Επικόλλησέ τα στον Jarvis.'); break; }
+        catch (e) { /* fall through to prompt */ }
+      }
+      prompt('Αντίγραψε τα δεδομένα για τον Jarvis:', text);
+      break;
+    }
+    case 'jarvis-import': {
+      const text = val('jarvisPaste');
+      if (!text) { toast('Επικόλλησε πρώτα σύνδεσμο ή κείμενο από τον Jarvis.'); break; }
+      try { lastJarvisImport = jarvisImport(jarvisParsePasted(text)); }
+      catch (e) { lastJarvisImport = { added: [], skipped: 0, error: true }; }
+      render(); window.scrollTo(0, 0);
+      break;
+    }
+    case 'jarvis-result-close': lastJarvisImport = null; render(); break;
     case 'backup-export': {
       const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
@@ -1952,7 +2199,7 @@ function startApp() {
   $('#view').classList.remove('hidden');
   $('#tabbar').classList.remove('hidden');
   const fab = $('#fab'); if (fab) fab.classList.remove('hidden');
-  go('home');
+  if (!processJarvisHash()) go('home');
   fetchWeather(true);
   fetchMatches(true);
   fetchNews('Παναθηναϊκός', true);
@@ -1990,6 +2237,9 @@ function closeFabSheet() {
   });
 })();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) reminderCheck(); });
+window.addEventListener('hashchange', () => {
+  if (!$('#view').classList.contains('hidden')) processJarvisHash();
+});
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   let swReloaded = false;

@@ -285,3 +285,19 @@ button:active{transform:scale(.97)}
 .goal-amt-input{font-size:22px;font-weight:800;text-align:center;padding:12px}
 .goal-unit{font-size:22px;font-weight:800;padding:0 4px}
 .goal-log{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+
+/* v7: recent row, More hub, saved reminder, ics button */
+.recent-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.recent-label{font-size:12px;font-weight:850;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.hub-title{margin:18px 2px 8px;font-size:15px;letter-spacing:.02em;color:var(--muted);text-transform:uppercase}
+.hub-card{padding:6px}
+.hub-item{display:flex;align-items:center;gap:13px;width:100%;text-align:left;border:0;background:none;
+  color:var(--text);padding:11px 10px;border-radius:15px;min-height:60px}
+.hub-item:active{background:var(--surface2)}
+.hub-item + .hub-item{border-top:1px solid var(--line)}
+.hub-ic{flex:0 0 46px;width:46px;height:46px;border-radius:15px;display:inline-flex;align-items:center;
+  justify-content:center;font-size:23px;color:#fff}
+.hub-text{display:flex;flex-direction:column;gap:1px}
+.hub-text strong{font-size:16.5px}
+.saved-reminder-card{border:2px solid var(--green2);background:linear-gradient(145deg,var(--card),var(--green-soft))}
+.ics-btn{border-color:var(--green2);color:var(--green);font-weight:800}
