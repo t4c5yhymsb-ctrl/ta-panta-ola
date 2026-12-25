@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#075e28">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#075e28">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a1510">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -38,11 +39,11 @@
 <main id="view" class="view hidden"></main>
 
 <nav id="tabbar" class="tabbar hidden" aria-label="Κύρια πλοήγηση">
-  <button data-nav="home"><span>⌂</span>Αρχική</button>
-  <button data-nav="calendar"><span>▦</span>Ημερολόγιο</button>
-  <button data-nav="lists"><span>✓</span>Λίστες</button>
-  <button data-nav="matches"><span>●</span>Αγώνες</button>
-  <button data-nav="more"><span>•••</span>Περισσότερα</button>
+  <button data-nav="home" aria-label="Αρχική"><span>⌂</span>Αρχική</button>
+  <button data-nav="calendar" aria-label="Ημερολόγιο"><span>▦</span>Ημερολόγιο</button>
+  <button data-nav="lists" aria-label="Λίστες"><span>✓</span>Λίστες</button>
+  <button data-nav="matches" aria-label="Αγώνες"><span>●</span>Αγώνες</button>
+  <button data-nav="more" aria-label="Περισσότερα"><span>•••</span>Περισσότερα</button>
 </nav>
 
 <div id="toast" class="toast hidden" role="status"></div>
