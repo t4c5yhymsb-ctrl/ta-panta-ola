@@ -275,3 +275,13 @@ button:active{transform:scale(.97)}
   padding:12px;min-height:50px}
 .view{padding-bottom:calc(128px + env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){.fab-menu{animation:none}}
+
+/* Goals: amount entry (v6) */
+.goal-big{font-size:26px;font-weight:850;margin-top:8px}
+.goal-big .muted{font-size:17px;font-weight:650}
+.goal-pct{color:var(--green2)}
+.goal-amt-form{margin-top:12px;padding:12px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface2)}
+.goal-amt-form label{display:block;font-weight:750;margin-bottom:8px}
+.goal-amt-input{font-size:22px;font-weight:800;text-align:center;padding:12px}
+.goal-unit{font-size:22px;font-weight:800;padding:0 4px}
+.goal-log{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}

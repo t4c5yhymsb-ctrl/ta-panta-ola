@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 5;
+const APP_VERSION = 6;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -18,6 +18,40 @@ const DAYS = ['Κυριακή','Δευτέρα','Τρίτη','Τετάρτη','�
 const fmtDate = (s) => { const d = parseD(s); return d ? d.getDate() + ' ' + MONTHS_GEN[d.getMonth()] + ' ' + d.getFullYear() : ''; };
 const fmtDateShort = (s) => { const d = parseD(s); return d ? DAYS[d.getDay()].slice(0, 3) + ' ' + d.getDate() + '/' + (d.getMonth() + 1) : ''; };
 const money = (n) => (Number(n) || 0).toLocaleString('el-GR', { style: 'currency', currency: 'EUR' });
+const numFmt = (n) => (Number(n) || 0).toLocaleString('el-GR', { maximumFractionDigits: 2 });
+// Parse an amount typed Greek-style: "1.250,50", "250", "49,9" all work.
+const parseAmount = (str) => {
+  let t = String(str == null ? '' : str).replace(/[\s€]/g, '');
+  if (!t) return NaN;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  const n = Number(t);
+  return isFinite(n) ? n : NaN;
+};
+// A goal's unit: explicit g.unit wins; otherwise guess from the title
+// (money -> €, followers, κιλά, χλμ, βιβλία, προπονήσεις, σελίδες...).
+const goalUnit = (g) => {
+  if (g.unit) return g.unit;
+  const t = g.title || '';
+  if (/€|ευρ|αποταμ|χρήμ|χρημ|λεφτ/i.test(t)) return '€';
+  if (/follower|ακόλουθ|ακολουθ/i.test(t)) return 'followers';
+  if (/κιλ/i.test(t)) return 'κιλά';
+  if (/χλμ|χιλιόμετρ|χιλιομετρ|τρέξ|τρεξ|running/i.test(t)) return 'χλμ';
+  if (/βιβλί|βιβλι/i.test(t)) return 'βιβλία';
+  if (/προπον/i.test(t)) return 'προπονήσεις';
+  if (/σελίδ|σελιδ/i.test(t)) return 'σελίδες';
+  return '';
+};
+const goalFmt = (g, n) => { const u = goalUnit(g); return u === '€' ? '€' + numFmt(n) : numFmt(n) + (u ? ' ' + u : ''); };
+const goalIsMoney = (g) => goalUnit(g) === '€';
+// Quick-add chips sized to the target: small goals get small steps.
+const goalChips = (g) => {
+  const t = Number(g.target) || 0;
+  if (t <= 20) return [1, 2, 5, 10];
+  if (t <= 100) return [1, 5, 10, 25];
+  if (t <= 1000) return [5, 10, 25, 50, 100];
+  if (t <= 10000) return [10, 20, 50, 100, 200];
+  return [50, 100, 500, 1000];
+};
 const relDay = (s) => {
   const n = daysBetween(todayStr(), s);
   if (n === 0) return 'σήμερα'; if (n === 1) return 'αύριο'; if (n === -1) return 'χθες';
@@ -457,13 +491,13 @@ VIEWS.home = () => {
     'stroke-dasharray="' + ringC.toFixed(1) + '" stroke-dashoffset="' + (ringC * (1 - goalPct / 100)).toFixed(1) + '" transform="rotate(-90 32 32)"/>' +
     '<text x="32" y="37" text-anchor="middle" font-size="15" font-weight="800" fill="var(--text)">' + goalPct + '%</text></svg>' +
     '<span class="grow" style="text-align:left"><strong>🎯 ' + esc(activeGoal.title) + '</strong>' +
-    '<br><span class="muted small">' + activeGoal.current + ' / ' + activeGoal.target +
+    '<br><span class="muted small">' + goalFmt(activeGoal, activeGoal.current) + ' από ' + goalFmt(activeGoal, activeGoal.target) +
     (activeGoal.date ? ' · ' + relDay(activeGoal.date) : '') + '</span></span><span class="chev">›</span></button>' : '';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 5</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 6</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🔔 Υπενθύμιση, ✎ σημείωση ημέρας και 📷 φωτογραφία ημέρας τώρα είναι μπροστά-μπροστά στην αρχική, ' +
-    'με μεγάλα κουμπιά «Βασικά» — και κουμπί + κάτω δεξιά σε κάθε οθόνη για να τα βρίσκεις αμέσως.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🎯 Στους στόχους βάζεις πλέον αριθμό κατευθείαν — ευρώ, followers, κιλά, χλμ, ό,τι θες: ' +
+    '«+ Πρόσθεσε» με γρήγορα κουμπιά στο μέγεθος του στόχου, διόρθωση συνολικού και ιστορικό με αναίρεση. Τέλος το +1/+1!</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -1094,23 +1128,73 @@ VIEWS.more = () => {
 };
 
 /* ---------- Goals ---------- */
+let goalForm = { id: null, mode: null }; // mode: 'add' | 'set'
+function goalLogHTML(g) {
+  const log = Array.isArray(g.log) ? g.log : [];
+  if (!log.length) return '';
+  const last = log.slice(-5).reverse();
+  return '<div class="goal-log"><div class="row"><strong class="small grow">Ιστορικό</strong>' +
+    '<button class="btn small-btn" data-act="goal-undo" data-id="' + g.id + '">↩ Αναίρεση τελευταίου</button></div>' +
+    last.map((e) => '<div class="row small muted" style="padding:3px 0"><span class="grow">' + fmtDateShort(e.date) +
+      (e.note ? ' · ' + esc(e.note) : '') + '</span><span>' +
+      (e.amount >= 0 ? '+' : '−') + goalFmt(g, Math.abs(e.amount)) +
+      ' → ' + goalFmt(g, e.total) + '</span></div>').join('') + '</div>';
+}
+function goalFormHTML(g) {
+  if (goalForm.id !== g.id) return '';
+  const adding = goalForm.mode === 'add';
+  const u = goalUnit(g);
+  return '<div class="goal-amt-form">' +
+    '<label>' + (adding ? 'Πόσα πρόσθεσες;' : 'Πόσα έχεις συνολικά τώρα;') + (u && u !== '€' ? ' (' + esc(u) + ')' : '') + '</label>' +
+    '<div class="row"><input id="goalAmt" class="grow goal-amt-input" inputmode="decimal" autocomplete="off" ' +
+      'placeholder="' + (adding ? 'π.χ. 250' : numFmt(g.current)) + '" aria-label="Ποσό' + (u ? ' σε ' + esc(u) : '') + '">' +
+      (u ? '<span class="goal-unit">' + esc(u) + '</span>' : '') + '</div>' +
+    (adding ? '<div class="chips" style="margin:10px 0 0">' +
+      goalChips(g).map((n) => '<button class="chip" data-act="goal-chip" data-id="' + g.id +
+        '" data-amount="' + n + '">+' + n + '</button>').join('') + '</div>' : '') +
+    '<div class="row" style="margin-top:10px">' +
+      '<button class="btn primary grow" data-act="' + (adding ? 'goal-amt-add' : 'goal-amt-set') + '" data-id="' + g.id + '">' +
+        (adding ? '✓ Πρόσθεσέ το' : '✓ Αποθήκευση ποσού') + '</button>' +
+      '<button class="btn" data-act="goal-form-close">Άκυρο</button></div></div>';
+}
 VIEWS.goals = () => '<div class="card"><h3>Νέος στόχος</h3>' +
-  '<input id="goalTitle" placeholder="Τι θέλεις να πετύχεις;">' +
+  '<input id="goalTitle" placeholder="Τι θέλεις να πετύχεις; (π.χ. Να αποταμιεύσω 5.000 ευρώ)">' +
   '<div class="row" style="margin-top:8px"><input type="date" id="goalDate" class="grow">' +
-  '<input type="number" id="goalTarget" placeholder="Στόχος (π.χ. 30)" style="width:140px"></div>' +
+  '<input id="goalTarget" inputmode="decimal" placeholder="Στόχος (π.χ. 5000)" style="width:150px"></div>' +
+  '<div class="row" style="margin-top:8px"><input id="goalCurrent" inputmode="decimal" placeholder="Ήδη έχω (προαιρετικά)" class="grow">' +
+  '<input id="goalUnit" placeholder="Μονάδα" style="width:130px"></div>' +
+  '<div class="chips" style="margin:8px 0 0"><span class="muted small" style="align-self:center">Μονάδα:</span>' +
+  ['€', 'followers', 'κιλά', 'χλμ', 'βιβλία', 'προπονήσεις', 'μέρες', 'φορές'].map((u) =>
+    '<button class="chip" data-act="goal-unit-chip" data-unit="' + u + '">' + u + '</button>').join('') + '</div>' +
   '<button class="btn primary big" data-act="goal-add" style="margin-top:8px">Προσθήκη στόχου</button></div>' +
   (S.goals.length ? S.goals.map((g) => {
-    const pct = g.target > 0 ? Math.min(100, Math.round((g.current / g.target) * 100)) : (g.done ? 100 : 0);
-    return '<div class="card"><div class="title" style="font-weight:700">' + esc(g.title) + (g.done ? ' ✓' : '') + '</div>' +
+    const numeric = g.target > 0;
+    const pctRaw = numeric ? Math.round((g.current / g.target) * 100) : (g.done ? 100 : 0);
+    const pctBar = Math.min(100, Math.max(0, pctRaw));
+    const remaining = numeric ? g.target - g.current : 0;
+    return '<div class="card"><div class="title" style="font-weight:700">🎯 ' + esc(g.title) + (g.done ? ' ✓' : '') + '</div>' +
       (g.date ? '<div class="muted small">Προθεσμία: ' + fmtDate(g.date) + ' · ' + relDay(g.date) + '</div>' : '') +
-      '<div class="progress" style="margin:10px 0"><div style="width:' + pct + '%"></div></div>' +
-      '<div class="muted small">' + (g.target > 0 ? g.current + ' / ' + g.target + ' · ' : '') + pct + '%</div>' +
+      (numeric
+        ? '<div class="goal-big">' + goalFmt(g, g.current) + ' <span class="muted">από</span> ' + goalFmt(g, g.target) +
+            ' <span class="goal-pct">(' + pctRaw + '%)</span></div>' +
+          '<div class="progress" style="margin:8px 0"><div style="width:' + pctBar + '%"></div></div>' +
+          '<div class="muted small">' + (remaining > 0 ? 'Μένουν ακόμα ' + goalFmt(g, remaining) + ' 💪'
+            : remaining < 0 ? '🎉 Ξεπέρασες τον στόχο κατά ' + goalFmt(g, -remaining) + '!'
+            : '🎉 Έπιασες ακριβώς τον στόχο!') + '</div>' +
+          '<div class="row" style="margin-top:12px">' +
+            '<button class="btn primary grow" data-act="goal-form-add" data-id="' + g.id + '">+ Πρόσθεσε' +
+              (goalIsMoney(g) ? ' ποσό' : goalUnit(g) ? ' ' + esc(goalUnit(g)) : '') + '</button>' +
+            '<button class="btn" data-act="goal-form-set" data-id="' + g.id + '">✎ Διόρθωση' +
+              (goalIsMoney(g) ? ' ποσού' : '') + '</button></div>' +
+          goalFormHTML(g) + goalLogHTML(g)
+        : '<div class="progress" style="margin:10px 0"><div style="width:' + pctBar + '%"></div></div>') +
       '<div class="actions">' +
-      (g.target > 0 ? '<button class="btn small-btn" data-act="goal-minus" data-id="' + g.id + '">−1</button>' +
-        '<button class="btn small-btn" data-act="goal-plus" data-id="' + g.id + '">+1</button>' : '') +
+      (numeric ? '<button class="btn small-btn" data-act="goal-minus" data-id="' + g.id + '" aria-label="Μείον ένα">−1</button>' +
+        '<button class="btn small-btn" data-act="goal-plus" data-id="' + g.id + '" aria-label="Συν ένα">+1</button>' : '') +
       '<button class="btn small-btn" data-act="goal-toggle" data-id="' + g.id + '">' + (g.done ? 'Επαναφορά' : 'Ολοκληρώθηκε') + '</button>' +
       '<button class="btn small-btn danger" data-act="goal-del" data-id="' + g.id + '">Διαγραφή</button></div></div>';
   }).join('') : '<div class="card"><p class="muted">Δεν έχεις στόχους ακόμα. Βάλε τον πρώτο!</p></div>');
+AFTER.goals = () => { const inp = $('#goalAmt'); if (inp) inp.focus(); };
 
 /* ---------- Money: expenses, budget, bills ---------- */
 const EXP_CATS = ['Φαγητό','Καφές/Έξοδος','Μετακίνηση','Σπίτι','Λογαριασμοί','Ρούχα','Υγεία','Διασκέδαση','Αθλητικά','Άλλο'];
@@ -1421,8 +1505,8 @@ VIEWS.settings = () => {
 
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>' +
     '<div class="card"><h3>Έκδοση ' + APP_VERSION + '</h3>' +
-    '<p class="muted small">Τι νέο: 🔔 υπενθύμιση με προγραμματισμό, ✎ σημείωση ημέρας και 📷 φωτογραφία ημέρας ' +
-    'με μεγάλα κουμπιά «Βασικά» στην αρχική και κουμπί + σε κάθε οθόνη, για να τα βρίσκεις κατευθείαν.</p></div>';
+    '<p class="muted small">Τι νέο: 🎯 στους στόχους βάζεις αριθμό κατευθείαν, με μονάδα (€, followers, κιλά, χλμ…), ' +
+    'γρήγορα κουμπιά, διόρθωση συνολικού και ιστορικό με αναίρεση — χωρίς +1/+1.</p></div>';
 };
 AFTER.settings = () => {
   $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); toast('Αποθηκεύτηκε.'); });
@@ -1638,12 +1722,64 @@ document.addEventListener('click', async (ev) => {
       S.newsTopics = S.newsTopics.filter((t) => t !== el.dataset.topic); save(); render(); break;
     case 'goal-add': {
       const title = val('goalTitle'); if (!title) { toast('Γράψε τον στόχο.'); break; }
-      S.goals.push({ id: uid(), title, date: val('goalDate'), target: Number(val('goalTarget')) || 0, current: 0, done: false });
+      const target = parseAmount(val('goalTarget'));
+      const start = parseAmount(val('goalCurrent'));
+      S.goals.push({
+        id: uid(), title, date: val('goalDate'),
+        target: isFinite(target) && target > 0 ? target : 0,
+        current: isFinite(start) && start > 0 ? start : 0,
+        unit: val('goalUnit'), log: [], done: false
+      });
       save(); render(); break;
+    }
+    case 'goal-form-add': case 'goal-form-set': {
+      const mode = act === 'goal-form-add' ? 'add' : 'set';
+      goalForm = (goalForm.id === id && goalForm.mode === mode) ? { id: null, mode: null } : { id, mode };
+      render(); break;
+    }
+    case 'goal-form-close': goalForm = { id: null, mode: null }; render(); break;
+    case 'goal-unit-chip': { const u = $('#goalUnit'); if (u) u.value = el.dataset.unit || ''; break; }
+    case 'goal-chip': case 'goal-amt-add': case 'goal-amt-set': {
+      const g = S.goals.find((x) => x.id === id);
+      if (!g) break;
+      const amount = act === 'goal-chip' ? Number(el.dataset.amount) : parseAmount(val('goalAmt'));
+      if (!isFinite(amount) || amount < 0 || (act !== 'goal-amt-set' && amount === 0)) {
+        toast('Βάλε ένα σωστό ποσό, π.χ. 250.'); const inp = $('#goalAmt'); if (inp) inp.focus(); break;
+      }
+      if (!Array.isArray(g.log)) g.log = [];
+      const before = Number(g.current) || 0;
+      g.current = act === 'goal-amt-set' ? amount : before + amount;
+      g.log.push({
+        date: todayStr(), amount: g.current - before, total: g.current,
+        note: act === 'goal-amt-set' ? 'διόρθωση' : ''
+      });
+      const reached = g.target > 0 && before < g.target && g.current >= g.target;
+      if (g.target > 0) g.done = g.current >= g.target;
+      goalForm = { id: null, mode: null };
+      save(); render();
+      if (reached) celebrate('🎉 Έπιασες τον στόχο σου, George! ' + goalFmt(g, g.current) + '!');
+      else toast('🎯 ' + goalFmt(g, g.current) + ' από ' + goalFmt(g, g.target) +
+        ' (' + Math.round(g.current / g.target * 100) + '%)');
+      break;
+    }
+    case 'goal-undo': {
+      const g = S.goals.find((x) => x.id === id);
+      if (g && Array.isArray(g.log) && g.log.length) {
+        const last = g.log.pop();
+        g.current = Math.max(0, (Number(g.current) || 0) - (Number(last.amount) || 0));
+        if (g.target > 0) g.done = g.current >= g.target;
+        save(); render();
+        toast('↩ Αναιρέθηκε. Τώρα: ' + goalFmt(g, g.current) + '.');
+      }
+      break;
     }
     case 'goal-plus': case 'goal-minus': {
       const g = S.goals.find((x) => x.id === id);
-      if (g) { g.current = Math.max(0, g.current + (act === 'goal-plus' ? 1 : -1)); if (g.target && g.current >= g.target) g.done = true; save(); render(); }
+      if (g) {
+        g.current = Math.max(0, (Number(g.current) || 0) + (act === 'goal-plus' ? 1 : -1));
+        if (g.target > 0) g.done = g.current >= g.target;
+        save(); render();
+      }
       break;
     }
     case 'goal-toggle': { const g = S.goals.find((x) => x.id === id); if (g) { g.done = !g.done; save(); render(); } break; }
@@ -1796,6 +1932,10 @@ document.addEventListener('click', async (ev) => {
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'quickTitle') addItemFromForm();
+  if (ev.key === 'Enter' && ev.target && ev.target.id === 'goalAmt') {
+    const btn = document.querySelector('[data-act="goal-amt-add"], [data-act="goal-amt-set"]');
+    if (btn) btn.click();
+  }
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'remTitle') {
     const b = document.querySelector('[data-act="rem-add"]'); if (b) b.click();
   }
