@@ -1,6 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
+const APP_VERSION = 4;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -23,6 +24,38 @@ const relDay = (s) => {
   return n > 0 ? 'σε ' + n + ' μέρες' : 'πριν ' + (-n) + ' μέρες';
 };
 
+const agoText = (ts) => {
+  if (!ts) return '';
+  const mins = Math.round((Date.now() - ts) / 60000);
+  if (mins < 1) return 'ενημερώθηκε μόλις τώρα';
+  if (mins < 60) return 'ενημερώθηκε πριν ' + mins + (mins === 1 ? ' λεπτό' : ' λεπτά');
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return 'ενημερώθηκε πριν ' + hrs + (hrs === 1 ? ' ώρα' : ' ώρες');
+  const days = Math.round(hrs / 24);
+  return 'ενημερώθηκε πριν ' + days + (days === 1 ? ' μέρα' : ' μέρες');
+};
+const updatedLine = (ts) => ts ? '<p class="muted small">🕐 ' + agoText(ts) + '</p>' : '';
+const compassText = (deg) => {
+  if (deg == null || !isFinite(Number(deg))) return '';
+  return ['Β','ΒΑ','Α','ΝΑ','Ν','ΝΔ','Δ','ΒΔ'][Math.round(Number(deg) / 45) % 8];
+};
+function celebrate(msg) {
+  if (msg) toast(msg);
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const colors = ['#0b6e2f','#14b8a6','#f59e0b','#f43f5e','#3b82f6','#a855f7'];
+  const box = document.createElement('div'); box.className = 'confetti-box'; box.setAttribute('aria-hidden','true');
+  for (let i = 0; i < 42; i++) {
+    const piece = document.createElement('span');
+    piece.style.left = Math.random() * 100 + '%';
+    piece.style.background = colors[i % colors.length];
+    piece.style.animationDelay = (Math.random() * 0.35) + 's';
+    piece.style.transform = 'rotate(' + Math.floor(Math.random() * 360) + 'deg)';
+    box.appendChild(piece);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 2600);
+}
+
 const DEFAULT_STATE = {
   version: 1,
   items: [], habits: [], habitLogs: {}, goals: [], expenses: [], shopping: [],
@@ -32,7 +65,7 @@ const DEFAULT_STATE = {
   settings: {
     pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
-    birthdayLeadDays: 3
+    birthdayLeadDays: 3, changelogSeen: 0
   },
   cache: { weather: null, matches: null, standings: null, news: {}, ts: {} }
 };
@@ -315,9 +348,12 @@ function weatherSummaryHTML() {
   const w = S.cache.weather;
   if (!w || !w.current) return '<span class="muted">Ο καιρός δεν φορτώθηκε ακόμα.</span>';
   const c = w.current;
+  const sunset = w.daily && w.daily.sunset && w.daily.sunset[0] ? String(w.daily.sunset[0]).slice(11, 16) : '';
   return '<strong>' + Math.round(c.temperature_2m) + '°C</strong> ' + esc(weatherText(c.weather_code)) +
     ' · ' + esc(S.settings.place) +
-    (w.daily && w.daily.temperature_2m_max ? ' · έως ' + Math.round(w.daily.temperature_2m_max[0]) + '°C' : '');
+    (w.daily && w.daily.temperature_2m_max ? ' · έως ' + Math.round(w.daily.temperature_2m_max[0]) + '°C' : '') +
+    (c.wind_speed_10m != null ? '<br><span class="small">💨 Άνεμος ' + Math.round(c.wind_speed_10m) + ' km/h ' + compassText(c.wind_direction_10m) +
+      (sunset ? ' · 🌅 Δύση ' + sunset : '') + '</span>' : '');
 }
 function weatherText(code) {
   const map = {0:'Αίθριος',1:'Σχεδόν αίθριος',2:'Λίγα σύννεφα',3:'Συννεφιά',45:'Ομίχλη',48:'Ομίχλη',51:'Ψιχάλα',53:'Ψιχάλα',55:'Ψιχάλα',61:'Βροχή',63:'Βροχή',65:'Δυνατή βροχή',66:'Παγωμένη βροχή',67:'Παγωμένη βροχή',71:'Χιόνι',73:'Χιόνι',75:'Πυκνό χιόνι',77:'Χιονόκοκκοι',80:'Μπόρες',81:'Μπόρες',82:'Δυνατές μπόρες',85:'Χιονομπόρες',86:'Χιονομπόρες',95:'Καταιγίδα',96:'Καταιγίδα με χαλάζι',99:'Καταιγίδα με χαλάζι'};
@@ -326,7 +362,9 @@ function weatherText(code) {
 function nextMatch() {
   const m = S.cache.matches;
   if (!m) return null;
-  const all = [].concat(m.footballNext || [], m.basketNext || [], m.volleyNext || []);
+  const seen = {};
+  const all = [].concat(m.footballNext || [], m.basketNext || [], m.euroNext || [], m.volleyNext || [], m.poloNext || [])
+    .filter((e) => { const k = e.idEvent || (e.dateEvent + e.strHomeTeam + e.strAwayTeam); if (seen[k]) return false; seen[k] = 1; return true; });
   all.sort((a, b) => String(a.dateEvent + a.strTime).localeCompare(String(b.dateEvent + b.strTime)));
   return all.find((e) => e.dateEvent >= todayStr()) || all[0] || null;
 }
@@ -379,6 +417,10 @@ function todayChipsHTML() {
   const billsSoon = S.bills.filter((b) => !b.paid && b.due && daysBetween(t, b.due) <= 7 && daysBetween(t, b.due) >= -30).length;
   const nextCd = S.countdowns.filter((c) => c.date >= t).sort((a, b) => a.date.localeCompare(b.date))[0];
   const chips = [];
+  const namesToday = nameDaysOn(t);
+  if (namesToday) chips.push(['people', '🎉 Γιορτάζουν: ' + esc(namesToday.split(',').slice(0, 2).join(', '))]);
+  const bestStreak = S.habits.reduce((mx, h) => Math.max(mx, habitStreak(h.id)), 0);
+  if (bestStreak >= 2) chips.push(['habits', '🔥 Σερί ' + bestStreak + ' μέρες']);
   if (S.habits.length) chips.push(['habits', '↻ Συνήθειες ' + habitsDone + '/' + S.habits.length]);
   if (billsSoon) chips.push(['money', '€ ' + billsSoon + (billsSoon === 1 ? ' λογαριασμός' : ' λογαριασμοί') + ' σύντομα']);
   if (nextCd) chips.push(['countdowns', '⏳ ' + esc(nextCd.title) + ' · ' + relDay(nextCd.date)]);
@@ -405,7 +447,24 @@ VIEWS.home = () => {
     : matchesState.loading ? '<span class="muted">Φορτώνονται οι αγώνες…</span>'
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
-  return '' +
+  const activeGoal = S.goals.find((g) => !g.done && g.target > 0);
+  const goalPct = activeGoal ? Math.min(100, Math.round(activeGoal.current / activeGoal.target * 100)) : 0;
+  const ringC = 2 * Math.PI * 26;
+  const goalCard = activeGoal ?
+    '<button class="card goal-ring-card" data-nav-go="goals"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">' +
+    '<circle cx="32" cy="32" r="26" fill="none" stroke="var(--line)" stroke-width="7"/>' +
+    '<circle cx="32" cy="32" r="26" fill="none" stroke="var(--green2)" stroke-width="7" stroke-linecap="round" ' +
+    'stroke-dasharray="' + ringC.toFixed(1) + '" stroke-dashoffset="' + (ringC * (1 - goalPct / 100)).toFixed(1) + '" transform="rotate(-90 32 32)"/>' +
+    '<text x="32" y="37" text-anchor="middle" font-size="15" font-weight="800" fill="var(--text)">' + goalPct + '%</text></svg>' +
+    '<span class="grow" style="text-align:left"><strong>🎯 ' + esc(activeGoal.title) + '</strong>' +
+    '<br><span class="muted small">' + activeGoal.current + ' / ' + activeGoal.target +
+    (activeGoal.date ? ' · ' + relDay(activeGoal.date) : '') + '</span></span><span class="chev">›</span></button>' : '';
+  const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 4</h3>' +
+    '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
+    '<p class="small" style="margin:4px 0">🏀 EuroLeague με βαθμολογία · 🤽 ενότητα Πόλο Βουλιαγμένης · ' +
+    '💨 άνεμος και δύση ηλίου στον καιρό · 🔥 σερί συνηθειών και στόχος με δαχτυλίδι προόδου · γρήγορες ενέργειες.</p></div>' : '';
+  return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
     (holidayOn(todayStr()) ? ' · ' + esc(holidayOn(todayStr())) : '') + '</div>' +
@@ -429,6 +488,13 @@ VIEWS.home = () => {
   '</div>' +
   '<div class="card quick-card"><div class="row"><input id="quickTitle" class="grow" placeholder="Γρήγορη σημείωση για σήμερα…" autocomplete="off">' +
     '<button class="btn primary quick-add-btn" data-act="quick-add">+ Προσθήκη</button></div></div>' +
+  goalCard +
+  '<div class="quick-actions">' +
+    '<button class="quick-action c-teal" data-act="quick-note"><span>✎</span>Σημείωση</button>' +
+    '<button class="quick-action c-amber" data-nav-go="money"><span>€</span>Έξοδο</button>' +
+    '<button class="quick-action c-pink" data-nav-go="journal"><span>📷</span>Φωτογραφία</button>' +
+    '<button class="quick-action c-blue" data-nav-go="search"><span>⌕</span>Αναζήτηση</button>' +
+  '</div>' +
   todayChipsHTML() +
   '<div class="refresh-row"><button class="btn refresh-btn' + (homeRefreshing ? ' spinning' : '') + '" data-act="home-refresh" aria-label="Ανανέωση καιρού, αγώνων και ειδήσεων"><span class="refresh-ic">↻</span> Ανανέωση όλων</button></div>' +
   '<div class="grid">' + menu.map((m) =>
@@ -610,7 +676,10 @@ VIEWS.weather = () => {
       '<br>Πιθανότητα βροχής: ' + (d.precipitation_probability_max[idx] != null ? d.precipitation_probability_max[idx] + '%' : '—') + '</div></div>';
     body = '<div class="big-num">' + Math.round(c.temperature_2m) + '°C</div>' +
       '<p>' + esc(weatherText(c.weather_code)) + ' · ' + esc(S.settings.place) +
-      '<br><span class="muted small">Αίσθηση ' + Math.round(c.apparent_temperature) + '°C · Υγρασία ' + c.relative_humidity_2m + '% · Άνεμος ' + Math.round(c.wind_speed_10m) + ' km/h</span></p>' +
+      '<br><span class="muted small">Αίσθηση ' + Math.round(c.apparent_temperature) + '°C · Υγρασία ' + c.relative_humidity_2m + '% · Άνεμος ' + Math.round(c.wind_speed_10m) + ' km/h ' + compassText(c.wind_direction_10m) + '</span></p>' +
+      (d.sunrise && d.sunrise[0] ? '<div class="sun-row"><span>🌄 Ανατολή <strong>' + String(d.sunrise[0]).slice(11, 16) + '</strong></span>' +
+        '<span>🌅 Δύση <strong>' + String(d.sunset[0]).slice(11, 16) + '</strong></span>' +
+        (d.wind_speed_10m_max && d.wind_speed_10m_max[0] != null ? '<span>💨 Μέγ. άνεμος <strong>' + Math.round(d.wind_speed_10m_max[0]) + ' km/h</strong></span>' : '') + '</div>' : '') +
       '<div class="stat-grid">' + dayCard(0, 'Σήμερα') + dayCard(1, 'Αύριο') + '</div>' +
       (d.time[2] ? '<h3 style="margin-top:14px">Επόμενες μέρες</h3>' + d.time.slice(2, 7).map((t, i) =>
         '<div class="item"><div class="grow">' + DAYS[parseD(t).getDay()] + ' ' + fmtDateShort(t) + ' · ' + esc(weatherText(d.weather_code[i + 2])) + '</div>' +
@@ -619,6 +688,7 @@ VIEWS.weather = () => {
   return '<div class="card">' + body +
     '<div class="actions" style="margin-top:12px"><button class="btn primary" data-act="weather-refresh">Ανανέωση</button>' +
     '<button class="btn" data-act="weather-geo">Η τοποθεσία μου</button></div>' +
+    updatedLine(S.cache.ts.weather) +
     '<p class="muted small">Πηγή: Open-Meteo. Προεπιλογή: Βουλιαγμένη.</p></div>';
 };
 
@@ -641,7 +711,7 @@ function eventHTML(e) {
 }
 VIEWS.matches = () => {
   const m = S.cache.matches;
-  const tabs = [['football','Ποδόσφαιρο'],['basket','Μπάσκετ'],['volley','Βόλεϊ & άλλα'],['standings','Βαθμολογίες']]
+  const tabs = [['football','⚽ Ποδόσφαιρο'],['basket','🏀 Μπάσκετ'],['euroleague','🏆 EuroLeague'],['polo','🤽 Πόλο'],['volley','Βόλεϊ & άλλα'],['standings','Βαθμολογίες']]
     .map((t) => '<button class="chip' + (matchTab === t[0] ? ' on' : '') + '" data-match-tab="' + t[0] + '">' + t[1] + '</button>').join('');
   let body = '';
   if (matchTab === 'standings') {
@@ -671,12 +741,35 @@ VIEWS.matches = () => {
       (deducted ? '<p class="muted small">Ο Ολυμπιακός έχει -2 βαθμούς από απόφαση.</p>' : '') +
       '<p class="muted small">Βαθμολογία υπολογισμένη από τα αποτελέσματα της σεζόν (2 βαθμοί η νίκη, 1 η ήττα).</p>'
       : emptyState('της Basket League')) + '</div>';
-    body = slTable(st && st.superLeague) + gblTable;
+    const euroRows = normalizeBasketRows(st && st.euroLeague);
+    const euroTable = '<div class="card"><h3>🏆 EuroLeague</h3>' + (euroRows.length ?
+      '<div class="table-wrap"><table><tr><th>#</th><th>Ομάδα</th><th>Αγ</th><th>Ν-Η</th><th>Διαφ.</th></tr>' +
+      euroRows.map((r) => '<tr' + (/panathinaikos/i.test(r.team) ? ' class="pao"' : '') + '><td>' + esc(r.rank) + '</td><td><span class="team-cell">' +
+        badgeImg(r.badge) + esc(r.team) + '</span></td><td>' + esc(r.played) + '</td><td>' +
+        esc(r.wins) + '-' + esc(r.losses) + '</td><td>' + (r.diff > 0 ? '+' : '') + esc(r.diff != null ? r.diff : '—') + '</td></tr>').join('') + '</table></div>' +
+      '<p class="muted small">Βαθμολογία υπολογισμένη από τα αποτελέσματα της σεζόν (κατάταξη με νίκες, μετά διαφορά πόντων).</p>'
+      : emptyState('της EuroLeague')) + '</div>';
+    body = slTable(st && st.superLeague) + gblTable + euroTable;
+  } else if (matchTab === 'polo') {
+    const poloNext = m ? (m.poloNext || []) : [];
+    const poloLast = m ? (m.poloLast || []) : [];
+    body = '<div class="card polo-card"><div class="polo-emoji">🤽</div>' +
+      '<h3>Πόλο Βουλιαγμένης</h3>' +
+      '<p class="muted">Η ομάδα σου, George! ' +
+      (poloNext.length || poloLast.length ? 'Οι αγώνες της από το TheSportsDB:'
+        : 'Η υπηρεσία σκορ δεν έχει ακόμα αγώνες για τη Βουλιαγμένη, οπότε δεν θα σου δείξω τίποτα ψεύτικο. ' +
+          'Μέχρι να εμφανιστούν, δες τα τελευταία νέα της ομάδας:') + '</p>' +
+      (poloNext.length ? '<h3>Επόμενοι αγώνες</h3>' + poloNext.map(eventHTML).join('') : '') +
+      (poloLast.length ? '<h3>Τελευταία αποτελέσματα</h3>' + poloLast.map(eventHTML).join('') : '') +
+      '<div class="actions"><button class="btn primary" data-act="polo-news">📰 Ειδήσεις: Βουλιαγμένη πόλο</button>' +
+      '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=' +
+      encodeURIComponent('Βουλιαγμένη πόλο αγώνας') + '">Αναζήτηση αγώνα</a></div></div>';
   } else {
-    const key = matchTab === 'football' ? 'football' : matchTab === 'basket' ? 'basket' : 'volley';
+    const key = matchTab === 'football' ? 'football' : matchTab === 'basket' ? 'basket' : matchTab === 'euroleague' ? 'euro' : 'volley';
     const next = m ? (m[key + 'Next'] || []) : [];
     const last = m ? (m[key + 'Last'] || []) : [];
-    body = (last.length && matchTab !== 'volley' ? '<div class="card form-card">' + formDotsHTML(last) + '</div>' : '') +
+    body = (last.length && matchTab !== 'volley' ? '<div class="card form-card">' +
+      formDotsHTML(last, matchTab === 'euroleague' ? 'Φόρμα Παναθηναϊκού στη EuroLeague' : 'Φόρμα Παναθηναϊκού') + '</div>' : '') +
       '<div class="card"><h3>Επόμενοι αγώνες</h3>' +
       (next.length ? next.map(eventHTML).join('') : matchesState.loading ? skeletonHTML(3) + '<p class="muted">Φορτώνονται οι αγώνες…</p>'
         : '<p class="muted">Δεν βρέθηκαν επόμενοι αγώνες.</p><div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>') + '</div>' +
@@ -691,6 +784,7 @@ VIEWS.matches = () => {
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div></div>' : '';
   return '<div class="chips">' + tabs + '</div>' + banner + body +
     '<div class="card"><button class="btn primary big" data-act="matches-refresh">Ανανέωση αγώνων</button>' +
+    updatedLine(S.cache.ts.matches) +
     '<p class="muted small">Πηγή: TheSportsDB (δωρεάν). Ενώ η εφαρμογή είναι ανοιχτή, ελέγχει για αλλαγή σκορ κάθε λεπτό και σε ειδοποιεί αν έχεις δώσει άδεια ειδοποιήσεων.</p>' +
     '<div class="actions"><button class="btn small-btn" data-nav-go="tickets">Εισιτήρια και εκδρομές</button>' +
     '<button class="btn small-btn" data-nav-go="news">Ειδήσεις Παναθηναϊκού</button></div></div>';
@@ -712,6 +806,7 @@ VIEWS.news = () => {
       : newsLoading ? skeletonHTML(5) + '<p class="muted">Φορτώνονται οι ειδήσεις…</p>'
       : '<p class="muted">Οι ειδήσεις για «' + esc(newsTopic) + '» δεν φορτώθηκαν. Πάτα Ανανέωση ή άνοιξέ τες απευθείας:</p>' +
         '<p><a target="_blank" rel="noopener" href="https://news.google.com/search?q=' + encodeURIComponent(newsTopic) + '&hl=el&gl=GR&ceid=GR:el">Google News: ' + esc(newsTopic) + '</a></p>') +
+    updatedLine(S.cache.ts['news:' + newsTopic]) +
     '<button class="btn primary big" data-act="news-refresh" style="margin-top:10px">Ανανέωση ειδήσεων</button></div>' +
     '<div class="card"><h3>Δικό σου θέμα</h3><input id="newTopic" placeholder="π.χ. EuroLeague, τεχνολογία, καιρός Βουλιαγμένη">' +
     '<button class="btn big" data-act="news-add-topic" style="margin-top:8px">Προσθήκη θέματος</button>' +
@@ -724,21 +819,26 @@ AFTER.news = () => {
 
 /* ---------- Live data fetchers (graceful failure, cached) ---------- */
 async function fetchJSON(url, timeoutMs) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs || 12000);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return await res.json();
-  } finally { clearTimeout(timer); }
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 900)); // one retry, small backoff
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs || 12000);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    } catch (e) { lastErr = e; } finally { clearTimeout(timer); }
+  }
+  throw lastErr || new Error('fetch failed');
 }
 async function fetchWeather(silent) {
   weatherLoading = true;
   if (route === 'weather' && !S.cache.weather) render();
   try {
     const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + S.settings.lat + '&longitude=' + S.settings.lon +
-      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m' +
-      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FAthens&forecast_days=7';
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,wind_speed_10m_max&timezone=Europe%2FAthens&forecast_days=7';
     S.cache.weather = await fetchJSON(url);
     weatherLoading = false;
     S.cache.ts.weather = Date.now(); save();
@@ -770,7 +870,7 @@ function currentSeason() {
   const y = n.getMonth() >= 6 ? n.getFullYear() : n.getFullYear() - 1;
   return y + '-' + (y + 1);
 }
-function computeBasketStandings(events, season) {
+function computeLeagueStandings(events, season, mode) {
   const teams = {};
   const ensure = (name, badge) => teams[name] || (teams[name] =
     { team: name, badge: badge || '', played: 0, wins: 0, losses: 0, pf: 0, pa: 0, diff: 0, points: 0, deduction: 0 });
@@ -788,18 +888,21 @@ function computeBasketStandings(events, season) {
     home.pf += hs; home.pa += as; away.pf += as; away.pa += hs;
     if (hs > as) { home.wins++; away.losses++; } else { away.wins++; home.losses++; }
   });
-  const deductions = BASKET_DEDUCTIONS[season] || {};
+  const deductions = mode === 'euro' ? {} : (BASKET_DEDUCTIONS[season] || {});
   const rows = Object.values(teams).map((t) => {
     t.diff = t.pf - t.pa;
     t.deduction = deductions[t.team] || 0;
-    t.points = t.wins * 2 + t.losses - t.deduction;
+    t.points = mode === 'euro' ? t.wins : t.wins * 2 + t.losses - t.deduction;
     return t;
   }).filter((t) => t.played > 0);
-  rows.sort((a, b) => b.points - a.points || b.wins - a.wins || b.diff - a.diff || b.pf - a.pf ||
-    a.team.localeCompare(b.team));
+  rows.sort((a, b) => mode === 'euro'
+    ? b.wins - a.wins || b.diff - a.diff || b.pf - a.pf || a.team.localeCompare(b.team)
+    : b.points - a.points || b.wins - a.wins || b.diff - a.diff || b.pf - a.pf || a.team.localeCompare(b.team));
   rows.forEach((r, i) => { r.rank = i + 1; });
   return rows;
 }
+function computeBasketStandings(events, season) { return computeLeagueStandings(events, season, 'gbl'); }
+function computeEuroStandings(events, season) { return computeLeagueStandings(events, season, 'euro'); }
 function normalizeBasketRows(rows) {
   // Accept both the new computed shape and any old cached lookuptable shape.
   return (rows || []).map((r, i) => r.team ? r : {
@@ -820,27 +923,45 @@ async function fetchMatches(silent) {
     let volley = { next: [], last: [] };
     const volleyId = await findTeamId('Panathinaikos', 'volleyball');
     if (volleyId && volleyId !== '133746' && volleyId !== '135636') volley = await teamEvents(volleyId);
+    let polo = { next: [], last: [] };
+    const poloId = await findTeamId('Vouliagmeni');
+    if (poloId) polo = await teamEvents(poloId);
     const season = currentSeason();
-    const [sl, gblEvents] = await Promise.all([
+    const [sl, gblEvents, euroEvents] = await Promise.all([
       fetchJSON(TSDB + 'lookuptable.php?l=4336&s=' + season).catch(() => null),
-      fetchJSON(TSDB + 'eventsseason.php?id=4452&s=' + season).catch(() => null)
+      fetchJSON(TSDB + 'eventsseason.php?id=4452&s=' + season).catch(() => null),
+      fetchJSON(TSDB + 'eventsseason.php?id=4546&s=' + season).catch(() => null)
     ]);
     const basketTable = computeBasketStandings(gblEvents && gblEvents.events, season);
+    const euroTable = computeEuroStandings(euroEvents && euroEvents.events, season);
+    const euroAll = (euroEvents && euroEvents.events) || [];
+    const isPao = (e) => String(e.idHomeTeam) === '135636' || String(e.idAwayTeam) === '135636' ||
+      /panathinaikos/i.test(e.strHomeTeam + ' ' + e.strAwayTeam);
+    const euroPao = euroAll.filter(isPao).sort((a, b) =>
+      String(a.dateEvent + a.strTime).localeCompare(String(b.dateEvent + b.strTime)));
+    const euroNext = euroPao.filter((e) => e.dateEvent >= todayStr() &&
+      (e.intHomeScore == null || e.intHomeScore === '')).slice(0, 5);
+    const euroLast = euroPao.filter((e) => e.intHomeScore != null && e.intHomeScore !== '').slice(-5);
     const gotAnything = football.next.length || football.last.length ||
       basket.next.length || basket.last.length ||
-      (sl && sl.table && sl.table.length) || basketTable.length;
+      (sl && sl.table && sl.table.length) || basketTable.length || euroTable.length;
     if (!gotAnything) throw new Error('empty');
     const prev = S.cache.matches;
     S.cache.matches = {
       footballNext: football.next, footballLast: football.last,
       basketNext: basket.next, basketLast: basket.last,
-      volleyNext: volley.next, volleyLast: volley.last
+      volleyNext: volley.next, volleyLast: volley.last,
+      euroNext: euroNext.length ? euroNext : ((S.cache.matches || {}).euroNext || []),
+      euroLast: euroLast.length ? euroLast : ((S.cache.matches || {}).euroLast || []),
+      poloNext: polo.next, poloLast: polo.last
     };
     S.cache.standings = {
       superLeague: (sl && sl.table && sl.table.length) ? sl.table
         : (S.cache.standings && S.cache.standings.superLeague) || [],
       basketLeague: basketTable.length ? basketTable
         : normalizeBasketRows(S.cache.standings && S.cache.standings.basketLeague),
+      euroLeague: euroTable.length ? euroTable
+        : normalizeBasketRows(S.cache.standings && S.cache.standings.euroLeague),
       season
     };
     S.cache.ts.matches = Date.now(); save();
@@ -1214,7 +1335,11 @@ VIEWS.settings = () => {
     '<label>Επαναφορά από αντίγραφο</label><input type="file" id="backupInput" accept="application/json,.json">' +
     '<button class="btn big" data-act="backup-import" style="margin-top:8px">Επαναφορά</button></div>' +
 
-    '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>';
+    '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>' +
+    '<div class="card"><h3>Έκδοση ' + APP_VERSION + '</h3>' +
+    '<p class="muted small">Τι νέο: 🏆 EuroLeague (αγώνες Παναθηναϊκού + βαθμολογία), 🤽 ενότητα Πόλο Βουλιαγμένης, ' +
+    '💨 άνεμος/ανατολή/δύση στον καιρό της Βουλιαγμένης, 🔥 σερί συνηθειών, 🎯 δαχτυλίδι προόδου στόχου, ' +
+    'γρήγορες ενέργειες στην αρχική, ώρα τελευταίας ενημέρωσης σε αγώνες/ειδήσεις/καιρό και μικρές γιορτές όταν τα ολοκληρώνεις όλα. 🎉</p></div>';
 };
 AFTER.settings = () => {
   $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); toast('Αποθηκεύτηκε.'); });
@@ -1350,8 +1475,27 @@ document.addEventListener('click', async (ev) => {
       break;
     }
     case 'quick-add': addItemFromForm(); break;
+    case 'changelog-dismiss': S.settings.changelogSeen = APP_VERSION; save(); render(); break;
+    case 'quick-note': {
+      const input = $('#quickTitle');
+      if (input) { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => input.focus(), 250); }
+      break;
+    }
+    case 'polo-news': {
+      const topic = 'Βουλιαγμένη πόλο';
+      if (!S.newsTopics.includes(topic)) { S.newsTopics.push(topic); save(); }
+      newsTopic = topic; go('news'); fetchNews(topic);
+      break;
+    }
     case 'toggle-item':
-      if (item) { item.done = !item.done; item.doneDate = item.done ? todayStr() : ''; save(); render(); }
+      if (item) {
+        const wasDone = item.done;
+        item.done = !item.done; item.doneDate = item.done ? todayStr() : ''; save(); render();
+        if (!wasDone && item.done && dueToday().length === 0 &&
+            S.items.some((i) => i.done && i.doneDate === todayStr())) {
+          celebrate('🎉 Τα ολοκλήρωσες όλα για σήμερα, George!');
+        }
+      }
       break;
     case 'pin-item': if (item) { item.pinned = !item.pinned; save(); render(); } break;
     case 'postpone-item':
@@ -1446,7 +1590,12 @@ document.addEventListener('click', async (ev) => {
       const t = todayStr();
       const idx = logs.indexOf(t);
       if (idx >= 0) logs.splice(idx, 1); else logs.push(t);
-      save(); render(); break;
+      save(); render();
+      if (idx < 0) {
+        const streak = habitStreak(id);
+        if ([3, 7, 14, 21, 30, 50, 100].includes(streak)) celebrate('🔥 Σερί ' + streak + ' μέρες! Συνέχισε έτσι!');
+      }
+      break;
     }
     case 'habit-del': S.habits = S.habits.filter((x) => x.id !== id); delete S.habitLogs[id]; save(); render(); break;
     case 'journal-save':

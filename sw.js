@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'ta-panta-ola-v3';
+const CACHE = 'ta-panta-ola-v4';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
