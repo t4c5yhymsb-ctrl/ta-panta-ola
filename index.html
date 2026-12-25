@@ -41,10 +41,24 @@
 <nav id="tabbar" class="tabbar hidden" aria-label="Κύρια πλοήγηση">
   <button data-nav="home" aria-label="Αρχική"><span>⌂</span>Αρχική</button>
   <button data-nav="calendar" aria-label="Ημερολόγιο"><span>▦</span>Ημερολόγιο</button>
-  <button data-nav="lists" aria-label="Λίστες"><span>✓</span>Λίστες</button>
+  <button data-nav="lists" aria-label="Υπενθυμίσεις και λίστες"><span>🔔</span>Υπενθυμίσεις</button>
   <button data-nav="matches" aria-label="Αγώνες"><span>●</span>Αγώνες</button>
   <button data-nav="more" aria-label="Περισσότερα"><span>•••</span>Περισσότερα</button>
 </nav>
+
+<button id="fab" class="fab hidden" aria-label="Προσθήκη: υπενθύμιση, σημείωση, φωτογραφία">+</button>
+<div id="fabSheet" class="fab-sheet hidden" role="dialog" aria-label="Τι θέλεις να προσθέσεις;">
+  <div class="fab-backdrop"></div>
+  <div class="fab-menu">
+    <div class="fab-menu-title">Τι θέλεις να προσθέσεις;</div>
+    <button class="fab-item" data-fab="reminder"><span class="fab-ic b-reminder">🔔</span>Υπενθύμιση</button>
+    <button class="fab-item" data-fab="note"><span class="fab-ic b-note">✎</span>Σημείωση ημέρας</button>
+    <button class="fab-item" data-fab="photo"><span class="fab-ic b-photo">📷</span>Φωτογραφία ημέρας</button>
+    <button class="fab-item" data-fab="expense"><span class="fab-ic b-expense">€</span>Έξοδο</button>
+    <button class="fab-item" data-fab="search"><span class="fab-ic b-search">⌕</span>Αναζήτηση</button>
+    <button class="fab-cancel" data-fab="cancel">Άκυρο</button>
+  </div>
+</div>
 
 <div id="toast" class="toast hidden" role="status"></div>
 <script src="app.js"></script>

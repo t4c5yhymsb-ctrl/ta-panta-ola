@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 4;
+const APP_VERSION = 5;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -280,12 +280,12 @@ let route = 'home';
 let routeArg = null;
 const TITLES = {
   home: ['Τα Πάντα Όλα', ''], calendar: ['Ημερολόγιο', 'Μήνας · Εβδομάδα · Χρονιά'],
-  lists: ['Λίστες', 'Εκκρεμότητες και σημειώσεις'], matches: ['Αγώνες', 'Παναθηναϊκός και πρωταθλήματα'],
+  lists: ['Υπενθυμίσεις & λίστες', 'Ό,τι δεν πρέπει να ξεχάσεις'], reminder: ['🔔 Υπενθύμιση', 'Γράψε το και θα σου το θυμίσω'], matches: ['Αγώνες', 'Παναθηναϊκός και πρωταθλήματα'],
   more: ['Περισσότερα', 'Όλες οι ενότητες'], briefing: ['Πρωινή σύνοψη', 'Η μέρα σου με μια ματιά'],
   weather: ['Καιρός', 'Σήμερα και αύριο'], news: ['Ειδήσεις', 'Παναθηναϊκός · Ελλάδα · θέματα σου'],
   goals: ['Στόχοι', 'Πρόοδος και προθεσμίες'], money: ['Χρήματα', 'Έξοδα · προϋπολογισμός · λογαριασμοί'],
   shopping: ['Ψώνια', 'Λίστα αγορών'], people: ['Γενέθλια και γιορτές', 'Μην ξεχάσεις κανέναν'],
-  habits: ['Συνήθειες', 'Σερί και καθημερινή πρόοδος'], journal: ['Ημερολόγιο ημέρας', 'Διάθεση και φωτογραφία'],
+  habits: ['Συνήθειες', 'Σερί και καθημερινή πρόοδος'], journal: ['Σημείωση & φωτογραφία ημέρας', 'Η μέρα σου, με λόγια και εικόνα'],
   countdowns: ['Αντίστροφες μετρήσεις', 'Πόσες μέρες μένουν'], docs: ['Έγγραφα', 'Λήξεις σημαντικών εγγράφων'],
   tickets: ['Εισιτήρια και εκδρομές', 'Υπενθυμίσεις για αγώνες και ταξίδια'],
   review: ['Ανασκόπηση', 'Μήνας και χρονιά σε αριθμούς'], search: ['Αναζήτηση', 'Σε όλα όσα έχεις γράψει'],
@@ -437,7 +437,7 @@ VIEWS.home = () => {
   const names = nameDaysOn(todayStr());
   const nm = nextMatch();
   const menu = [
-    ['calendar','▦','Ημερολόγιο','c-blue',0],['lists','✓','Λίστες','c-teal',pendingItems().length],
+    ['calendar','▦','Ημερολόγιο','c-blue',0],['lists','🔔','Υπενθυμίσεις & λίστες','c-teal',pendingItems().length],
     ['matches','●','Αγώνες','c-green',0],['news','▤','Ειδήσεις','c-purple',0],
     ['weather','☀','Καιρός','c-sky',0],['people','🎂','Γενέθλια','c-pink',0],
     ['money','€','Χρήματα','c-amber',0],['goals','◎','Στόχοι','c-coral',0],
@@ -460,10 +460,10 @@ VIEWS.home = () => {
     '<br><span class="muted small">' + activeGoal.current + ' / ' + activeGoal.target +
     (activeGoal.date ? ' · ' + relDay(activeGoal.date) : '') + '</span></span><span class="chev">›</span></button>' : '';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 4</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 5</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🏀 EuroLeague με βαθμολογία · 🤽 ενότητα Πόλο Βουλιαγμένης · ' +
-    '💨 άνεμος και δύση ηλίου στον καιρό · 🔥 σερί συνηθειών και στόχος με δαχτυλίδι προόδου · γρήγορες ενέργειες.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🔔 Υπενθύμιση, ✎ σημείωση ημέρας και 📷 φωτογραφία ημέρας τώρα είναι μπροστά-μπροστά στην αρχική, ' +
+    'με μεγάλα κουμπιά «Βασικά» — και κουμπί + κάτω δεξιά σε κάθε οθόνη για να τα βρίσκεις αμέσως.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -476,6 +476,7 @@ VIEWS.home = () => {
     '<button class="btn hero-btn" data-act="phrase-share" aria-label="Κοινοποίηση φράσης">↗ Κοινοποίηση</button></div>' +
   '</div>' +
   songCardHTML() +
+  basicsHTML() +
   '<button class="weather-strip" data-nav-go="weather"><span class="weather-ic">☀</span><span class="grow">' + weatherSummaryHTML() + '</span><span class="chev">›</span></button>' +
   '<div class="card next-match"><div class="row"><h3 class="grow">Επόμενος αγώνας Παναθηναϊκού ' + countdownChip(nm) + '</h3>' +
     '<button class="btn small-btn" data-nav-go="matches">Όλοι</button></div><div>' + matchBody + '</div>' +
@@ -486,21 +487,84 @@ VIEWS.home = () => {
     '<button class="essential" data-nav-go="people"><strong>' + bdaysSoon + '</strong><span>γενέθλια<br>σύντομα</span></button>' +
     '<button class="essential" data-nav-go="people"><strong class="essential-names">' + esc(names ? names.split(',')[0] : '—') + '</strong><span>γιορτάζουν<br>σήμερα</span></button>' +
   '</div>' +
-  '<div class="card quick-card"><div class="row"><input id="quickTitle" class="grow" placeholder="Γρήγορη σημείωση για σήμερα…" autocomplete="off">' +
-    '<button class="btn primary quick-add-btn" data-act="quick-add">+ Προσθήκη</button></div></div>' +
   goalCard +
-  '<div class="quick-actions">' +
-    '<button class="quick-action c-teal" data-act="quick-note"><span>✎</span>Σημείωση</button>' +
-    '<button class="quick-action c-amber" data-nav-go="money"><span>€</span>Έξοδο</button>' +
-    '<button class="quick-action c-pink" data-nav-go="journal"><span>📷</span>Φωτογραφία</button>' +
-    '<button class="quick-action c-blue" data-nav-go="search"><span>⌕</span>Αναζήτηση</button>' +
-  '</div>' +
   todayChipsHTML() +
   '<div class="refresh-row"><button class="btn refresh-btn' + (homeRefreshing ? ' spinning' : '') + '" data-act="home-refresh" aria-label="Ανανέωση καιρού, αγώνων και ειδήσεων"><span class="refresh-ic">↻</span> Ανανέωση όλων</button></div>' +
   '<div class="grid">' + menu.map((m) =>
     '<button class="menu-btn ' + m[3] + '" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] +
     (m[4] ? '<span class="badge">' + m[4] + '</span>' : '') + '</button>').join('') + '</div>';
 };
+
+
+/* ---------- Basics: reminder / note / photo (find them immediately) ---------- */
+function basicsHTML() {
+  const photo = S.photos[todayStr()];
+  const note = S.journal[todayStr()];
+  return '<div class="basics"><div class="basics-label">ΒΑΣΙΚΑ</div><div class="basics-row">' +
+    '<button class="basic-btn b-reminder" data-act="open-reminder"><span class="basic-ic">🔔</span>Υπενθύμιση</button>' +
+    '<button class="basic-btn b-note" data-act="open-note"><span class="basic-ic">✎</span>Σημείωση ημέρας' +
+      (note && note.text ? '<span class="basic-done">✓ γράφτηκε</span>' : '') + '</button>' +
+    '<button class="basic-btn b-photo" data-act="open-photo">' +
+      (photo ? '<img class="basic-thumb" src="' + photo.data + '" alt="">' : '<span class="basic-ic">📷</span>') +
+      'Φωτογραφία ημέρας' + (photo ? '<span class="basic-done">✓ μπήκε</span>' : '') + '</button>' +
+    '</div></div>';
+}
+function openJournal(focus) {
+  journalDate = todayStr();
+  journalFocus = focus || null;
+  go('journal');
+}
+function defaultReminderWhen() {
+  const d = new Date(Date.now() + 60 * 60000);
+  d.setSeconds(0, 0);
+  return { date: dstr(d), time: pad(d.getHours()) + ':' + pad(d.getMinutes()) };
+}
+VIEWS.reminder = () => {
+  const def = defaultReminderWhen();
+  const upcoming = sortItems(pendingItems().filter((i) => i.date))
+    .sort((a, b) => String(a.date + (a.time || '23:59')).localeCompare(String(b.date + (b.time || '23:59'))));
+  const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  return '<div class="card reminder-card"><h3>🔔 Νέα υπενθύμιση</h3>' +
+    '<label>Τι να σου θυμίσω;</label>' +
+    '<input id="remTitle" placeholder="π.χ. Να πάρω τηλέφωνο τον Γιάννη" autocomplete="off">' +
+    '<label>Πότε να σε υπενθυμίσω;</label>' +
+    '<div class="row"><input type="date" id="remDate" class="grow" value="' + def.date + '">' +
+    '<input type="time" id="remTime" style="width:130px" value="' + def.time + '"></div>' +
+    '<div class="chips" style="margin-top:10px">' +
+    '<button class="chip" data-act="rem-preset" data-preset="hour">Σε 1 ώρα</button>' +
+    '<button class="chip" data-act="rem-preset" data-preset="evening">Σήμερα το βράδυ 20:00</button>' +
+    '<button class="chip" data-act="rem-preset" data-preset="tomorrow">Αύριο 09:00</button>' +
+    '<button class="chip" data-act="rem-preset" data-preset="week">Σε 1 εβδομάδα 09:00</button></div>' +
+    '<label><input type="checkbox" id="remImportant" style="width:auto"> ⭐ Σημαντικό</label>' +
+    '<button class="btn primary big" data-act="rem-add" style="margin-top:10px">🔔 Βάλε υπενθύμιση</button>' +
+    (perm === 'granted'
+      ? '<p class="muted small">✅ Οι ειδοποιήσεις είναι ενεργές — θα σου έρθει ειδοποίηση όταν φτάσει η ώρα, όσο η εφαρμογή είναι ανοιχτή ή την ανοίξεις μετά.</p>'
+      : '<p class="muted small">Για να σου έρχεται ειδοποίηση στην ώρα της, δώσε άδεια ειδοποιήσεων:</p>' +
+        '<button class="btn big" data-act="notif-permission">Ενεργοποίηση ειδοποιήσεων</button>') +
+    '</div>' +
+    '<div class="card"><h3>Επόμενες υπενθυμίσεις (' + upcoming.length + ')</h3>' +
+    (upcoming.length ? upcoming.map(itemHTML).join('')
+      : '<p class="muted">Δεν έχεις προγραμματισμένη υπενθύμιση. Γράψε την πρώτη σου από πάνω! 👆</p>') +
+    '</div>';
+};
+AFTER.reminder = () => { const t = $('#remTitle'); if (t) setTimeout(() => t.focus(), 60); };
+function reminderCheck() {
+  const now = new Date();
+  let changed = false;
+  S.items.forEach((i) => {
+    if (!i.remind || i.done || i.notifiedAt || !i.date) return;
+    const when = parseD(i.date);
+    if (!when) return;
+    const parts = String(i.time || '09:00').split(':').map(Number);
+    when.setHours(parts[0] || 9, parts[1] || 0, 0, 0);
+    if (when <= now) {
+      i.notifiedAt = Date.now(); changed = true;
+      if ('Notification' in window && Notification.permission === 'granted') notify('🔔 Υπενθύμιση', i.title);
+      else toast('🔔 Υπενθύμιση: ' + i.title);
+    }
+  });
+  if (changed) { save(); if (['home', 'reminder', 'lists'].includes(route)) render(); }
+}
 
 /* ---------- Morning briefing ---------- */
 VIEWS.briefing = () => {
@@ -1017,14 +1081,14 @@ async function fetchNews(topic, silent) {
 /* ---------- More hub ---------- */
 VIEWS.more = () => {
   const menu = [
-    ['briefing','☀','Πρωινή σύνοψη'],['weather','🌦','Καιρός'],['news','▤','Ειδήσεις'],
+    ['reminder','🔔','Υπενθύμιση'],['briefing','☀','Πρωινή σύνοψη'],['weather','🌦','Καιρός'],['news','▤','Ειδήσεις'],
     ['goals','◎','Στόχοι'],['money','€','Χρήματα'],['shopping','🛒','Ψώνια'],
-    ['people','🎂','Γενέθλια & γιορτές'],['habits','↻','Συνήθειες'],['journal','✎','Ημερολόγιο ημέρας'],
+    ['people','🎂','Γενέθλια & γιορτές'],['habits','↻','Συνήθειες'],['journal','✎','Σημείωση & φωτογραφία ημέρας'],
     ['countdowns','⏳','Αντίστροφες μετρήσεις'],['docs','🪪','Έγγραφα'],['tickets','🎟','Εισιτήρια & εκδρομές'],
     ['review','▥','Ανασκόπηση'],['search','⌕','Αναζήτηση'],['settings','⚙','Ρυθμίσεις'],
     ['install','📱','Εγκατάσταση στο iPhone']
   ];
-  const hues = ['c-amber','c-sky','c-purple','c-coral','c-amber','c-teal','c-pink','c-green','c-blue','c-purple','c-slate','c-green','c-teal','c-slate','c-slate','c-blue'];
+  const hues = ['c-coral','c-amber','c-sky','c-purple','c-coral','c-amber','c-teal','c-pink','c-green','c-blue','c-purple','c-slate','c-green','c-teal','c-slate','c-slate','c-blue'];
   return '<div class="grid">' + menu.map((m, i) =>
     '<button class="menu-btn ' + hues[i % hues.length] + '" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] + '</button>').join('') + '</div>';
 };
@@ -1161,6 +1225,7 @@ VIEWS.habits = () => {
 /* ---------- Journal + photo of the day ---------- */
 let journalDate = todayStr();
 let journalMood = 0;
+let journalFocus = null;
 const MOODS = ['😞','😐','🙂','😀','🤩'];
 VIEWS.journal = () => {
   const entry = S.journal[journalDate] || { text: '', mood: 0 };
@@ -1168,24 +1233,25 @@ VIEWS.journal = () => {
   const last7 = Array.from({ length: 7 }, (_, i) => dstr(addDays(new Date(), i - 6)));
   const photo = S.photos[journalDate];
   const gallery = Object.keys(S.photos).sort().reverse();
-  return '<div class="card"><h3>' + (journalDate === todayStr() ? 'Σήμερα' : fmtDate(journalDate)) + '</h3>' +
+  return '<div class="card" id="journalNoteCard"><h3>✎ Σημείωση ημέρας — ' + (journalDate === todayStr() ? 'Σήμερα' : fmtDate(journalDate)) + '</h3>' +
     '<input type="date" id="journalDate" value="' + journalDate + '">' +
     '<label>Πώς νιώθεις;</label><div class="mood-row">' + MOODS.map((m, i) =>
       '<button class="mood-btn' + (journalMood === i + 1 ? ' on' : '') + '" data-mood="' + (i + 1) + '">' + m + '</button>').join('') + '</div>' +
-    '<label>Η μέρα μου</label><textarea id="journalText" placeholder="Τι έγινε σήμερα; Τι έμαθες; Τι σε έκανε χαρούμενο;">' + esc(entry.text || '') + '</textarea>' +
-    '<button class="btn primary big" data-act="journal-save" style="margin-top:8px">Αποθήκευση</button>' +
+    '<label>Γράψε τη σημείωση της ημέρας</label><textarea id="journalText" placeholder="Τι έγινε σήμερα; Τι έμαθες; Τι σε έκανε χαρούμενο;">' + esc(entry.text || '') + '</textarea>' +
+    '<button class="btn primary big" data-act="journal-save" style="margin-top:8px">💾 Αποθήκευση σημείωσης</button>' +
     '<h3 style="margin-top:16px">Διάθεση τελευταίων 7 ημερών</h3><div class="mood-bars">' +
     last7.map((ds) => { const m = (S.journal[ds] || {}).mood || 0;
       return '<div class="mood-col"><div class="mood-bar" style="height:' + (m * 14 + 4) + 'px"></div>' + DAYS[parseD(ds).getDay()].slice(0, 2) + '<br>' + (m ? MOODS[m - 1] : '·') + '</div>'; }).join('') + '</div></div>' +
 
-    '<div class="card"><h3>Φωτογραφία της ημέρας</h3>' +
+    '<div class="card" id="photoCard"><h3>📷 Φωτογραφία ημέρας</h3>' +
     (photo ? '<img src="' + photo.data + '" alt="" style="width:100%;border-radius:14px">' +
       '<p class="muted small">' + esc(photo.caption || '') + '</p>' +
       '<button class="btn danger" data-act="photo-del">Διαγραφή φωτογραφίας</button>'
       : '<p class="muted">Δεν έχεις φωτογραφία για αυτή τη μέρα.</p>') +
     '<label>Διάλεξε φωτογραφία</label><input type="file" id="photoInput" accept="image/*">' +
+    '<div id="photoPreview"></div>' +
     '<input id="photoCaption" placeholder="Λεζάντα (προαιρετικά)" style="margin-top:8px">' +
-    '<button class="btn primary big" data-act="photo-add" style="margin-top:8px">Αποθήκευση φωτογραφίας</button>' +
+    '<button class="btn primary big" data-act="photo-add" style="margin-top:8px">💾 Αποθήκευση φωτογραφίας</button>' +
     '<p class="muted small">Η φωτογραφία μικραίνει αυτόματα και μένει μόνο στο κινητό σου.</p></div>' +
 
     (gallery.length ? '<div class="card"><h3>Γκαλερί</h3><div class="photo-grid">' + gallery.map((ds) =>
@@ -1193,6 +1259,24 @@ VIEWS.journal = () => {
       (S.photos[ds].caption ? ' · ' + esc(S.photos[ds].caption) : '') + '</figcaption></figure>').join('') + '</div></div>' : '');
 };
 AFTER.journal = () => {
+  const pi = $('#photoInput');
+  if (pi) pi.onchange = () => {
+    const box = $('#photoPreview');
+    if (box && pi.files && pi.files[0]) {
+      const url = URL.createObjectURL(pi.files[0]);
+      box.innerHTML = '<img src="' + url + '" alt="Προεπισκόπηση" style="width:100%;border-radius:14px;margin-top:10px">' +
+        '<p class="muted small">Ωραία! Πάτα «Αποθήκευση φωτογραφίας» από κάτω για να μείνει.</p>';
+    }
+  };
+  if (journalFocus === 'note') {
+    const ta = $('#journalText');
+    if (ta) { ta.scrollIntoView({ block: 'center' }); setTimeout(() => ta.focus(), 60); }
+  } else if (journalFocus === 'photo') {
+    const card = $('#photoCard');
+    if (card) card.scrollIntoView({ block: 'start' });
+    if (!S.photos[journalDate] && pi) setTimeout(() => { try { pi.click(); } catch (e) {} }, 80);
+  }
+  journalFocus = null;
   $('#journalDate').onchange = (e) => { journalDate = e.target.value || todayStr(); render(); };
   $$('[data-mood]').forEach((b) => b.onclick = () => {
     journalMood = Number(b.dataset.mood);
@@ -1337,9 +1421,8 @@ VIEWS.settings = () => {
 
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>' +
     '<div class="card"><h3>Έκδοση ' + APP_VERSION + '</h3>' +
-    '<p class="muted small">Τι νέο: 🏆 EuroLeague (αγώνες Παναθηναϊκού + βαθμολογία), 🤽 ενότητα Πόλο Βουλιαγμένης, ' +
-    '💨 άνεμος/ανατολή/δύση στον καιρό της Βουλιαγμένης, 🔥 σερί συνηθειών, 🎯 δαχτυλίδι προόδου στόχου, ' +
-    'γρήγορες ενέργειες στην αρχική, ώρα τελευταίας ενημέρωσης σε αγώνες/ειδήσεις/καιρό και μικρές γιορτές όταν τα ολοκληρώνεις όλα. 🎉</p></div>';
+    '<p class="muted small">Τι νέο: 🔔 υπενθύμιση με προγραμματισμό, ✎ σημείωση ημέρας και 📷 φωτογραφία ημέρας ' +
+    'με μεγάλα κουμπιά «Βασικά» στην αρχική και κουμπί + σε κάθε οθόνη, για να τα βρίσκεις κατευθείαν.</p></div>';
 };
 AFTER.settings = () => {
   $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); toast('Αποθηκεύτηκε.'); });
@@ -1474,13 +1557,40 @@ document.addEventListener('click', async (ev) => {
       homeRefreshing = false; render(); toast('Όλα ανανεώθηκαν!');
       break;
     }
-    case 'quick-add': addItemFromForm(); break;
-    case 'changelog-dismiss': S.settings.changelogSeen = APP_VERSION; save(); render(); break;
-    case 'quick-note': {
-      const input = $('#quickTitle');
-      if (input) { input.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => input.focus(), 250); }
+    case 'open-reminder': go('reminder'); break;
+    case 'open-note': openJournal('note'); break;
+    case 'open-photo': openJournal('photo'); break;
+    case 'rem-preset': {
+      const now = new Date(); let d;
+      if (el.dataset.preset === 'hour') d = new Date(now.getTime() + 60 * 60000);
+      else if (el.dataset.preset === 'evening') { d = new Date(now); d.setHours(20, 0, 0, 0); if (d <= now) d = addDays(d, 1); }
+      else if (el.dataset.preset === 'tomorrow') { d = addDays(now, 1); d.setHours(9, 0, 0, 0); }
+      else { d = addDays(now, 7); d.setHours(9, 0, 0, 0); }
+      const rd = $('#remDate'), rt = $('#remTime');
+      if (rd) rd.value = dstr(d);
+      if (rt) rt.value = pad(d.getHours()) + ':' + pad(d.getMinutes());
+      toast('Ορίστηκε: ' + fmtDateShort(dstr(d)) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()));
       break;
     }
+    case 'rem-add': {
+      const title = val('remTitle');
+      if (!title) { toast('Γράψε πρώτα τι να σου θυμίσω.'); const t = $('#remTitle'); if (t) t.focus(); break; }
+      const date = val('remDate') || todayStr();
+      const time = val('remTime') || '09:00';
+      S.items.push({
+        id: uid(), title, type: 'todo', note: '', date, time,
+        important: !!($('#remImportant') && $('#remImportant').checked),
+        pinned: false, done: false, doneDate: '', created: todayStr(),
+        remind: true, notifiedAt: 0
+      });
+      save();
+      toast('🔔 Έτοιμο! Θα σου το θυμίσω ' + relDay(date) + ' στις ' + time + '.');
+      render();
+      break;
+    }
+    case 'quick-add': addItemFromForm(); break;
+    case 'changelog-dismiss': S.settings.changelogSeen = APP_VERSION; save(); render(); break;
+    case 'quick-note': openJournal('note'); break;
     case 'polo-news': {
       const topic = 'Βουλιαγμένη πόλο';
       if (!S.newsTopics.includes(topic)) { S.newsTopics.push(topic); save(); }
@@ -1600,7 +1710,7 @@ document.addEventListener('click', async (ev) => {
     case 'habit-del': S.habits = S.habits.filter((x) => x.id !== id); delete S.habitLogs[id]; save(); render(); break;
     case 'journal-save':
       S.journal[journalDate] = { text: val('journalText'), mood: journalMood };
-      save(); toast('Το ημερολόγιο αποθηκεύτηκε.'); render(); break;
+      save(); toast('✎ Η σημείωση της ημέρας αποθηκεύτηκε.'); render(); break;
     case 'photo-add': {
       const input = $('#photoInput');
       if (!input || !input.files || !input.files[0]) { toast('Διάλεξε πρώτα φωτογραφία.'); break; }
@@ -1686,6 +1796,10 @@ document.addEventListener('click', async (ev) => {
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'quickTitle') addItemFromForm();
+  if (ev.key === 'Enter' && ev.target && ev.target.id === 'remTitle') {
+    const b = document.querySelector('[data-act="rem-add"]'); if (b) b.click();
+  }
+  if (ev.key === 'Escape') closeFabSheet();
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'shopTitle') {
     const b = document.querySelector('[data-act="shop-add"]'); if (b) b.click();
   }
@@ -1697,18 +1811,45 @@ function startApp() {
   $('#topbar').classList.remove('hidden');
   $('#view').classList.remove('hidden');
   $('#tabbar').classList.remove('hidden');
+  const fab = $('#fab'); if (fab) fab.classList.remove('hidden');
   go('home');
   fetchWeather(true);
   fetchMatches(true);
   fetchNews('Παναθηναϊκός', true);
   fetchNews('Ελλάδα', true);
   setTimeout(dueCheck, 1500);
+  setTimeout(reminderCheck, 1200);
+  setInterval(reminderCheck, 60000);
   setInterval(() => { fetchMatches(true); }, 60000); // live score polling while open
   setInterval(dueCheck, 30 * 60000);
 }
 $$('#tabbar button').forEach((b) => b.onclick = () => go(b.dataset.nav));
-$('#backBtn').onclick = () => go('more');
+$('#backBtn').onclick = () => go(['reminder','journal','money','search','weather','news'].includes(route) ? 'home' : 'more');
 $('#searchBtn').onclick = () => go('search');
+
+/* ---------- Floating + button & bottom sheet ---------- */
+function closeFabSheet() {
+  const sheet = $('#fabSheet');
+  if (sheet) sheet.classList.add('hidden');
+}
+(function wireFab() {
+  const fab = $('#fab'), sheet = $('#fabSheet');
+  if (!fab || !sheet) return;
+  fab.onclick = () => sheet.classList.toggle('hidden');
+  sheet.addEventListener('click', (ev) => {
+    if (ev.target === sheet || ev.target.classList.contains('fab-backdrop')) { closeFabSheet(); return; }
+    const b = ev.target.closest('[data-fab]');
+    if (!b) return;
+    closeFabSheet();
+    const a = b.dataset.fab;
+    if (a === 'reminder') go('reminder');
+    else if (a === 'note') openJournal('note');
+    else if (a === 'photo') openJournal('photo');
+    else if (a === 'expense') { go('money'); setTimeout(() => { const t = $('#expTitle'); if (t) { t.scrollIntoView({ block: 'center' }); t.focus(); } }, 80); }
+    else if (a === 'search') go('search');
+  });
+})();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) reminderCheck(); });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   let swReloaded = false;

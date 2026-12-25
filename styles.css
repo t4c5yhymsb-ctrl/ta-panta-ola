@@ -235,3 +235,43 @@ button:active{transform:scale(.97)}
   animation:confetti-fall 2.2s ease-in forwards}
 @keyframes confetti-fall{to{transform:translateY(105vh) rotate(680deg);opacity:.7}}
 @media(prefers-reduced-motion:reduce){.confetti-box{display:none}}
+
+/* v5: Basics row, reminder form, floating + button & bottom sheet */
+.basics{margin:0 0 14px}
+.basics-label{font-size:12px;font-weight:850;letter-spacing:.14em;color:var(--muted);margin:2px 2px 8px}
+.basics-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.basic-btn{border:0;border-radius:20px;padding:16px 6px 13px;text-align:center;font-weight:800;
+  font-size:14.5px;line-height:1.25;color:#fff;box-shadow:var(--shadow);min-height:104px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.basic-btn:active{transform:scale(.97)}
+.basic-ic{font-size:32px;line-height:1}
+.basic-thumb{width:46px;height:46px;object-fit:cover;border-radius:13px;border:2px solid rgba(255,255,255,.75)}
+.basic-done{font-size:11.5px;font-weight:800;background:rgba(255,255,255,.28);border-radius:999px;padding:2px 9px}
+.b-reminder{background:linear-gradient(145deg,#c2410c,#f59e0b)}
+.b-note{background:linear-gradient(145deg,#0f766e,#14b8a6)}
+.b-photo{background:linear-gradient(145deg,#be185d,#ec4899)}
+.b-expense{background:linear-gradient(145deg,#b45309,#f59e0b)}
+.b-search{background:linear-gradient(145deg,#1d4ed8,#38bdf8)}
+.reminder-card{border:2px solid var(--green-soft)}
+.reminder-card input[type="text"],.reminder-card #remTitle{font-size:17px;padding:14px}
+.fab{position:fixed;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:45;
+  width:62px;height:62px;border-radius:50%;border:0;color:#fff;font-size:36px;font-weight:700;line-height:1;
+  background:linear-gradient(145deg,#0b8a3e,#0d9488);box-shadow:0 10px 26px rgba(6,78,36,.45)}
+.fab:active{transform:scale(.94)}
+.fab-sheet{position:fixed;inset:0;z-index:55}
+.fab-backdrop{position:absolute;inset:0;background:rgba(8,20,13,.48)}
+.fab-menu{position:absolute;left:0;right:0;bottom:0;background:var(--card);color:var(--text);
+  border-radius:26px 26px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:0 -12px 40px rgba(0,0,0,.3);animation:sheetUp .24s ease both;max-width:760px;margin:0 auto}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.fab-menu-title{font-size:18px;font-weight:850;margin:0 2px 12px}
+.fab-item{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:1.5px solid var(--line);
+  background:var(--surface);color:var(--text);border-radius:17px;padding:13px 14px;margin:0 0 9px;
+  font-size:17px;font-weight:750;min-height:62px}
+.fab-item:active{transform:scale(.985)}
+.fab-ic{flex:0 0 44px;width:44px;height:44px;border-radius:14px;display:inline-flex;align-items:center;
+  justify-content:center;font-size:23px;color:#fff}
+.fab-cancel{width:100%;border:0;background:none;color:var(--muted);font-weight:750;font-size:16px;
+  padding:12px;min-height:50px}
+.view{padding-bottom:calc(128px + env(safe-area-inset-bottom))}
+@media(prefers-reduced-motion:reduce){.fab-menu{animation:none}}
