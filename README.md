@@ -296,3 +296,5 @@ Apple Calendar, το iPhone ειδοποιεί ακόμα κι αν η εφαρ�
 - v31: DM dual channel (MQTT+ntfy), DM topic subscriptions, fire-and-forget alerts.
 
 - v32: notification dedupe (tag per message, renotify false, notified registry, sender excluded, subscription dedupe by name), sticky chat header/back + composer.
+
+- v33: group chat participants sheet (avatar/name/phone/call/DM per member).

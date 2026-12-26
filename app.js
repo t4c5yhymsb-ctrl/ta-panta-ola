@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 32;
+const APP_VERSION = 33;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -655,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 32</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 33</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🔔 <strong>Μία ειδοποίηση ανά μήνυμα</strong> — τέλος οι διπλές. Και σταθερό κουμπί ← επιστροφής στο τσατ, χωρίς κύλιση προς τα πάνω.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">👥 Πάτα τον τίτλο της ομάδας στο τσατ και δες τα <strong>μέλη</strong> — με κουμπί προσωπικού μηνύματος και κλήσης για τον καθένα.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2350,7 +2350,7 @@ async function pushNotifyFamily(title, body, sos, msgId) {
   try { await fetch(server + '/notify', { method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ family: await famTopicFor(fam().code), title, body, sos: !!sos, from: fam().name, id: msgId || '' }) }); } catch (e) {}
 }
-let chatConv = 'list'; // 'list' | 'group' | member name (DM)
+let chatConv = 'list'; let showParticipants = false; // 'list' | 'group' | member name (DM)
 async function famDMTopic(peer) {
   const pair = [fam().name, peer].sort().join('|');
   const hex = await sha256('dm:' + famNormCode(fam().code) + ':' + pair);
@@ -2980,9 +2980,9 @@ VIEWS.chat = () => {
   }
   const isDM = chatConv !== 'group';
   return '<div class="chat-head"><button class="btn chat-back" data-act="chat-list" aria-label="Πίσω στα μηνύματα">←</button>' +
-    '<span class="fam-avatar big">' + (isDM ? esc(chatConv.slice(0, 1)) : '👨‍👩‍👦‍👦') + '</span><span class="grow"><strong>' +
-    (isDM ? esc(chatConv) : 'Η οικογένειά μας') + '</strong>' +
-    '<br><span class="muted small">' + (isDM ? '🔒 Προσωπική συνομιλία' : famMembers().join(' · ')) + '</span></span>' +
+    '<span class="fam-avatar big">' + (isDM ? esc(chatConv.slice(0, 1)) : '👨‍👩‍👦‍👦') + '</span>' +
+    (isDM ? '<span class="grow"><strong>' + esc(chatConv) + '</strong><br><span class="muted small">🔒 Προσωπική συνομιλία</span></span>'
+      : '<button class="grow chat-title-btn" data-act="chat-participants" style="text-align:left"><strong>Η οικογένειά μας ›</strong><br><span class="muted small">' + esc(famMembers().join(' · ')) + '</span></button>') +
     '<button class="btn small-btn" data-nav-go="family">ℹ️ Κωδικός</button></div>' +
     '<div class="chat-status-row">' + famStatusHTML() +
     '<button class="btn small-btn" data-act="fam-notif-test">🔔 Δοκίμασε ειδοποίηση</button>' +
@@ -2990,6 +2990,15 @@ VIEWS.chat = () => {
     '<button class="btn small-btn sos-mini" data-act="fam-sos">🆘 SOS</button></div>' +
     (famStatus === 'error' ? '<div class="card" style="border-color:var(--error-line);background:var(--error-bg)"><p style="margin:0 0 8px">⚠️ Δεν συνδέθηκε τώρα. Τα μηνύματά σου κρατιούνται και ξαναστέλνονται.</p><button class="btn" data-act="fam-retry">Δοκίμασε ξανά</button></div>' : '') +
     famChatHTML() +
+    (showParticipants && !isDM ? '<div class="participants-sheet"><div class="participants-card"><div class="row"><h3 class="grow">👥 Μέλη οικογένειας</h3>' +
+      '<button class="btn small-btn" data-act="chat-participants-close">✕</button></div>' +
+      famMembers().map((n) => { const ph = (f.phones || {})[n];
+        return '<div class="item"><span class="fam-avatar big">' + esc(n.slice(0,1)) + '</span><div class="grow"><strong>' + esc(n) + '</strong>' +
+        (n === f.name ? ' <span class="muted small">(εσύ)</span>' : '') +
+        '<br><span class="muted small">' + (ph ? esc(ph) : 'χωρίς τηλέφωνο ακόμα') + '</span></div>' +
+        (n !== f.name ? '<button class="btn primary" data-act="chat-open" data-id="' + esc(n) + '">💬 Μήνυμα</button>' +
+          (ph ? '<a class="btn" href="tel:' + esc(ph.replace(/[^+0-9]/g,'')) + '">📞</a>' : '') : '') + '</div>'; }).join('') +
+      '</div></div>' : '') +
     '<div class="fam-composer chat-composer"><button class="btn fam-attach" data-act="fam-attach" aria-label="Φωτογραφία, βίντεο ή αρχείο">' + (famUploading ? '⏳' : '📎') + '</button>' +
     '<input id="famChatText" placeholder="Μήνυμα…" autocomplete="off">' +
     '<button class="btn fam-attach" id="famVoiceBtn" data-act="fam-voice" aria-label="Φωνητικό μήνυμα">🎙️</button>' +
@@ -4405,8 +4414,10 @@ document.addEventListener('click', async (ev) => {
     }
     case 'ig-handle-change': S.settings.igHandle = ''; save(); render(); break;
     case 'fam-send': await famSendChat(); break;
-    case 'chat-open': chatConv = id; render(); window.scrollTo(0, document.body.scrollHeight); famPollDMs(); break;
-    case 'chat-list': chatConv = 'list'; render(); break;
+    case 'chat-open': chatConv = id; showParticipants = false; render(); window.scrollTo(0, document.body.scrollHeight); famPollDMs(); break;
+    case 'chat-list': chatConv = 'list'; showParticipants = false; render(); break;
+    case 'chat-participants': showParticipants = true; render(); break;
+    case 'chat-participants-close': showParticipants = false; render(); break;
     case 'fam-sos': await famSendSOS(); break;
     case 'fam-voice': await famToggleVoice(); break;
     case 'fam-resend': {
