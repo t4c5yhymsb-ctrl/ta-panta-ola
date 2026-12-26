@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -131,7 +131,7 @@ const DEFAULT_STATE = {
   settings: {
     pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
-    birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0, welcomeSeen: false
+    birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0, welcomeSeen: false, igHandle: ''
   },
   cache: { weather: null, marine: null, matches: null, standings: null, news: {}, ts: {} }
 };
@@ -160,6 +160,9 @@ function loadState() {
     if (!Array.isArray(merged.feed.interests)) merged.feed.interests = [];
     if (!merged.feed.interestSeed || typeof merged.feed.interestSeed !== 'object') merged.feed.interestSeed = {};
     if (!merged.feedProfiles || typeof merged.feedProfiles !== 'object') merged.feedProfiles = {};
+    // v18 privacy: Instagram handle is per-person/device. Only a device that
+    // already has tracker entries (George's) keeps his handle; new members start empty.
+    if (!merged.settings.igHandle && Array.isArray(merged.instagram) && merged.instagram.length) merged.settings.igHandle = 'geo_.bour';
     // Migration: old default was Athens; George asked for Vouliagmeni.
     // Only migrate the untouched old default, respect a user-changed location.
     if (merged.settings.place === 'Αθήνα' &&
@@ -371,7 +374,7 @@ const TITLES = {
   tickets: ['Εισιτήρια και εκδρομές', 'Υπενθυμίσεις για αγώνες και ταξίδια'],
   review: ['Ανασκόπηση', 'Μήνας και χρονιά σε αριθμούς'], search: ['Αναζήτηση', 'Σε όλα όσα έχεις γράψει'],
   settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], sync: ['Συγχρονισμός με τον Μπάντι', 'Αντιγραφή και εισαγωγή δεδομένων'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή'],
-  instagram: ['📸 Instagram', '@geo_.bour · followers και stories'],
+  instagram: ['📸 Instagram', 'Το δικό σου Instagram · followers και stories'],
   feed: ['✨ Για σένα', 'Το προσωπικό σου feed'],
   family: ['👨‍👩‍👦‍👦 Οικογένεια', 'Κοινή πτέρυγα · κωδικός · μέλη'],
   chat: ['💬 Τσατ', 'Η οικογένεια'],
@@ -637,12 +640,12 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 17</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 18</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">💬 <strong>Νέο Τσατ σαν Instagram</strong> στη κάτω μπάρα, με φωνητικά μηνύματα 🎙️, κλήσεις 📞 και κουμπί <strong>🆘 SOS</strong> που χτυπάει δυνατά στα κινητά της οικογένειας. Ο κωδικός οικογένειας φαίνεται μεγάλος στην Οικογένεια.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🔒 <strong>Προσωπικό Instagram για τον καθένα:</strong> κάθε μέλος βάζει το δικό του username — κανείς δεν βλέπει του άλλου. Η εφαρμογή δεν ζητάει ποτέ κωδικό Instagram. Και: 💬 Τσατ σαν Instagram, 🎙️ φωνητικά, 📞 κλήσεις, 🆘 SOS.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
-    '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
+    '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
     (holidayOn(todayStr()) ? ' · ' + esc(holidayOn(todayStr())) : '') + '</div>' +
     '<div class="hero-label">ΦΡΑΣΗ ΤΗΣ ΗΜΕΡΑΣ</div>' +
     '<div class="phrase">«' + esc(phraseOfDay()) + '»</div>' +
@@ -847,7 +850,7 @@ VIEWS.briefing = () => {
   const news = (S.cache.news['Παναθηναϊκός'] || []).slice(0, 3);
   const song = songOfDay();
   const section = (title, body) => '<div class="card"><h3>' + title + '</h3>' + body + '</div>';
-  return '<div class="card hero"><h2>Καλημέρα, George</h2><div class="phrase">«' + esc(phraseOfDay()) + '»</div>' +
+  return '<div class="card hero"><h2>Καλημέρα' + (myName() ? ', ' + esc(myName()) : '') + '</h2><div class="phrase">«' + esc(phraseOfDay()) + '»</div>' +
     '<div class="muted">' + DAYS[new Date().getDay()] + ' ' + fmtDate(t) + (holidayOn(t) ? ' · ' + esc(holidayOn(t)) : '') + '</div></div>' +
     section('Καιρός', '<div>' + weatherSummaryHTML() + '</div><div class="actions"><button class="btn small-btn" data-nav-go="weather">Αναλυτικά</button></div>') +
     section('Εκκρεμότητες (' + tasks.length + ')', tasks.length ? tasks.map(itemHTML).join('') : '<p class="muted">Τίποτα εκκρεμές για σήμερα. Καθαρή μέρα!</p>') +
@@ -1108,7 +1111,7 @@ VIEWS.matches = () => {
     const poloLast = m ? (m.poloLast || []) : [];
     body = '<div class="card polo-card"><div class="polo-emoji">🤽</div>' +
       '<h3>Πόλο Βουλιαγμένης</h3>' +
-      '<p class="muted">Η ομάδα σου, George! ' +
+      '<p class="muted">Η ομάδα σου! ' +
       (poloNext.length || poloLast.length ? 'Οι αγώνες της από το TheSportsDB:'
         : 'Η υπηρεσία σκορ δεν έχει ακόμα αγώνες για τη Βουλιαγμένη, οπότε δεν θα σου δείξω τίποτα ψεύτικο. ' +
           'Μέχρι να εμφανιστούν, δες τα τελευταία νέα της ομάδας:') + '</p>' +
@@ -1370,7 +1373,9 @@ const INTERESTS = [
   ['πόλο','🤽 Πόλο'],['fun facts','💡 Fun facts'],['βιβλία','📚 Φράσεις'],
   ['κουίζ','❓ Κουίζ'],['βίντεο','▶️ Βίντεο']
 ];
-const feedProfileName = () => (S.family && S.family.name) || 'George';
+const feedProfileName = () => (S.family && S.family.name) || 'Εγώ';
+const myName = () => (S.family && S.family.name) || '';
+const igHandle = () => String((S.settings && S.settings.igHandle) || '').replace(/^@/, '').trim();
 function freshFeed() {
   return { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {},
     interests: [], interestsSet: false, interestSeed: {} };
@@ -1484,7 +1489,7 @@ function buildFeed() {
   }));
   if (only === 'all') feedPick(IG_TIPS, 1, daySeed).forEach((x) => add({
     id: 'igtip-' + IG_TIPS.indexOf(x), cat: 'instagram', icon: '📸', label: 'INSTAGRAM TIP',
-    title: x, nav: 'instagram', base: 40, reason: 'Για να μεγαλώσεις το @geo_.bour'
+    title: x, nav: 'instagram', base: 40, reason: 'Για να μεγαλώσεις το Instagram σου'
   }));
   // Quiz + polls + videos
   if (want('κουίζ')) feedPick(QUIZ, only === 'all' ? 2 : 8, daySeed * 11).forEach((q) => add({
@@ -1537,7 +1542,7 @@ function buildFeed() {
     const ig = igEntries();
     if (ig.length) { const last = ig[ig.length - 1];
       add({ id: 'ig-' + last.date, cat: 'instagram', icon: '📸', label: 'INSTAGRAM',
-        title: numFmt(last.followers) + ' followers', sub: '@geo_.bour · ' + fmtDateShort(last.date),
+        title: numFmt(last.followers) + ' followers', sub: (igHandle() ? '@' + igHandle() + ' · ' : '') + fmtDateShort(last.date),
         nav: 'instagram', base: 43, reason: 'Το προφίλ σου' }); }
     const streak = S.habits.reduce((mx, h) => Math.max(mx, habitStreak(h.id)), 0);
     if (streak >= 2) add({ id: 'streak-' + todayStr(), cat: 'συνήθειες', icon: '🔥', label: 'ΣΕΡΙ',
@@ -1673,7 +1678,7 @@ function feedMoreCards() {
     base: 47 - i, reason: 'Highlights για να δεις τώρα', kind: 'video' }));
   if (only === 'all') feedPick(IG_TIPS, IG_TIPS.length, daySeed).forEach((x, i) => add({
     id: 'igtip-' + IG_TIPS.indexOf(x), cat: 'instagram', icon: '📸', label: 'INSTAGRAM TIP',
-    title: x, nav: 'instagram', base: 40 - i * 0.1, reason: 'Για να μεγαλώσεις το @geo_.bour' }));
+    title: x, nav: 'instagram', base: 40 - i * 0.1, reason: 'Για να μεγαλώσεις το Instagram σου' }));
   NEWS_CATS.forEach((c) => {
     if (!want(c.cat)) return;
     (S.cache.news[c.topic] || []).forEach((n, i) => add(newsCard(n, c, i)));
@@ -2743,7 +2748,7 @@ async function famSendChat() {
 }
 
 
-/* ---------- Instagram tracker (@geo_.bour) ---------- */
+/* ---------- Instagram tracker (per-person handle, v18 privacy) ---------- */
 const igEntries = () => (Array.isArray(S.instagram) ? S.instagram : [])
   .filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') && Number(e.followers) > 0)
   .slice().sort((a, b) => a.date.localeCompare(b.date));
@@ -2786,7 +2791,7 @@ function igHomeCardHTML() {
   const best = entries.reduce((mx, e) => Math.max(mx, Number(e.views) || 0), 0);
   return '<button class="card ig-home-card" data-nav-go="instagram">' +
     '<span class="ig-home-ic">📸</span>' +
-    '<span class="grow" style="text-align:left"><strong>Instagram @geo_.bour</strong>' +
+    '<span class="grow" style="text-align:left"><strong>Instagram' + (igHandle() ? ' @' + esc(igHandle()) : '') + '</strong>' +
     '<br><span class="muted small">' + numFmt(last.followers) + ' followers' +
     (growth !== 0 ? ' · ' + (growth > 0 ? '+' : '−') + numFmt(Math.abs(growth)) + ' από ' + fmtDateShort(first.date) : '') +
     (best ? ' · καλύτερο story ' + numFmt(best) + ' views' : '') +
@@ -2800,8 +2805,14 @@ VIEWS.instagram = () => {
   const growthPrev = last && prev ? Number(last.followers) - Number(prev.followers) : 0;
   const best = entries.reduce((b, e) => (Number(e.views) || 0) > (b ? Number(b.views) || 0 : 0) ? e : b, null);
   const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + numFmt(Math.abs(n));
+  const handle = igHandle();
   const head = '<div class="card ig-card"><div class="ig-eyebrow">📸 INSTAGRAM</div>' +
-    '<div class="ig-handle">@geo_.bour</div>' +
+    (handle ? '<div class="ig-handle">@' + esc(handle) + '</div>'
+      : '<div class="ig-handle">Βάλε το δικό σου Instagram</div>' +
+        '<p class="muted small">Γράψε μόνο το username σου για στατιστικά και σύνδεσμο. ' +
+        '🔒 Η εφαρμογή δεν ζητάει ποτέ κωδικό Instagram και κανείς άλλος δεν βλέπει το δικό σου.</p>' +
+        '<input id="igHandleInput" placeholder="π.χ. maria.pap" autocapitalize="none" autocomplete="off">' +
+        '<button class="btn primary big" data-act="ig-handle-save" style="margin-top:8px">📸 Αυτό είναι το Instagram μου</button>') +
     (last
       ? '<div class="ig-big">' + numFmt(last.followers) + ' <span>followers</span></div>' +
         '<div class="muted small">Τελευταία καταχώρηση: ' + fmtDate(last.date) +
@@ -2815,8 +2826,9 @@ VIEWS.instagram = () => {
       : '<p>Εδώ θα βλέπεις πώς μεγαλώνει το προφίλ σου. 📈</p>' +
         '<p class="muted small">Βάλε την πρώτη καταχώρηση από κάτω — πόσους followers έχεις σήμερα και, αν θες, τα views/likes του τελευταίου σου story. ' +
         'Μετά θα σου δείχνω γράφημα και πόσο ανέβηκες. Ο Μπάντι μπορεί επίσης να σου τα στέλνει έτοιμα με τον συγχρονισμό.</p>') +
-    '<div class="actions" style="margin-top:12px"><a class="btn ig-open" target="_blank" rel="noopener" ' +
-    'href="https://www.instagram.com/geo_.bour/">Άνοιξε το Instagram μου ↗</a></div></div>';
+    (handle ? '<div class="actions" style="margin-top:12px"><a class="btn ig-open" target="_blank" rel="noopener" ' +
+    'href="https://www.instagram.com/' + esc(handle) + '/">Άνοιξε το Instagram μου ↗</a>' +
+    '<button class="btn" data-act="ig-handle-change">✎ Άλλαξε username</button></div>' : '') + '</div>';
   const chart = entries.length >= 2
     ? '<div class="card"><h3>📈 Πορεία followers</h3>' + igLineChartSVG(entries) + igViewsBarsHTML(entries) + '</div>'
     : entries.length === 1
@@ -3521,7 +3533,7 @@ document.addEventListener('click', async (ev) => {
         item.done = !item.done; item.doneDate = item.done ? todayStr() : ''; save(); render();
         if (!wasDone && item.done && dueToday().length === 0 &&
             S.items.some((i) => i.done && i.doneDate === todayStr())) {
-          celebrate('🎉 Τα ολοκλήρωσες όλα για σήμερα, George!');
+          celebrate('🎉 Τα ολοκλήρωσες όλα για σήμερα!');
         }
       }
       break;
@@ -3592,7 +3604,7 @@ document.addEventListener('click', async (ev) => {
       if (g.target > 0) g.done = g.current >= g.target;
       goalForm = { id: null, mode: null };
       save(); render();
-      if (reached) celebrate('🎉 Έπιασες τον στόχο σου, George! ' + goalFmt(g, g.current) + '!');
+      if (reached) celebrate('🎉 Έπιασες τον στόχο σου! ' + goalFmt(g, g.current) + '!');
       else toast('🎯 ' + goalFmt(g, g.current) + ' από ' + goalFmt(g, g.target) +
         ' (' + Math.round(g.current / g.target * 100) + '%)');
       break;
@@ -3864,6 +3876,13 @@ document.addEventListener('click', async (ev) => {
     }
     case 'fam-change-name': fam().name = ''; save(); render(); break;
     case 'fam-tab': famTab = id; render(); break;
+    case 'ig-handle-save': {
+      const h = val('igHandleInput').replace(/^@/, '').trim();
+      if (!/^[A-Za-z0-9._]{1,30}$/.test(h)) { toast('Γράψε σωστό username Instagram, π.χ. maria.pap'); break; }
+      S.settings.igHandle = h; save(); render(); toast('📸 Έτοιμο! Αυτό είναι το δικό σου Instagram: @' + h);
+      break;
+    }
+    case 'ig-handle-change': S.settings.igHandle = ''; save(); render(); break;
     case 'fam-send': await famSendChat(); break;
     case 'fam-sos': await famSendSOS(); break;
     case 'fam-voice': await famToggleVoice(); break;
