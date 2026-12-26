@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -655,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 23</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 24</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🧹 <strong>Αρχική πιο καθαρή</strong> — μόνο τα βασικά. ✨ Το <strong>Για σένα</strong> μπήκε στην κάτω μπάρα, οι Αγώνες στα Περισσότερα.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🎉 Οι γιορτές ειδοποιούν <strong>μία φορά τη μέρα</strong>. 🔔 <strong>Ειδοποιήσεις με κλειστή εφαρμογή</strong>: οδηγός στην Οικογένεια (ntfy, 2 λεπτά).</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2434,6 +2434,19 @@ async function famNtfyPublish(obj) {
   if (!res.ok) throw new Error('ntfy ' + res.status);
   return true;
 }
+async function famAlertPublish(obj) {
+  // Human-readable push for closed app via ntfy app subscribed to <topic>-alerts
+  try {
+    if (!famTopic) famTopic = await famTopicFor(fam().code);
+    let title = '', body = '', prio = '4', tags = 'speech_balloon';
+    if (obj.type === 'sos') { title = 'SOS από ' + (obj.from || 'οικογένεια'); body = 'Χρειάζεται βοήθεια τώρα! Άνοιξε τα Τα Πάντα Όλα.'; prio = '5'; tags = 'rotating_light,sos'; }
+    else if (obj.type === 'chat') { title = obj.from || 'Οικογένεια'; body = String(obj.text || 'Σου έστειλε συνημμένο').slice(0, 200); }
+    else if (obj.type === 'comment') { title = 'Σχόλιο από ' + (obj.from || ''); body = String(obj.text || '').slice(0, 200); tags = 'speech_balloon'; }
+    else return;
+    await famFetchTimeout('https://ntfy.sh/' + famTopic + '-alerts',
+      { method: 'POST', headers: { 'Title': title, 'Priority': prio, 'Tags': tags }, body }, 10000);
+  } catch (e) {}
+}
 async function famPublish(obj) {
   if (!fam().code) throw new Error('no-family');
   if (!famTopic) famTopic = await famTopicFor(fam().code);
@@ -2441,6 +2454,7 @@ async function famPublish(obj) {
   if (JSON.stringify(clean).length > 6000) throw new Error('too-big');
   const results = await Promise.allSettled([famMqttPublish(clean), famNtfyPublish(clean)]);
   if (!results.some((r) => r.status === 'fulfilled')) throw new Error('send-failed');
+  famAlertPublish(clean);
   famMerge([clean]);
 }
 async function famPoll(silent) {
@@ -2694,7 +2708,12 @@ VIEWS.family = () => {
     'Με <strong>κλειστή</strong> εφαρμογή, το κινητό δεν αφήνει ιστοσελίδα να χτυπήσει μόνη της. ' +
     'Η δωρεάν λύση: βάλε την εφαρμογή <strong>ntfy</strong> (App Store / Play Store), άνοιξέ την, πάτα <strong>+</strong> και επικόλλησε το μυστικό κανάλι της οικογένειας. ' +
     'Τότε μηνύματα και SOS θα χτυπάνε και με κλειστή εφαρμογή.</p>' +
-    '<button class="btn big" data-act="fam-ntfy-topic">📋 Αντιγραφή μυστικού καναλιού</button>' +
+    '<div class="row wrap"><a class="btn" href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">🍎 ntfy για iPhone</a>' +
+    '<a class="btn" href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">🤖 ntfy για Android</a></div>' +
+    '<button class="btn big" data-act="fam-ntfy-topic" style="margin-top:8px">📋 1) Αντιγραφή μυστικού καναλιού</button>' +
+    '<p class="muted small">2) Άνοιξε το ntfy → πάτα <strong>+</strong> → επικόλλησε το κανάλι → <strong>Subscribe</strong>. ' +
+    '3) Πάτα τη δοκιμή παρακάτω και κλείσε την εφαρμογή για να δεις ότι χτυπάει.</p>' +
+    '<button class="btn big primary" data-act="fam-test-push">📨 Δοκιμή ειδοποίησης κλειστής εφαρμογής</button>' +
     '<p class="muted small">⚠️ Το κανάλι είναι μυστικό σαν κωδικός — μόνο στην οικογένεια.</p></div>' +
     '<div class="card"><h3>⚙️ Οικογένεια</h3>' +
     '<button class="btn big" data-act="fam-invite">↗ Στείλε πρόσκληση στην οικογένεια</button>' +
@@ -3661,6 +3680,10 @@ async function testNotification() {
 }
 function dueCheck() {
   const t = todayStr(); const msgs = [];
+  // v24: name days/birthdays etc. notify ONCE per day, first open after 07:00
+  if (new Date().getHours() < 7) return msgs;
+  if (S.settings.lastDueNotify === t) return msgs;
+  S.settings.lastDueNotify = t; save();
   if (S.settings.notif.tasks) {
     const due = dueToday();
     if (due.length) msgs.push(['Έχεις ' + due.length + ' εκκρεμότητες', due.slice(0, 3).map((i) => i.title).join(' · ')]);
@@ -4261,7 +4284,11 @@ document.addEventListener('click', async (ev) => {
     case 'fam-notif': case 'fam-notif-test': await testNotification(); break;
     case 'fam-ntfy-topic': {
       if (!famTopic && fam().code) famTopic = await famTopicFor(fam().code);
-      if (navigator.clipboard && famTopic) { await navigator.clipboard.writeText(famTopic); toast('📋 Το μυστικό κανάλι αντιγράφηκε! Μην το μοιραστείς έξω από την οικογένεια.'); }
+      if (navigator.clipboard && famTopic) { await navigator.clipboard.writeText(famTopic + '-alerts'); toast('📋 Το μυστικό κανάλι αντιγράφηκε! Μην το μοιραστείς έξω από την οικογένεια.'); }
+      break; }
+    case 'fam-test-push': {
+      await famAlertPublish({ type: 'chat', from: fam().name || 'Τα Πάντα Όλα', text: 'Δοκιμή ειδοποίησης με κλειστή εφαρμογή 🔔 Αν το βλέπεις από το ntfy, δουλεύει!' });
+      toast('📨 Στάλθηκε δοκιμή! Αν έχεις βάλει το ntfy, θα χτυπήσει σε όλους.');
       break; }
     case 'fam-invite': {
       const link = famInviteLink();
