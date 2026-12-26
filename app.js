@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 29;
+const APP_VERSION = 30;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -655,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 29</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 30</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🔔 <strong>Οι ειδοποιήσεις γιορτών δεν επαναλαμβάνονται πια</strong> — μία φορά τη μέρα. Στις Ρυθμίσεις μπορείς να τις κλείσεις τελείως.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🎂 <strong>Γενέθλια οικογένειας αυτόματα</strong>, 📸 οικογενειακό άλμπουμ, 🏆 εβδομαδιαίες προκλήσεις και 📅 κοινό ημερολόγιο με ειδοποιήσεις σε όλους.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -978,7 +978,7 @@ VIEWS.calendar = () => {
   const detail = '<div class="card"><h3>' + DAYS[parseD(calSelected).getDay()] + ' ' + fmtDate(calSelected) + '</h3>' +
     (holidayOn(calSelected) ? '<p style="color:var(--red)"><strong>' + esc(holidayOn(calSelected)) + '</strong></p>' : '') +
     (nameDaysOn(calSelected) ? '<p class="muted">Γιορτάζουν: ' + esc(nameDaysOn(calSelected)) + '</p>' : '') +
-    selBdays.map((b) => '<p>🎂 Γενέθλια: <strong>' + esc(b.name) + '</strong></p>').join('') +
+    selBdays.map((b) => '<p>🎂 Γενέθλια: <strong>' + esc(b.name) + '</strong></p>').join('') + (typeof famFamilyBirthdays==='function'?famFamilyBirthdays().filter(b=>String(b.date).slice(5)===calSelected.slice(5)&&!selBdays.some(x=>x.name===b.name)).map(b=>'<p>🎂 Γενέθλια οικογένειας: <strong>'+esc(b.name)+'</strong></p>').join(''):'') + (typeof famSharedItems==='function'?famSharedItems('event').filter(e=>e.date===calSelected).map(e=>'<p>📅 Κοινό: <strong>'+esc(e.title)+'</strong>'+(e.time?' · '+esc(e.time):'')+'</p>').join(''):'') +
     (selItems.length ? selItems.map(itemHTML).join('') : '<p class="muted">Καμία εγγραφή αυτή τη μέρα.</p>') +
     (S.journal[calSelected] ? '<p class="muted small">Ημερολόγιο: ' + esc(S.journal[calSelected].text || '') + '</p>' : '') +
     '<div class="bday-quick"><h4>🎂 Βάλε γενέθλια αυτή τη μέρα (' + parseD(calSelected).getDate() + ' ' + MONTHS_GEN[parseD(calSelected).getMonth()] + ')</h4>' +
@@ -2314,7 +2314,7 @@ async function famTopicFor(code) {
 async function famAnnounceProfile() {
   const f = fam(); if (!f.code || !f.name) return;
   try { await famPublish({ type: 'profile', id: uid(), from: f.name,
-    phone: (f.phones && f.phones[f.name]) || '', ts: Date.now() }); } catch (e) {}
+    phone: (f.phones && f.phones[f.name]) || '', birthday: f.myBirthday || '', ts: Date.now() }); } catch (e) {}
 }
 const DEFAULT_PUSH_SERVER = 'https://ta-panta-ola-push.55jt89wjj4.workers.dev';
 const pushServer = () => (S.settings.pushServer || DEFAULT_PUSH_SERVER).replace(/\/$/, '');
@@ -2387,7 +2387,7 @@ function famMerge(list) {
   (list || []).forEach((m) => {
     if (!m || !m.id || seen.has(m.id)) return;
     if (!['chat','shared','comment','sos','profile'].includes(m.type)) return;
-    if (m.type === 'profile' && m.from && m.phone) { fam().phones = fam().phones || {}; fam().phones[m.from] = m.phone; }
+    if (m.type === 'profile' && m.from) { if (m.phone) { fam().phones = fam().phones || {}; fam().phones[m.from] = m.phone; } if (m.birthday) { fam().birthdays = fam().birthdays || {}; fam().birthdays[m.from] = m.birthday; } }
     if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) { setTimeout(() => sosAlarm(m), 50); notify('🆘 SOS από ' + (m.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', { tag: 'sos', vibrate: [500,200,500,200,500] }); }
     seen.add(m.id); f.msgs.push(m); added++;
     if (m.type === 'chat' && m.from && m.from !== f.name) {
@@ -2673,12 +2673,32 @@ function famShoppingState() {
   famSharedItems('shopping-done').forEach((m) => { doneMap[m.refId] = !!m.done; });
   return items.map((i) => Object.assign({}, i, { done: !!doneMap[i.id] }));
 }
+
+function famFamilyBirthdays(){ const f=fam(); const out=[]; const seen=new Set();
+  const add=(name,date,from)=>{ if(!name||!date) return; const k=name+'|'+String(date).slice(5); if(seen.has(k))return; seen.add(k); out.push({name,date,from:from||''}); };
+  famSharedItems('birthday').forEach(b=>add(b.name,b.date,b.from));
+  Object.entries(f.birthdays||{}).forEach(([n,d])=>add(n,d,n));
+  if(f.name&&f.myBirthday) add(f.name,f.myBirthday,f.name);
+  return out.sort((a,b)=>String(a.date).slice(5).localeCompare(String(b.date).slice(5))); }
+function famWeekKey(ts){ const d=new Date(ts||Date.now()); const mon=new Date(d); mon.setDate(d.getDate()-((d.getDay()+6)%7)); return dstr(mon); }
+function famAlbumPhotos(){ return fam().msgs.filter(m=>(m.type==='chat'&&m.attachment&&m.attachment.kind==='image'&&m.attachment.url)||(m.type==='shared'&&m.kind==='photo'&&m.url)).slice().reverse(); }
+function famAlbumHTML(){ const ph=famAlbumPhotos();
+  return '<div class="card"><h3>📸 Οικογενειακό άλμπουμ</h3><p class="muted small">Φωτογραφίες από το τσατ και όσες ανεβάζετε εδώ. Πάτα για μεγάλη προβολή.</p>'+
+  '<button class="btn primary big" data-act="fam-album-add">📸 Πρόσθεσε φωτογραφία στο άλμπουμ</button><input type="file" id="famAlbumInput" accept="image/*" class="hidden">'+
+  (ph.length?'<div class="album-grid">'+ph.map(m=>{const u=m.attachment?m.attachment.url:m.url;return '<a class="album-item" href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="" loading="lazy"><span>'+esc(m.from||'')+' · '+famTime(m.ts)+'</span></a>';}).join('')+'</div>':'<p class="muted small">Καμία φωτογραφία ακόμα. Στείλε μία στο τσατ ή πρόσθεσέ την εδώ!</p>')+'</div>'; }
+function famChallengeHTML(){ const wk=famWeekKey(); const games=[['memory','🧠 Μνήμη'],['reflex','⚡ Αντίδραση'],['quiz','❓ Κουίζ']];
+  const chal=games[parseInt(wk.replace(/-/g,''),10)%3];
+  const pts={}; famSharedItems('score').filter(x=>famWeekKey(x.ts)===wk).forEach(x=>{pts[x.from]=(pts[x.from]||0)+(Number(x.points)||10);});
+  const rows=Object.entries(pts).sort((a,b)=>b[1]-a[1]);
+  return '<div class="card"><h3>🏆 Πρόκληση της εβδομάδας: '+chal[1]+'</h3><p class="muted small">Παίξτε, στείλτε σκορ και μαζέψτε πόντους. Ο πίνακας μηδενίζει κάθε Δευτέρα.</p>'+
+  (rows.length?rows.map((r,i)=>'<div class="item"><div class="grow"><strong>'+(i===0?'🥇 ':i===1?'🥈 ':i===2?'🥉 ':'')+esc(r[0])+'</strong></div><strong>'+r[1]+' πόντοι</strong></div>').join(''):'<p class="muted small">Κανένας πόντος αυτή την εβδομάδα ακόμα.</p>')+
+  '<button class="btn primary big" data-nav-go="games" style="margin-top:8px">🎮 Παίξε τώρα</button>'+
+  '<button class="btn big" data-act="quiz-share" style="margin-top:8px">❓ Στείλε σκορ κουίζ στην οικογένεια</button></div>'; }
 function famCommonHTML() {
   const ann = famSharedItems('announcement').slice().reverse();
   const events = famSharedItems('event').filter((e) => !e.date || e.date >= todayStr())
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
-  const bdays = famSharedItems('birthday')
-    .sort((a, b) => String(a.date).slice(5).localeCompare(String(b.date).slice(5)));
+  const bdays = famFamilyBirthdays();
   return '<div class="card"><h3>📣 Ανακοίνωση για όλους</h3>' +
     '<textarea id="famAnnText" placeholder="π.χ. Κυριακή τρώμε όλοι μαζί στις 14:00"></textarea>' +
     '<button class="btn primary big" data-act="fam-ann-add" style="margin-top:8px">📣 Βάλε ανακοίνωση</button>' +
@@ -2687,13 +2707,13 @@ function famCommonHTML() {
       : '<p class="muted small">Καμία ανακοίνωση ακόμα.</p>') + '</div>' +
     '<div class="card"><h3>📅 Κοινό ημερολόγιο</h3>' +
     '<label>Τι;</label><input id="famEventTitle" placeholder="π.χ. Οικογενειακό τραπέζι">' +
-    '<label>Πότε;</label><input id="famEventDate" type="date">' +
+    '<label>Πότε;</label><input id="famEventDate" type="date"><label>Ώρα (προαιρετικά)</label><input id="famEventTime" type="time">' +
     '<button class="btn primary big" data-act="fam-event-add" style="margin-top:8px">📅 Πρόσθεσε στο κοινό ημερολόγιο</button>' +
     (events.length ? events.map((e) => '<div class="item"><div class="grow"><strong>' + esc(e.title) + '</strong>' +
-      '<br><span class="muted small">' + (e.date ? fmtDate(e.date) + ' · ' + relDay(e.date) : '') +
+      '<br><span class="muted small">' + (e.date ? fmtDate(e.date) + (e.time?' · '+esc(e.time):'') + ' · ' + relDay(e.date) : '') +
       ' · από ' + esc(e.from || '') + '</span></div></div>').join('')
       : '<p class="muted small">Κανένα κοινό γεγονός ακόμα.</p>') + '</div>' +
-    '<div class="card"><h3>🎂 Κοινά γενέθλια</h3>' +
+    '<div class="card"><h3>🎂 Τα γενέθλιά μου</h3><p class="muted small">Βάλτα μία φορά και θα τα βλέπει όλη η οικογένεια, με υπενθύμιση.</p><div class="row" style="gap:8px"><div class="grow"><label>Μέρα</label><select id="myBdayDay">'+bdayDayOptions(fam().myBirthday?Number(fam().myBirthday.slice(8,10)):1)+'</select></div><div class="grow"><label>Μήνας</label><select id="myBdayMonth">'+bdayMonthOptions(fam().myBirthday?Number(fam().myBirthday.slice(5,7)):1)+'</select></div></div><button class="btn primary big" data-act="fam-my-bday" style="margin-top:8px">🎂 Αποθήκευση γενεθλίων μου</button>'+(fam().myBirthday?'<p class="muted small">Τωρινά: '+fmtDate(fam().myBirthday)+'</p>':'')+'</div>'+'<div class="card"><h3>🎂 Γενέθλια οικογένειας</h3>' +
     '<label>Όνομα</label><input id="famBdayName" placeholder="π.χ. Μαμά">' +
     '<div class="row" style="gap:8px"><div class="grow"><label>Μέρα</label><select id="famBdayDay">' + bdayDayOptions(1) + '</select></div>' +
     '<div class="grow"><label>Μήνας</label><select id="famBdayMonth">' + bdayMonthOptions(1) + '</select></div></div>' +
@@ -2701,7 +2721,7 @@ function famCommonHTML() {
     (bdays.length ? bdays.map((b) => '<div class="item"><div class="grow"><strong>🎂 ' + esc(b.name) + '</strong>' +
       '<br><span class="muted small">' + fmtDate(b.date) + ' · από ' + esc(b.from || '') + '</span></div></div>').join('')
       : '<p class="muted small">Κανένα κοινό γενέθλιο ακόμα.</p>') + '</div>' +
-    famScoresHTML();
+    famChallengeHTML() + famScoresHTML();
 }
 function famShoppingHTML() {
   const items = famShoppingState();
@@ -2748,7 +2768,7 @@ VIEWS.family = () => {
       'Μην τον δίνεις έξω από την οικογένεια.</p>';
   }
   if (!f.name) return famProfilePickerHTML();
-  const tabs = [['common', '🏠 Κοινή πτέρυγα'], ['shopping', '🛒 Ψώνια']];
+  const tabs = [['common', '🏠 Κοινή πτέρυγα'], ['album', '📸 Άλμπουμ'], ['challenge', '🏆 Προκλήσεις'], ['shopping', '🛒 Ψώνια']];
   const statusLine = famStatus === 'loading' ? '<p class="muted small">⏳ Συνδέεται…</p>'
     : famStatus === 'error'
       ? '<div class="card" style="border-color:var(--error-line);background:var(--error-bg)">' +
@@ -2766,7 +2786,9 @@ VIEWS.family = () => {
       '<input type="file" id="famFileInput" class="hidden">' +
       '<p class="muted small">📎 Φωτογραφίες, βίντεο και αρχεία μέχρι 100 MB. ' +
       'Ανεβαίνουν σε δωρεάν χώρο με μυστικό σύνδεσμο — τον βλέπει μόνο η οικογένεια.</p>';
-  } else if (famTab === 'common') body = famCommonHTML();
+  } else if (famTab === 'album') body = famAlbumHTML();
+  else if (famTab === 'challenge') body = famChallengeHTML() + famScoresHTML();
+  else if (famTab === 'common') body = famCommonHTML();
   else body = famShoppingHTML();
   return famCodeCardHTML() + famSOSHTML() + famMembersHTML() + '<div class="card fam-head"><div class="row"><span class="fam-head-ic">👨‍👩‍👦‍👦</span>' +
     '<span class="grow"><strong>Η οικογένειά μας</strong><br><span class="muted small">Είσαι: ' + esc(f.name) +
@@ -4449,9 +4471,9 @@ document.addEventListener('click', async (ev) => {
       break;
     }
     case 'fam-event-add': {
-      const title = val('famEventTitle'); const date = val('famEventDate');
+      const title = val('famEventTitle'); const date = val('famEventDate'); const time = val('famEventTime');
       if (!title || !date) { toast('Βάλε τι και πότε.'); break; }
-      try { await famPublish({ type: 'shared', kind: 'event', id: uid(), from: fam().name, title, date, ts: Date.now() }); toast('📅 Μπήκε στο κοινό ημερολόγιο!'); }
+      try { await famPublish({ type: 'shared', kind: 'event', id: uid(), from: fam().name, title, date, time, ts: Date.now() }); pushNotifyFamily('📅 Κοινό ημερολόγιο', title+' · '+fmtDate(date)+(time?' '+time:''), false); toast('📅 Μπήκε στο κοινό ημερολόγιο και ειδοποιήθηκε η οικογένεια!'); }
       catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
       break;
     }
@@ -4461,6 +4483,21 @@ document.addEventListener('click', async (ev) => {
       if (!name || !date) { toast('Βάλε όνομα και ημερομηνία.'); break; }
       try { await famPublish({ type: 'shared', kind: 'birthday', id: uid(), from: fam().name, name, date, ts: Date.now() }); toast('🎂 Τα κοινά γενέθλια μπήκαν!'); }
       catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+      break;
+    }
+
+    case 'fam-my-bday': {
+      const date = birthdayDate(val('myBdayDay'), val('myBdayMonth'), '');
+      if (!date) { toast('Βάλε μέρα και μήνα.'); break; }
+      fam().myBirthday = date; fam().birthdays = fam().birthdays || {}; fam().birthdays[fam().name] = date; save();
+      try { await famAnnounceProfile(); toast('🎂 Τα γενέθλιά σου μπήκαν για όλη την οικογένεια!'); } catch(e){ toast('🎂 Αποθηκεύτηκαν· θα σταλούν όταν συνδεθείς.'); }
+      render(); break;
+    }
+    case 'fam-album-add': { const inp=document.getElementById('famAlbumInput'); if(inp){ inp.onchange=async()=>{ const file=inp.files&&inp.files[0]; if(!file)return; try{ toast('⏳ Ανεβαίνει η φωτογραφία…'); const up=await famUpload(file); await famPublish({type:'shared',kind:'photo',id:uid(),from:fam().name,url:up.url,ts:Date.now()}); toast('📸 Μπήκε στο οικογενειακό άλμπουμ!'); render(); }catch(e){ toast('⚠️ Δεν ανέβηκε. Έλεγξε το ίντερνετ.'); } }; inp.click(); } break; }
+    case 'quiz-share': {
+      const f=fam(); if(!f.code||!f.name){ toast('Μπες πρώτα στην Οικογένεια.'); go('family'); break; }
+      const sc=(S.feed&&S.feed.quiz&&S.feed.quiz.score)||0;
+      try{ await famPublish({type:'shared',kind:'score',id:uid(),from:f.name,game:'quiz',points:sc*10,label:'❓ Κουίζ: '+sc+' σωστές',ts:Date.now()}); toast('🏆 Το σκορ κουίζ μπήκε στις προκλήσεις!'); render(); }catch(e){ toast('⚠️ Δεν στάλθηκε.'); }
       break;
     }
     case 'fam-shop-add': {
@@ -4784,7 +4821,7 @@ async function gameShareScore() {
   else if (gameTab === 'reflex' && reflex.state === 'done') label = '⚡ Αντίδραση: ' + reflex.result + ' ms';
   else { toast('Τελείωσε πρώτα ένα παιχνίδι για να στείλεις σκορ.'); return; }
   try {
-    await famPublish({ type: 'shared', kind: 'score', id: uid(), from: f.name, game: gameTab, label, ts: Date.now() });
+    const points = gameTab==='memory'&&mem ? Math.max(10, 200-mem.moves*5) : Math.max(10, Math.round(60000/Math.max(100,reflex.result||300))); await famPublish({ type: 'shared', kind: 'score', id: uid(), from: f.name, game: gameTab, points, label: label+' · '+points+' πόντοι', ts: Date.now() });
     toast('🏆 Το σκορ σου μπήκε στην κοινή πτέρυγα!');
     render();
   } catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }

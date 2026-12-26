@@ -562,3 +562,4 @@ input,select,textarea{border-radius:15px}
 .wx-hour{min-width:64px;text-align:center;padding:8px 4px;border-radius:14px;background:var(--surface2,rgba(0,0,0,.05))}
 .wx-hour-ic{font-size:22px;margin:2px 0}
 .wx-detail{margin-top:10px}
+.album-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.album-item{display:block;border-radius:14px;overflow:hidden;background:var(--card,#fff);text-decoration:none;color:inherit}.album-item img{width:100%;height:150px;object-fit:cover;display:block}.album-item span{display:block;padding:6px 8px;font-size:12px;opacity:.75}
