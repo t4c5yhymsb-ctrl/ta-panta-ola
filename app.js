@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -125,7 +125,7 @@ const DEFAULT_STATE = {
   items: [], habits: [], habitLogs: {}, goals: [], expenses: [], shopping: [],
   birthdays: [], journal: {}, photos: {}, countdowns: [], bills: [], docs: [],
   tickets: [], customPhrases: [], savedPhrases: [], phraseIndex: null,
-  newsTopics: [], usage: {}, instagram: [], feed: { liked: {}, catScore: {}, hidden: [] },
+  newsTopics: [], usage: {}, instagram: [], feed: { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {} },
   settings: {
     pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
@@ -149,6 +149,9 @@ function loadState() {
     if (!merged.feed.liked || typeof merged.feed.liked !== 'object') merged.feed.liked = {};
     if (!merged.feed.catScore || typeof merged.feed.catScore !== 'object') merged.feed.catScore = {};
     if (!Array.isArray(merged.feed.hidden)) merged.feed.hidden = [];
+    if (!merged.feed.quiz || typeof merged.feed.quiz !== 'object') merged.feed.quiz = { score: 0, answered: {} };
+    if (!merged.feed.quiz.answered || typeof merged.feed.quiz.answered !== 'object') merged.feed.quiz.answered = {};
+    if (!merged.feed.polls || typeof merged.feed.polls !== 'object') merged.feed.polls = {};
     // Migration: old default was Athens; George asked for Vouliagmeni.
     // Only migrate the untouched old default, respect a user-changed location.
     if (merged.settings.place === 'Αθήνα' &&
@@ -617,10 +620,11 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 12</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 13</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">↻ <strong>Refresh με σύρσιμο προς τα κάτω</strong> σαν Instagram: στην αρχική, στο «Για σένα», στους αγώνες και στις ειδήσεις, σύρε από την κορυφή και άφησε για φρέσκα νέα, καιρό και αγώνες.<br>' +
-    '♾️ <strong>Το feed δεν τελειώνει</strong>: κύλα προς τα κάτω και φορτώνονται κι άλλες κάρτες — fun facts, φράσεις και νέα.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">📰 <strong>Το feed έγινε κανονικό</strong>: ειδήσεις με περίληψη, φωτογραφία, πηγή και ώρα — όχι μόνο τίτλοι.<br>' +
+    '🌍 <strong>Πολιτική, Κόσμος, Οικονομία, Τεχνολογία, Αθλητικά</strong> μαζί με Παναθηναϊκό και πόλο, με φίλτρα κατηγοριών στην κορυφή.<br>' +
+    '🎨 Χρωματιστές κάρτες fun facts & φράσεων, ❓ κουίζ με σκορ, 🗳️ δημοσκοπήσεις και ▶️ βίντεο με highlights.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -1251,9 +1255,96 @@ const IG_TIPS = [
 'Χρησιμοποίησε 3-5 σχετικά hashtags, όχι 30.',
 'Καρφίτσωσε τα καλύτερά σου story σε Highlights: Πόλο, Αγώνες, Ταξίδια.'
 ];
+
+const QUIZ = [
+['Πόσες περίοδοι έχει ένας αγώνας πόλο;',['2','4','3'],1,'4 περίοδοι των 8 λεπτών καθαρού χρόνου.'],
+['Ποια χρονιά ιδρύθηκε ο Παναθηναϊκός;',['1908','1925','1896'],0,'Το 1908, ως Ποδοσφαιρικός Όμιλος Αθηνών.'],
+['Πού έγινε η ναυμαχία της Σαλαμίνας;',['480 π.Χ.','490 π.Χ.','431 π.Χ.'],0,'Το 480 π.Χ., με τον Θεμιστοκλή.'],
+['Πόσα λεπτά κρατάει ένας αγώνας μπάσκετ EuroLeague;',['48','40','36'],1,'4 δεκάλεπτα = 40 λεπτά.'],
+['Ποιο είναι το μεγαλύτερο νησί της Ελλάδας;',['Εύβοια','Λέσβος','Κρήτη'],2,'Η Κρήτη, με έκταση πάνω από 8.000 τ.χλμ.'],
+['Πόσες καρδιές έχει το χταπόδι;',['1','2','3'],2,'Τρεις καρδιές και μπλε αίμα!'],
+['Ποιος έγραψε την «Οδύσσεια»;',['Ησίοδος','Όμηρος','Σοφοκλής'],1,'Ο Όμηρος.'],
+['Σε ποια πόλη έγιναν οι πρώτοι σύγχρονοι Ολυμπιακοί Αγώνες;',['Παρίσι','Λονδίνο','Αθήνα'],2,'Στην Αθήνα, το 1896.'],
+['Πόσοι παίκτες παίζουν ταυτόχρονα σε μια ομάδα πόλο;',['6','7','8'],1,'6 παίκτες + τερματοφύλακας = 7.'],
+['Ποιο αέριο αναπνέουμε για να ζούμε;',['Άζωτο','Οξυγόνο','Διοξείδιο'],1,'Το οξυγόνο — περίπου 21% του αέρα.'],
+['Ποια ομάδα κέρδισε το Euro 2004;',['Πορτογαλία','Τσεχία','Ελλάδα'],2,'Η Ελλάδα, με γκολ του Χαριστέα στον τελικό.'],
+['Πόσα χιλιόμετρα είναι περίπου ο μαραθώνιος;',['32','42','52'],1,'42,195 χιλιόμετρα.'],
+['Ποιος ζωγράφισε τη «Μόνα Λίζα»;',['Ραφαήλ','Μικελάντζελο','Ντα Βίντσι'],2,'Ο Λεονάρντο ντα Βίντσι.'],
+['Ποιο είναι το χημικό σύμβολο του νερού;',['CO2','H2O','O2'],1,'H2O: δύο υδρογόνα, ένα οξυγόνο.'],
+['Πόσες φορές έχει κατακτήσει ο Παναθηναϊκός την EuroLeague;',['5','7','3'],1,'7 φορές — τελευταία το 2024.'],
+['Ποια θάλασσα βρέχει τη Βουλιαγμένη;',['Αιγαίο','Ιόνιο','Κρητικό'],0,'Το Αιγαίο, στον Σαρωνικό κόλπο.'],
+['Ποιος πλανήτης είναι ο πιο κοντινός στον Ήλιο;',['Αφροδίτη','Ερμής','Άρης'],1,'Ο Ερμής.'],
+['Πόσα δευτερόλεπτα έχει η επίθεση στο μπάσκετ;',['24','30','35'],0,'24 δευτερόλεπτα.']
+];
+const POLLS = [
+['poll-sea','🌊 Μπάνιο στη Βουλιαγμένη τον Δεκέμβριο;',['Μέσα χωρίς δεύτερη σκέψη','Μόνο για πόλο','Ούτε με σφαίρες']],
+['poll-breakfast','☕ Πρωινό πριν την προπόνηση;',['Καφές και φύγαμε','Γερό πρωινό','Τίποτα, νηστικός']],
+['poll-movie','🎬 Βραδιά ταινίας: τι διαλέγεις;',['Δράση','Κωμωδία','Θρίλερ']],
+['poll-trip','✈️ Επόμενο ταξίδι ονείρου;',['Κωνσταντινούπολη','Βουκουρέστι','Κάπου ζεστά']],
+['poll-song','🎵 Στο γυμναστήριο ακούς;',['Ελληνικά','Ξένα hits','Ό,τι παίζει']],
+['poll-study','📚 Διάβασμα: πότε αποδίδεις;',['Πρωί','Απόγευμα','Τελευταία στιγμή 😅']]
+];
+const VIDEOS = [
+['▶️ Highlights Παναθηναϊκού','Τα καλύτερα στιγμιότυπα, φρέσκα στο YouTube','Παναθηναϊκός highlights'],
+['▶️ Βουλιαγμένη πόλο','Αγώνες και στιγμές της ομάδας σου','Βουλιαγμένη πόλο αγώνας'],
+['▶️ EuroLeague highlights','Όλες οι φάσεις της εβδομάδας','EuroLeague highlights'],
+['▶️ Καλύτερα γκολ πόλο','Γκολ που δεν πιστεύεις','water polo best goals']
+];
+/* News categories for the feed + Ειδήσεις. Direct RSS feeds (verified
+   live 2026-12-26) carry real summaries + photos; Google News search is
+   the fallback (titles only) and the source for niche topics. */
+const NEWS_CATS = [
+  { topic:'Παναθηναϊκός', cat:'παναθηναϊκός', icon:'☘️', label:'ΠΑΝΑΘΗΝΑΪΚΟΣ', base:62, take:4, reason:'Επειδή ακολουθείς τον Παναθηναϊκό' },
+  { topic:'Πολιτική', cat:'πολιτική', icon:'🏛️', label:'ΠΟΛΙΤΙΚΗ', base:56, take:3, reason:'Τα πολιτικά νέα της Ελλάδας' },
+  { topic:'Κόσμος', cat:'κόσμος', icon:'🌍', label:'ΚΟΣΜΟΣ', base:56, take:3, reason:'Τι γίνεται στον κόσμο' },
+  { topic:'Οικονομία', cat:'οικονομία', icon:'💶', label:'ΟΙΚΟΝΟΜΙΑ', base:52, take:2, reason:'Οικονομία και αγορές' },
+  { topic:'Τεχνολογία', cat:'τεχνολογία', icon:'💻', label:'ΤΕΧΝΟΛΟΓΙΑ', base:52, take:2, reason:'Τεχνολογία και επιστήμη' },
+  { topic:'Αθλητικά', cat:'αθλητικά', icon:'🏆', label:'ΑΘΛΗΤΙΚΑ', base:54, take:3, reason:'Αθλητικά νέα γενικά' },
+  { topic:'Βουλιαγμένη πόλο', cat:'πόλο', icon:'🤽', label:'ΠΟΛΟ · ΒΟΥΛΙΑΓΜΕΝΗ', base:58, take:2, reason:'Επειδή παίζεις πόλο στη Βουλιαγμένη' },
+  { topic:'Ελλάδα', cat:'ειδήσεις', icon:'🇬🇷', label:'ΕΛΛΑΔΑ', base:50, take:2, reason:'Τα νέα της ημέρας στην Ελλάδα' }
+];
+const NEWS_FEED_SOURCES = {
+  'Πολιτική': [['https://www.naftemporiki.gr/politics/feed/','Η Ναυτεμπορική']],
+  'Κόσμος': [['https://www.protothema.gr/world/rss/','Πρώτο Θέμα'],
+             ['https://gr.euronews.com/rss?format=mrss&level=theme&name=europe','Euronews']],
+  'Οικονομία': [['https://www.naftemporiki.gr/finance/feed/','Η Ναυτεμπορική'],
+                ['https://www.protothema.gr/economy/rss/','Πρώτο Θέμα']],
+  'Τεχνολογία': [['https://www.protothema.gr/technology/rss/','Πρώτο Θέμα']],
+  'Αθλητικά': [['https://www.gazzetta.gr/rss','Gazzetta'],
+               ['https://www.in.gr/sports/feed/','in.gr']],
+  'Ελλάδα': [['https://www.protothema.gr/rss/','Πρώτο Θέμα'],
+             ['https://www.in.gr/feed/','in.gr']]
+};
+const FEED_FILTERS = [
+  ['all','Όλα'],['παναθηναϊκός','☘️ Παναθηναϊκός'],['πολιτική','🏛️ Πολιτική'],
+  ['κόσμος','🌍 Κόσμος'],['οικονομία','💶 Οικονομία'],['τεχνολογία','💻 Τεχνολογία'],
+  ['αθλητικά','🏆 Αθλητικά'],['fun facts','💡 Fun facts'],['βιβλία','📚 Φράσεις'],
+  ['κουίζ','❓ Κουίζ'],['βίντεο','▶️ Βίντεο']
+];
+let feedFilter = 'all';
+function timeAgo(pub) {
+  const t = Date.parse(pub || ''); if (!t) return '';
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 2) return 'μόλις τώρα';
+  if (m < 60) return 'πριν ' + m + ' λεπτά';
+  const h = Math.round(m / 60);
+  if (h < 24) return 'πριν ' + h + (h === 1 ? ' ώρα' : ' ώρες');
+  const d = Math.round(h / 24);
+  return 'πριν ' + d + (d === 1 ? ' μέρα' : ' μέρες');
+}
+function newsCard(n, c, i) {
+  const meta = [n.source, timeAgo(n.pubDate)].filter(Boolean).join(' · ');
+  return { id: 'news-' + c.cat + '-' + (n.link || i), cat: c.cat, icon: c.icon, label: c.label,
+    title: n.title, desc: n.desc || '', img: n.img || '', sub: meta, link: n.link,
+    base: c.base - i * 3, reason: c.reason, kind: 'news' };
+}
+
 let feedShuffle = 0;
 function feedState() {
-  if (!S.feed || typeof S.feed !== 'object') S.feed = { liked: {}, catScore: {}, hidden: [] };
+  if (!S.feed || typeof S.feed !== 'object') S.feed = { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {} };
+  if (!S.feed.quiz || typeof S.feed.quiz !== 'object') S.feed.quiz = { score: 0, answered: {} };
+  if (!S.feed.quiz.answered) S.feed.quiz.answered = {};
+  if (!S.feed.polls || typeof S.feed.polls !== 'object') S.feed.polls = {};
   return S.feed;
 }
 function feedPick(arr, n, seed) {
@@ -1267,73 +1358,95 @@ function buildFeed() {
   const f = feedState(); const cards = [];
   const add = (c) => { if (!f.hidden.includes(c.id)) cards.push(c); };
   const daySeed = dayOfYear(new Date()) + feedShuffle * 7;
-  // News: Panathinaikos + water polo topic
-  (S.cache.news['Παναθηναϊκός'] || []).slice(0, 5).forEach((n, i) => add({
-    id: 'news-pao-' + (n.link || i), cat: 'παναθηναϊκός', icon: '☘️', label: 'ΠΑΝΑΘΗΝΑΪΚΟΣ',
-    title: n.title, sub: n.source || '', link: n.link, base: 60 - i * 4, reason: 'Επειδή ακολουθείς τον Παναθηναϊκό'
-  }));
-  (S.cache.news['Βουλιαγμένη πόλο'] || []).slice(0, 3).forEach((n, i) => add({
-    id: 'news-polo-' + (n.link || i), cat: 'πόλο', icon: '🤽', label: 'ΠΟΛΟ · ΒΟΥΛΙΑΓΜΕΝΗ',
-    title: n.title, sub: n.source || '', link: n.link, base: 58 - i * 4, reason: 'Επειδή παίζεις πόλο στη Βουλιαγμένη'
-  }));
+  const only = feedFilter;
+  const want = (cat) => only === 'all' || only === cat;
+  // News: every category, rich cards (summary/photo/source/time)
+  NEWS_CATS.forEach((c) => {
+    if (!want(c.cat)) return;
+    const take = only === 'all' ? c.take : 12;
+    (S.cache.news[c.topic] || []).slice(0, take).forEach((n, i) => add(newsCard(n, c, i)));
+  });
   // Fun facts + book quotes + IG tips (rotating, shuffle-able)
-  feedPick(FUN_FACTS, 6, daySeed * 3).forEach((x, i) => add({
+  if (want('fun facts')) feedPick(FUN_FACTS, only === 'all' ? 5 : 14, daySeed * 3).forEach((x) => add({
     id: 'fact-' + FUN_FACTS.indexOf(x), cat: 'fun facts', icon: '💡', label: 'FUN FACT · ' + x[0].toUpperCase(),
-    title: x[1], base: 40 - i * 2, reason: 'Για να μαθαίνεις κάτι νέο κάθε μέρα'
+    title: x[1], base: 44, reason: 'Για να μαθαίνεις κάτι νέο κάθε μέρα', kind: 'fact'
   }));
-  feedPick(BOOK_QUOTES, 4, daySeed * 5).forEach((x, i) => add({
+  if (want('βιβλία')) feedPick(BOOK_QUOTES, only === 'all' ? 3 : 12, daySeed * 5).forEach((x) => add({
     id: 'quote-' + BOOK_QUOTES.indexOf(x), cat: 'βιβλία', icon: '📚', label: 'ΦΡΑΣΗ ΑΠΟ ΒΙΒΛΙΟ',
-    title: '«' + x[0] + '»', sub: x[1] + (x[2] ? ' · ' + x[2] : ''), base: 42 - i * 2, reason: 'Επειδή σου αρέσουν οι φράσεις'
+    title: '«' + x[0] + '»', sub: x[1] + (x[2] ? ' · ' + x[2] : ''), base: 45, reason: 'Επειδή σου αρέσουν οι φράσεις', kind: 'quote'
   }));
-  feedPick(IG_TIPS, 2, daySeed).forEach((x, i) => add({
+  if (only === 'all') feedPick(IG_TIPS, 1, daySeed).forEach((x) => add({
     id: 'igtip-' + IG_TIPS.indexOf(x), cat: 'instagram', icon: '📸', label: 'INSTAGRAM TIP',
-    title: x, nav: 'instagram', base: 38 - i * 3, reason: 'Για να μεγαλώσεις το @geo_.bour'
+    title: x, nav: 'instagram', base: 40, reason: 'Για να μεγαλώσεις το @geo_.bour'
   }));
-  // George's own day
-  add({ id: 'phrase-' + todayStr(), cat: 'φράση', icon: '✨', label: 'ΦΡΑΣΗ ΤΗΣ ΗΜΕΡΑΣ',
-    title: '«' + phraseOfDay() + '»', base: 50, reason: 'Η καθημερινή σου φράση' });
-  const song = songOfDay();
-  add({ id: 'song-' + todayStr(), cat: 'μουσική', icon: '🎵', label: 'ΤΡΑΓΟΥΔΙ ΤΗΣ ΗΜΕΡΑΣ',
-    title: song[0], sub: song[1], link: 'https://open.spotify.com/search/' + encodeURIComponent(song[0] + ' ' + song[1]),
-    base: 49, reason: 'Το τραγούδι που σου διάλεξα σήμερα' });
-  if (S.cache.weather) add({ id: 'weather-' + todayStr(), cat: 'καιρός', icon: '🌊', label: 'ΒΟΥΛΙΑΓΜΕΝΗ',
-    title: 'Καιρός και θάλασσα σήμερα', bodyHTML: weatherSummaryHTML(), nav: 'weather', base: 47,
-    reason: 'Για προπόνηση και βόλτα στη Βουλιαγμένη' });
-  const nm = nextMatch();
-  if (nm) add({ id: 'match-' + (nm.idEvent || nm.dateEvent), cat: 'παναθηναϊκός', icon: '☘️', label: 'ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ',
-    title: nm.strHomeTeam + ' – ' + nm.strAwayTeam,
-    sub: (nm.strLeague || '') + ' · ' + fmtDateShort(nm.dateEvent) + (nm.strTime ? ' ' + String(nm.strTime).slice(0, 5) : '') + ' · ' + relDay(nm.dateEvent),
-    nav: 'matches', base: 55, reason: 'Επειδή ακολουθείς τον Παναθηναϊκό' });
-  const names = nameDaysOn(todayStr());
-  const bsoon = S.birthdays.map((b) => ({ b, next: nextBirthday(b) }))
-    .filter((x) => daysBetween(todayStr(), x.next) <= 7).sort((a, b) => a.next.localeCompare(b.next));
-  if (names || bsoon.length) add({ id: 'people-' + todayStr(), cat: 'γενέθλια', icon: '🎂', label: 'ΓΙΟΡΤΕΣ & ΓΕΝΕΘΛΙΑ',
-    title: [names ? 'Γιορτάζουν σήμερα: ' + names : '',
-      bsoon.map((x) => '🎂 ' + x.b.name + ' ' + relDay(x.next)).join(' · ')].filter(Boolean).join('\n'),
-    nav: 'people', base: 52, reason: 'Για να μην ξεχάσεις κανέναν' });
-  const goal = S.goals.find((g) => !g.done && g.target > 0);
-  if (goal) add({ id: 'goal-' + goal.id, cat: 'στόχοι', icon: '🎯', label: 'ΣΤΟΧΟΣ',
-    title: goal.title, sub: goalFmt(goal, goal.current) + ' από ' + goalFmt(goal, goal.target) +
-      ' (' + Math.min(100, Math.round(goal.current / goal.target * 100)) + '%)',
-    nav: 'goals', base: 44, reason: 'Η πρόοδός σου' });
-  const ig = igEntries();
-  if (ig.length) { const last = ig[ig.length - 1];
-    add({ id: 'ig-' + last.date, cat: 'instagram', icon: '📸', label: 'INSTAGRAM',
-      title: numFmt(last.followers) + ' followers', sub: '@geo_.bour · ' + fmtDateShort(last.date),
-      nav: 'instagram', base: 43, reason: 'Το προφίλ σου' }); }
-  const streak = S.habits.reduce((mx, h) => Math.max(mx, habitStreak(h.id)), 0);
-  if (streak >= 2) add({ id: 'streak-' + todayStr(), cat: 'συνήθειες', icon: '🔥', label: 'ΣΕΡΙ',
-    title: streak + ' μέρες σερί!', sub: 'Μην το σπάσεις σήμερα.', nav: 'habits', base: 45, reason: 'Η συνέπειά σου' });
-  const cd = S.countdowns.filter((c) => c.date >= todayStr()).sort((a, b) => a.date.localeCompare(b.date))[0];
-  if (cd) add({ id: 'cd-' + cd.id, cat: 'αντίστροφη μέτρηση', icon: '⏳', label: 'ΑΝΤΙΣΤΡΟΦΗ ΜΕΤΡΗΣΗ',
-    title: cd.title, sub: relDay(cd.date) + ' · ' + fmtDateShort(cd.date), nav: 'countdowns', base: 46,
-    reason: 'Αυτό που περιμένεις' });
-  // Algorithm: category preference + like boost, then mix categories
+  // Quiz + polls + videos
+  if (want('κουίζ')) feedPick(QUIZ, only === 'all' ? 2 : 8, daySeed * 11).forEach((q) => add({
+    id: 'quiz-' + QUIZ.indexOf(q), cat: 'κουίζ', icon: '❓', label: 'ΚΟΥΙΖ · ΣΚΟΡ ' + (f.quiz.score || 0),
+    title: q[0], quiz: q, base: 48, reason: 'Για να τεστάρεις τις γνώσεις σου', kind: 'quiz'
+  }));
+  if (only === 'all') {
+    const nm0 = nextMatch();
+    if (nm0) add({ id: 'poll-match-' + (nm0.idEvent || nm0.dateEvent), cat: 'δημοσκόπηση', icon: '🗳️',
+      label: 'ΔΗΜΟΣΚΟΠΗΣΗ · ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ',
+      title: nm0.strHomeTeam + ' – ' + nm0.strAwayTeam + ': τι προβλέπεις;',
+      poll: ['☘️ Νίκη Παναθηναϊκού', '🤝 Ισοπαλία', '😬 Ήττα'], base: 57,
+      reason: 'Η πρόβλεψή σου για τον αγώνα', kind: 'poll' });
+    feedPick(POLLS, 1, daySeed * 13).forEach((pl) => add({
+      id: pl[0], cat: 'δημοσκόπηση', icon: '🗳️', label: 'ΔΗΜΟΣΚΟΠΗΣΗ',
+      title: pl[1], poll: pl[2], base: 46, reason: 'Πες τη γνώμη σου', kind: 'poll' }));
+  }
+  if (want('βίντεο')) feedPick(VIDEOS, only === 'all' ? 2 : VIDEOS.length, daySeed * 17).forEach((v) => add({
+    id: 'video-' + VIDEOS.indexOf(v), cat: 'βίντεο', icon: '▶️', label: 'ΒΙΝΤΕΟ',
+    title: v[0], sub: v[1], link: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(v[2]),
+    base: 47, reason: 'Highlights για να δεις τώρα', kind: 'video'
+  }));
+  if (only === 'all') {
+    add({ id: 'phrase-' + todayStr(), cat: 'φράση', icon: '✨', label: 'ΦΡΑΣΗ ΤΗΣ ΗΜΕΡΑΣ',
+      title: '«' + phraseOfDay() + '»', base: 50, reason: 'Η καθημερινή σου φράση', kind: 'quote' });
+    const song = songOfDay();
+    add({ id: 'song-' + todayStr(), cat: 'μουσική', icon: '🎵', label: 'ΤΡΑΓΟΥΔΙ ΤΗΣ ΗΜΕΡΑΣ',
+      title: song[0], sub: song[1], link: 'https://open.spotify.com/search/' + encodeURIComponent(song[0] + ' ' + song[1]),
+      base: 49, reason: 'Το τραγούδι που σου διάλεξα σήμερα' });
+    if (S.cache.weather) add({ id: 'weather-' + todayStr(), cat: 'καιρός', icon: '🌊', label: 'ΒΟΥΛΙΑΓΜΕΝΗ',
+      title: 'Καιρός και θάλασσα σήμερα', bodyHTML: weatherSummaryHTML(), nav: 'weather', base: 47,
+      reason: 'Για προπόνηση και βόλτα στη Βουλιαγμένη' });
+    const nm = nextMatch();
+    if (nm) add({ id: 'match-' + (nm.idEvent || nm.dateEvent), cat: 'παναθηναϊκός', icon: '☘️', label: 'ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ',
+      title: nm.strHomeTeam + ' – ' + nm.strAwayTeam,
+      sub: (nm.strLeague || '') + ' · ' + fmtDateShort(nm.dateEvent) + (nm.strTime ? ' ' + String(nm.strTime).slice(0, 5) : '') + ' · ' + relDay(nm.dateEvent),
+      nav: 'matches', base: 59, reason: 'Επειδή ακολουθείς τον Παναθηναϊκό' });
+    const names = nameDaysOn(todayStr());
+    const bsoon = S.birthdays.map((b) => ({ b, next: nextBirthday(b) }))
+      .filter((x) => daysBetween(todayStr(), x.next) <= 7).sort((a, b) => a.next.localeCompare(b.next));
+    if (names || bsoon.length) add({ id: 'people-' + todayStr(), cat: 'γενέθλια', icon: '🎂', label: 'ΓΙΟΡΤΕΣ & ΓΕΝΕΘΛΙΑ',
+      title: [names ? 'Γιορτάζουν σήμερα: ' + names : '',
+        bsoon.map((x) => '🎂 ' + x.b.name + ' ' + relDay(x.next)).join(' · ')].filter(Boolean).join('\n'),
+      nav: 'people', base: 52, reason: 'Για να μην ξεχάσεις κανέναν' });
+    const goal = S.goals.find((g) => !g.done && g.target > 0);
+    if (goal) add({ id: 'goal-' + goal.id, cat: 'στόχοι', icon: '🎯', label: 'ΣΤΟΧΟΣ',
+      title: goal.title, sub: goalFmt(goal, goal.current) + ' από ' + goalFmt(goal, goal.target) +
+        ' (' + Math.min(100, Math.round(goal.current / goal.target * 100)) + '%)',
+      nav: 'goals', base: 44, reason: 'Η πρόοδός σου' });
+    const ig = igEntries();
+    if (ig.length) { const last = ig[ig.length - 1];
+      add({ id: 'ig-' + last.date, cat: 'instagram', icon: '📸', label: 'INSTAGRAM',
+        title: numFmt(last.followers) + ' followers', sub: '@geo_.bour · ' + fmtDateShort(last.date),
+        nav: 'instagram', base: 43, reason: 'Το προφίλ σου' }); }
+    const streak = S.habits.reduce((mx, h) => Math.max(mx, habitStreak(h.id)), 0);
+    if (streak >= 2) add({ id: 'streak-' + todayStr(), cat: 'συνήθειες', icon: '🔥', label: 'ΣΕΡΙ',
+      title: streak + ' μέρες σερί!', sub: 'Μην το σπάσεις σήμερα.', nav: 'habits', base: 45, reason: 'Η συνέπειά σου' });
+    const cd = S.countdowns.filter((c) => c.date >= todayStr()).sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (cd) add({ id: 'cd-' + cd.id, cat: 'αντίστροφη μέτρηση', icon: '⏳', label: 'ΑΝΤΙΣΤΡΟΦΗ ΜΕΤΡΗΣΗ',
+      title: cd.title, sub: relDay(cd.date) + ' · ' + fmtDateShort(cd.date), nav: 'countdowns', base: 46,
+      reason: 'Αυτό που περιμένεις' });
+  }
+  // Algorithm: category preference + like boost + freshness, then mix
   cards.forEach((c) => {
     c.score = c.base + (Number(f.catScore[c.cat]) || 0) * 6 + (f.liked[c.id] ? 15 : 0);
     if ((Number(f.catScore[c.cat]) || 0) > 0) c.reason = 'Επειδή σου αρέσουν: ' + c.cat;
   });
   cards.sort((a, b) => b.score - a.score);
+  if (only !== 'all') return cards;
   const mixed = []; const pool = cards.slice();
   while (pool.length) {
     let idx = pool.findIndex((c) => !mixed.length || mixed[mixed.length - 1].cat !== c.cat);
@@ -1344,17 +1457,46 @@ function buildFeed() {
 }
 function feedCardHTML(c) {
   const f = feedState(); const liked = !!f.liked[c.id];
-  const inner = '<div class="feed-label">' + c.icon + ' ' + esc(c.label) + '</div>' +
+  let extra = '';
+  if (c.kind === 'quiz' && c.quiz) {
+    const answered = f.quiz.answered[c.id];
+    extra = '<div class="quiz-opts">' + c.quiz[1].map((opt, i) => {
+      let cls = 'quiz-opt';
+      if (answered != null) cls += i === c.quiz[2] ? ' right' : (i === answered ? ' wrong' : ' dim');
+      return '<button class="' + cls + '" data-act="feed-quiz" data-id="' + esc(c.id) +
+        '" data-choice="' + i + '">' + esc(opt) + '</button>';
+    }).join('') + '</div>' +
+      (answered != null ? '<div class="quiz-why">' + (answered === c.quiz[2] ? '✅ Σωστά! ' : '❌ Όχι ακριβώς. ') +
+        esc(c.quiz[3]) + ' · Σκορ: ' + (f.quiz.score || 0) + '</div>' : '');
+  }
+  if (c.kind === 'poll' && c.poll) {
+    const voted = f.polls[c.id];
+    extra = '<div class="quiz-opts">' + c.poll.map((opt, i) =>
+      '<button class="quiz-opt' + (voted === i ? ' right' : voted != null ? ' dim' : '') +
+      '" data-act="feed-poll" data-id="' + esc(c.id) + '" data-choice="' + i + '">' +
+      (voted === i ? '✓ ' : '') + esc(opt) + '</button>').join('') + '</div>' +
+      (voted != null ? '<div class="quiz-why">🗳️ Η ψήφος σου καταγράφηκε, George!</div>' : '');
+  }
+  const img = c.img ? '<img class="feed-img" src="' + esc(c.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
+  const art = c.kind === 'video' ? '<div class="feed-art video-art"><span class="play-btn">▶</span></div>' : '';
+  const inner = img + art +
+    '<div class="feed-pad"><div class="feed-label">' + c.icon + ' ' + esc(c.label) + '</div>' +
     '<div class="feed-title">' + esc(c.title).replace(/\n/g, '<br>') + '</div>' +
+    (c.desc ? '<div class="feed-desc">' + esc(c.desc) + '</div>' : '') +
     (c.bodyHTML ? '<div class="feed-body">' + c.bodyHTML + '</div>' : '') +
-    (c.sub ? '<div class="muted small">' + esc(c.sub) + '</div>' : '') +
-    '<div class="feed-reason">Γιατί το βλέπεις: ' + esc(c.reason || '') + '</div>';
-  const main = c.link
-    ? '<a class="feed-main" target="_blank" rel="noopener" href="' + esc(c.link) + '">' + inner + '</a>'
-    : c.nav
-      ? '<button class="feed-main" data-nav-go="' + c.nav + '">' + inner + '</button>'
-      : '<div class="feed-main">' + inner + '</div>';
-  return '<div class="card feed-card feed-' + esc(c.cat.replace(/\s+/g, '-')) + '">' + main +
+    (c.sub ? '<div class="muted small feed-sub">' + esc(c.sub) + '</div>' : '') +
+    extra +
+    '<div class="feed-reason">Γιατί το βλέπεις: ' + esc(c.reason || '') + '</div></div>';
+  const interactive = c.kind === 'quiz' || c.kind === 'poll';
+  const main = interactive
+    ? '<div class="feed-main">' + inner + '</div>'
+    : c.link
+      ? '<a class="feed-main" target="_blank" rel="noopener" href="' + esc(c.link) + '">' + inner + '</a>'
+      : c.nav
+        ? '<button class="feed-main" data-nav-go="' + c.nav + '">' + inner + '</button>'
+        : '<div class="feed-main">' + inner + '</div>';
+  const kindCls = c.kind ? ' kind-' + c.kind : '';
+  return '<div class="card feed-card' + kindCls + ' feed-' + esc(c.cat.replace(/\s+/g, '-')) + '">' + main +
     '<div class="feed-actions">' +
     '<button class="btn feed-like' + (liked ? ' on' : '') + '" data-act="feed-like" data-id="' + esc(c.id) +
       '" data-cat="' + esc(c.cat) + '" aria-label="Μου αρέσει">' + (liked ? '❤️' : '🤍') + ' Μου αρέσει</button>' +
@@ -1365,19 +1507,26 @@ function feedCardHTML(c) {
 VIEWS.feed = () => {
   const cards = buildFeed();
   feedShown = new Set(cards.map((c) => c.id));
-  const memory = sameDayCardHTML();
+  const memory = feedFilter === 'all' ? sameDayCardHTML() : '';
+  const chips = '<div class="chips feed-filters">' + FEED_FILTERS.map((x) =>
+    '<button class="chip' + (feedFilter === x[0] ? ' on' : '') + '" data-act="feed-filter" data-id="' +
+    esc(x[0]) + '">' + esc(x[1]) + '</button>').join('') + '</div>';
+  const loading = !cards.length && NEWS_CATS.some((c) => !(S.cache.news[c.topic] || []).length);
   return '<div class="feed-head"><h2>✨ Για σένα, George</h2>' +
-    '<p class="muted small">Σύρε προς τα κάτω για φρέσκα ↻ · Πάτα ❤️ σε ό,τι σου αρέσει και ✕ σε ό,τι δεν θες — το feed μαθαίνει.</p>' +
-    '<button class="btn" data-act="feed-shuffle">↻ Άλλα fun facts & φράσεις</button></div>' +
+    '<p class="muted small">Ειδήσεις με περίληψη, πολιτική, κόσμος, αθλητικά, fun facts, κουίζ — σύρε προς τα κάτω για φρέσκα ↻ · ❤️/✕ για να μαθαίνει το feed.</p></div>' +
+    chips +
     (memory ? '<div class="feed-memory">' + memory + '</div>' : '') +
     (cards.length ? '<div id="feedCards">' + cards.map(feedCardHTML).join('') + '</div>' +
         '<div id="feedSentinel" class="feed-sentinel muted small">Φορτώνονται κι άλλα…</div>'
-      : '<div class="card"><p>Το έκρυψες όλο! 😄 Πάτα ανανέωση για να ξαναρχίσουμε.</p>' +
+      : loading ? skeletonHTML(4) + '<p class="muted">Φορτώνονται οι ειδήσεις…</p>'
+      : '<div class="card"><p>Τίποτα εδώ ακόμα. Σύρε προς τα κάτω για ανανέωση ή πάτα επαναφορά.</p>' +
         '<button class="btn primary big" data-act="feed-reset">Επαναφορά feed</button></div>');
 };
 AFTER.feed = () => {
-  if (!(S.cache.news['Παναθηναϊκός'] || []).length) fetchNews('Παναθηναϊκός', true);
-  if (!(S.cache.news['Βουλιαγμένη πόλο'] || []).length) fetchNews('Βουλιαγμένη πόλο', true);
+  NEWS_CATS.forEach((c) => {
+    const stale = Date.now() - (S.cache.ts['news:' + c.topic] || 0) > 30 * 60000;
+    if (!(S.cache.news[c.topic] || []).length || stale) fetchNews(c.topic, true);
+  });
   const sentinel = $('#feedSentinel');
   if (!sentinel || !('IntersectionObserver' in window)) return;
   if (feedObserver) feedObserver.disconnect();
@@ -1395,33 +1544,36 @@ function feedMoreCards() {
   const f = feedState(); const cards = [];
   const add = (c) => { if (!f.hidden.includes(c.id) && !feedShown.has(c.id)) cards.push(c); };
   const daySeed = dayOfYear(new Date()) + feedShuffle * 7;
-  const unseen = (arr, seed) => feedPick(arr, arr.length, seed);
-  unseen(FUN_FACTS, daySeed * 3).slice(0, 40).forEach((x, i) => add({
+  const only = feedFilter;
+  const want = (cat) => only === 'all' || only === cat;
+  if (want('fun facts')) feedPick(FUN_FACTS, FUN_FACTS.length, daySeed * 3).forEach((x, i) => add({
     id: 'fact-' + FUN_FACTS.indexOf(x), cat: 'fun facts', icon: '💡', label: 'FUN FACT · ' + x[0].toUpperCase(),
-    title: x[1], base: 40 - i, reason: 'Για να μαθαίνεις κάτι νέο κάθε μέρα' }));
-  unseen(BOOK_QUOTES, daySeed * 5).slice(0, 30).forEach((x, i) => add({
+    title: x[1], base: 44 - i * 0.1, reason: 'Για να μαθαίνεις κάτι νέο κάθε μέρα', kind: 'fact' }));
+  if (want('βιβλία')) feedPick(BOOK_QUOTES, BOOK_QUOTES.length, daySeed * 5).forEach((x, i) => add({
     id: 'quote-' + BOOK_QUOTES.indexOf(x), cat: 'βιβλία', icon: '📚', label: 'ΦΡΑΣΗ ΑΠΟ ΒΙΒΛΙΟ',
-    title: '«' + x[0] + '»', sub: x[1] + (x[2] ? ' · ' + x[2] : ''), base: 42 - i, reason: 'Επειδή σου αρέσουν οι φράσεις' }));
-  unseen(IG_TIPS, daySeed).forEach((x, i) => add({
+    title: '«' + x[0] + '»', sub: x[1] + (x[2] ? ' · ' + x[2] : ''), base: 45 - i * 0.1, reason: 'Επειδή σου αρέσουν οι φράσεις', kind: 'quote' }));
+  if (want('κουίζ')) feedPick(QUIZ, QUIZ.length, daySeed * 11).forEach((q, i) => add({
+    id: 'quiz-' + QUIZ.indexOf(q), cat: 'κουίζ', icon: '❓', label: 'ΚΟΥΙΖ · ΣΚΟΡ ' + (f.quiz.score || 0),
+    title: q[0], quiz: q, base: 48 - i * 0.1, reason: 'Για να τεστάρεις τις γνώσεις σου', kind: 'quiz' }));
+  if (want('βίντεο')) VIDEOS.forEach((v, i) => add({
+    id: 'video-' + i, cat: 'βίντεο', icon: '▶️', label: 'ΒΙΝΤΕΟ', title: v[0], sub: v[1],
+    link: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(v[2]),
+    base: 47 - i, reason: 'Highlights για να δεις τώρα', kind: 'video' }));
+  if (only === 'all') feedPick(IG_TIPS, IG_TIPS.length, daySeed).forEach((x, i) => add({
     id: 'igtip-' + IG_TIPS.indexOf(x), cat: 'instagram', icon: '📸', label: 'INSTAGRAM TIP',
-    title: x, nav: 'instagram', base: 38 - i, reason: 'Για να μεγαλώσεις το @geo_.bour' }));
-  (S.cache.news['Παναθηναϊκός'] || []).forEach((n, i) => add({
-    id: 'news-pao-' + (n.link || i), cat: 'παναθηναϊκός', icon: '☘️', label: 'ΠΑΝΑΘΗΝΑΪΚΟΣ',
-    title: n.title, sub: n.source || '', link: n.link, base: 44 - i, reason: 'Επειδή ακολουθείς τον Παναθηναϊκό' }));
-  (S.cache.news['Βουλιαγμένη πόλο'] || []).forEach((n, i) => add({
-    id: 'news-polo-' + (n.link || i), cat: 'πόλο', icon: '🤽', label: 'ΠΟΛΟ · ΒΟΥΛΙΑΓΜΕΝΗ',
-    title: n.title, sub: n.source || '', link: n.link, base: 43 - i, reason: 'Επειδή παίζεις πόλο στη Βουλιαγμένη' }));
-  (S.cache.news['Ελλάδα'] || []).forEach((n, i) => add({
-    id: 'news-gr-' + (n.link || i), cat: 'ειδήσεις', icon: '🇬🇷', label: 'ΕΛΛΑΔΑ',
-    title: n.title, sub: n.source || '', link: n.link, base: 36 - i, reason: 'Τα νέα της ημέρας' }));
+    title: x, nav: 'instagram', base: 40 - i * 0.1, reason: 'Για να μεγαλώσεις το @geo_.bour' }));
+  NEWS_CATS.forEach((c) => {
+    if (!want(c.cat)) return;
+    (S.cache.news[c.topic] || []).forEach((n, i) => add(newsCard(n, c, i)));
+  });
   cards.forEach((c) => {
     c.score = c.base + (Number(f.catScore[c.cat]) || 0) * 6 + (f.liked[c.id] ? 15 : 0);
     if ((Number(f.catScore[c.cat]) || 0) > 0) c.reason = 'Επειδή σου αρέσουν: ' + c.cat;
   });
   cards.sort((a, b) => b.score - a.score);
-  const mixed = []; const pool = cards.slice(0, 24);
+  const mixed = []; const pool = cards.slice(0, 40);
   while (pool.length && mixed.length < 8) {
-    let idx = pool.findIndex((c) => !mixed.length || mixed[mixed.length - 1].cat !== c.cat);
+    let idx = pool.findIndex((c) => only !== 'all' || !mixed.length || mixed[mixed.length - 1].cat !== c.cat);
     if (idx < 0) idx = 0;
     mixed.push(pool.splice(idx, 1)[0]);
   }
@@ -1449,14 +1601,16 @@ function loadMoreFeed() {
 let newsTopic = 'Παναθηναϊκός';
 let newsLoading = false;
 VIEWS.news = () => {
-  const topics = ['Παναθηναϊκός', 'Ελλάδα'].concat(S.newsTopics);
+  const topics = NEWS_CATS.map((c) => c.topic).concat(S.newsTopics.filter((t) => !NEWS_CATS.some((c) => c.topic === t)));
   if (!topics.includes(newsTopic)) newsTopic = topics[0];
   const items = S.cache.news[newsTopic] || [];
   return '<div class="chips">' + topics.map((t) =>
     '<button class="chip' + (newsTopic === t ? ' on' : '') + '" data-news-topic="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' +
     '<div class="card">' + (items.length ? items.map((n) =>
-      '<div class="news-item"><a target="_blank" rel="noopener" href="' + esc(n.link) + '">' + esc(n.title) + '</a>' +
-      '<div class="muted small">' + esc(n.source || '') + (n.pubDate ? ' · ' + esc(new Date(n.pubDate).toLocaleString('el-GR', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })) : '') + '</div></div>').join('')
+      '<div class="news-item">' + (n.img ? '<img class="news-thumb" src="' + esc(n.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
+      '<a target="_blank" rel="noopener" href="' + esc(n.link) + '">' + esc(n.title) + '</a>' +
+      (n.desc ? '<div class="news-desc">' + esc(n.desc) + '</div>' : '') +
+      '<div class="muted small">' + esc([n.source, timeAgo(n.pubDate)].filter(Boolean).join(' · ')) + '</div></div>').join('')
       : newsLoading ? skeletonHTML(5) + '<p class="muted">Φορτώνονται οι ειδήσεις…</p>'
       : '<p class="muted">Οι ειδήσεις για «' + esc(newsTopic) + '» δεν φορτώθηκαν. Πάτα Ανανέωση ή άνοιξέ τες απευθείας:</p>' +
         '<p><a target="_blank" rel="noopener" href="https://news.google.com/search?q=' + encodeURIComponent(newsTopic) + '&hl=el&gl=GR&ceid=GR:el">Google News: ' + esc(newsTopic) + '</a></p>') +
@@ -1668,18 +1822,65 @@ function checkScoreChanges(prev, now) {
     }
   });
 }
+function cleanNewsDesc(html, title) {
+  let t = String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"')
+    .replace(/&#0?39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ').trim();
+  t = t.replace(/The post .*? appeared first on .*$/i, '').trim();
+  const bareTitle = String(title || '').replace(/\s+-\s+[^-]+$/, '').trim();
+  if (bareTitle && t.toLowerCase().startsWith(bareTitle.toLowerCase())) {
+    t = t.slice(bareTitle.length).replace(/^[\s\-–—:·]+/, '').trim();
+  }
+  if (t.length < 40) return '';
+  if (t.length > 300) t = t.slice(0, 300).replace(/\s+\S*$/, '') + '…';
+  return t;
+}
+function newsImage(it) {
+  const enc = it.enclosure || {};
+  const cand = it.thumbnail || enc.link || enc.thumbnail || enc.url || '';
+  if (/^https?:\/\//.test(cand) && /\.(jpe?g|png|webp)/i.test(cand)) return cand;
+  const m = String(it.description || it.content || '').match(/<img[^>]+src=["']([^"']+)["']/i);
+  return m && /^https?:\/\//.test(m[1]) ? m[1] : '';
+}
+async function fetchNewsRss(rssUrl, sourceName) {
+  const data = await fetchJSON('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(rssUrl));
+  if (!data || data.status !== 'ok' || !Array.isArray(data.items) || !data.items.length) throw new Error('rss');
+  return data.items.map((it) => {
+    const parts = String(it.title || '').split(' - ');
+    const source = sourceName || (parts.length > 1 ? parts[parts.length - 1] : '');
+    const title = sourceName ? String(it.title || '') : (parts.length > 1 ? parts.slice(0, -1).join(' - ') : String(it.title || ''));
+    return { title, link: it.link, pubDate: it.pubDate, source,
+      desc: cleanNewsDesc(it.description || it.content, title), img: newsImage(it) };
+  }).filter((n) => n.title && n.link);
+}
 async function fetchNews(topic, silent) {
-  const query = topic === 'Ελλάδα' ? 'Ελλάδα' : topic;
-  const rss = 'https://news.google.com/rss/search?q=' + encodeURIComponent(query) + '&hl=el&gl=GR&ceid=GR:el';
   newsLoading = true;
   if (route === 'news' && !(S.cache.news[topic] || []).length) render();
   try {
-    const data = await fetchJSON('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(rss));
-    if (!data || data.status !== 'ok' || !Array.isArray(data.items)) throw new Error('rss');
-    S.cache.news[topic] = data.items.slice(0, 20).map((it) => {
-      const parts = String(it.title || '').split(' - ');
-      return { title: it.title, link: it.link, pubDate: it.pubDate, source: parts.length > 1 ? parts[parts.length - 1] : '' };
-    });
+    let items = [];
+    const sources = NEWS_FEED_SOURCES[topic];
+    if (sources && sources.length) {
+      const results = await Promise.allSettled(sources.map(([url, name]) => fetchNewsRss(url, name)));
+      results.forEach((r) => { if (r.status === 'fulfilled') items = items.concat(r.value); });
+    }
+    if (!items.length) { // Google News search fallback (also niche topics)
+      const rss = 'https://news.google.com/rss/search?q=' + encodeURIComponent(topic) + '&hl=el&gl=GR&ceid=GR:el';
+      items = await fetchNewsRss(rss, '');
+      items.forEach((n) => {
+        if (!n.desc) n.desc = 'Διάβασε όλο το ρεπορτάζ' + (n.source ? ' στο ' + n.source : '') +
+          ' — πάτα την κάρτα για το άρθρο.';
+      });
+    }
+    const seen = new Set();
+    items = items.filter((n) => {
+      const key = (n.link || n.title).toLowerCase();
+      if (seen.has(key)) return false; seen.add(key); return true;
+    }).sort((a, b) => (Date.parse(b.pubDate) || 0) - (Date.parse(a.pubDate) || 0)).slice(0, 20);
+    if (!items.length) throw new Error('empty');
+    S.cache.news[topic] = items;
     newsLoading = false;
     S.cache.ts['news:' + topic] = Date.now(); save();
     if (route === 'news' && newsTopic === topic) render();
@@ -2566,7 +2767,28 @@ document.addEventListener('click', async (ev) => {
       break;
     }
     case 'feed-shuffle': feedShuffle++; render(); window.scrollTo(0,0); break;
-    case 'feed-reset': S.feed = { liked: {}, catScore: {}, hidden: [] }; save(); render(); break;
+    case 'feed-filter': feedFilter = id || 'all'; render(); window.scrollTo(0,0); break;
+    case 'feed-quiz': {
+      const f = feedState();
+      if (f.quiz.answered[id] == null) {
+        const q = QUIZ[Number(String(id).replace('quiz-', ''))];
+        const choice = Number(el.dataset.choice);
+        f.quiz.answered[id] = choice;
+        if (q && choice === q[2]) { f.quiz.score = (f.quiz.score || 0) + 1; toast('✅ Σωστά! Σκορ: ' + f.quiz.score); }
+        else toast('❌ Όχι ακριβώς — δες τη σωστή απάντηση.');
+        f.catScore['κουίζ'] = (Number(f.catScore['κουίζ']) || 0) + 1;
+        save(); render();
+      }
+      break;
+    }
+    case 'feed-poll': {
+      const f = feedState();
+      f.polls[id] = Number(el.dataset.choice);
+      f.catScore['δημοσκόπηση'] = (Number(f.catScore['δημοσκόπηση']) || 0) + 1;
+      save(); toast('🗳️ Η ψήφος σου καταγράφηκε!'); render();
+      break;
+    }
+    case 'feed-reset': { const f = feedState(); S.feed = { liked: {}, catScore: {}, hidden: [], quiz: f.quiz, polls: f.polls }; feedFilter = 'all'; save(); render(); break; }
     case 'changelog-dismiss': S.settings.changelogSeen = APP_VERSION; save(); render(); break;
     case 'quick-note': openJournal('note'); break;
     case 'polo-news': {
@@ -2947,8 +3169,8 @@ async function ptrRefresh() {
   const jobs = [];
   if (route === 'feed') {
     feedShuffle++; // new fun facts & quotes, re-ranked by the algorithm
-    jobs.push(fetchNews('Παναθηναϊκός', true), fetchNews('Βουλιαγμένη πόλο', true),
-      fetchWeather(true), fetchMarine(true), fetchMatches(true));
+    NEWS_CATS.forEach((c) => jobs.push(fetchNews(c.topic, true)));
+    jobs.push(fetchWeather(true), fetchMarine(true), fetchMatches(true));
   } else if (route === 'home') {
     jobs.push(fetchWeather(true), fetchMarine(true), fetchMatches(true),
       fetchNews('Παναθηναϊκός', true));
