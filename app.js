@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -57,6 +57,36 @@ const relDay = (s) => {
   if (n === 0) return 'σήμερα'; if (n === 1) return 'αύριο'; if (n === -1) return 'χθες';
   return n > 0 ? 'σε ' + n + ' μέρες' : 'πριν ' + (-n) + ' μέρες';
 };
+
+/* Birthday entry (v9): easy day/month/year fields instead of the native
+   iOS date picker, which George could not use. Year is optional; when
+   omitted we store 2000 with noYear so no fake age is shown. */
+function birthdayDate(day, month, year) {
+  const d = Number(day), m = Number(month);
+  const y = year === '' || year == null ? 2000 : Number(year);
+  if (!Number.isInteger(d) || !Number.isInteger(m) || !Number.isInteger(y)) return null;
+  if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1900 || y > new Date().getFullYear()) return null;
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+  return y + '-' + pad(m) + '-' + pad(d);
+}
+function addBirthday(name, day, month, year) {
+  name = String(name || '').trim();
+  if (!name) { toast('Γράψε πρώτα το όνομα.'); return false; }
+  const date = birthdayDate(day, month, year);
+  if (!date) { toast('Έλεγξε τη μέρα, τον μήνα και το έτος γέννησης.'); return false; }
+  const dup = S.birthdays.some((b) => b.name.trim().toLowerCase() === name.toLowerCase() && b.date.slice(5) === date.slice(5));
+  if (dup) { toast('Αυτά τα γενέθλια υπάρχουν ήδη.'); return false; }
+  const entry = { id: uid(), name, date };
+  if (year === '' || year == null) entry.noYear = true;
+  S.birthdays.push(entry); save();
+  toast('🎂 Τα γενέθλια του/της ' + name + ' προστέθηκαν!');
+  render(); return true;
+}
+const bdayDayOptions = (sel) => Array.from({ length: 31 }, (_, i) =>
+  '<option value="' + (i + 1) + '"' + (i + 1 === sel ? ' selected' : '') + '>' + (i + 1) + '</option>').join('');
+const bdayMonthOptions = (sel) => MONTHS.map((mn, i) =>
+  '<option value="' + (i + 1) + '"' + (i + 1 === sel ? ' selected' : '') + '>' + mn + '</option>').join('');
 
 const agoText = (ts) => {
   if (!ts) return '';
@@ -558,13 +588,10 @@ VIEWS.home = () => {
     '<br><span class="muted small">' + goalFmt(activeGoal, activeGoal.current) + ' από ' + goalFmt(activeGoal, activeGoal.target) +
     (activeGoal.date ? ' · ' + relDay(activeGoal.date) : '') + '</span></span><span class="chev">›</span></button>' : '';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 8</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 9</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">📸 Νέα ενότητα <strong>Instagram</strong> στα Περισσότερα: followers και views των stories σου με γράφημα πορείας.<br>' +
-    '🕰️ <strong>«Σαν σήμερα»</strong> στην αρχική: η φωτογραφία και η σημείωσή σου από πέρσι τέτοια μέρα.<br>' +
-    '🌊 <strong>Θάλασσα Βουλιαγμένης</strong>: θερμοκρασία νερού και κύματα στον καιρό.<br>' +
-    '🎙️ <strong>Φωνητική σημείωση</strong>: πάτα το μικρόφωνο στη σημείωση ημέρας και μίλα.<br>' +
-    '🤖 Και ο συγχρονισμός λέγεται πλέον «Συγχρονισμός με τον Μπάντι».</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🎂 <strong>Γενέθλια εύκολα!</strong> Στο <strong>Ημερολόγιο</strong> πάτα τη μέρα και γράψε όνομα — έτοιμο.<br>' +
+    'Στα <strong>Γενέθλια &amp; γιορτές</strong> η ημερομηνία μπαίνει πλέον με απλά πεδία μέρα / μήνας / έτος (το έτος προαιρετικό), χωρίς τον δύσκολο επιλογέα ημερομηνίας.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -874,6 +901,10 @@ VIEWS.calendar = () => {
     selBdays.map((b) => '<p>🎂 Γενέθλια: <strong>' + esc(b.name) + '</strong></p>').join('') +
     (selItems.length ? selItems.map(itemHTML).join('') : '<p class="muted">Καμία εγγραφή αυτή τη μέρα.</p>') +
     (S.journal[calSelected] ? '<p class="muted small">Ημερολόγιο: ' + esc(S.journal[calSelected].text || '') + '</p>' : '') +
+    '<div class="bday-quick"><h4>🎂 Βάλε γενέθλια αυτή τη μέρα (' + parseD(calSelected).getDate() + ' ' + MONTHS_GEN[parseD(calSelected).getMonth()] + ')</h4>' +
+    '<input id="calBdayName" placeholder="Όνομα" autocomplete="off">' +
+    '<div class="row" style="margin-top:8px"><input id="calBdayYear" type="number" inputmode="numeric" placeholder="Έτος γέννησης (προαιρετικά)" class="grow" min="1900" max="' + new Date().getFullYear() + '">' +
+    '<button class="btn primary" data-act="cal-bday-add">🎂 Προσθήκη</button></div></div>' +
     '<div class="actions"><button class="btn small-btn" data-act="cal-add">+ Εγγραφή αυτή τη μέρα</button></div></div>';
   return head + body + detail;
 };
@@ -1722,15 +1753,19 @@ VIEWS.people = () => {
     '<div class="card"><h3>Γενέθλια</h3>' +
     (list.length ? list.map((x) => {
       const d = daysBetween(t, x.next);
-      const age = x.b.date.length === 10 ? Number(x.next.slice(0, 4)) - Number(x.b.date.slice(0, 4)) : null;
+      const age = x.b.date.length === 10 && !x.b.noYear ? Number(x.next.slice(0, 4)) - Number(x.b.date.slice(0, 4)) : null;
       return '<div class="item"><div class="grow"><div class="title">🎂 ' + esc(x.b.name) +
         (d === 0 ? ' <span class="pill red">Σήμερα!</span>' : d <= S.settings.birthdayLeadDays ? ' <span class="pill amber">' + relDay(x.next) + '</span>' : '') + '</div>' +
         '<div class="muted small">' + fmtDateShort(x.next) + ' · ' + relDay(x.next) + (age ? ' · γίνεται ' + age : '') + '</div></div>' +
         '<button class="btn small-btn danger" data-act="bday-del" data-id="' + x.b.id + '">✕</button></div>';
     }).join('') : '<p class="muted">Δεν έχεις βάλει γενέθλια ακόμα.</p>') +
-    '<input id="bdayName" placeholder="Όνομα" style="margin-top:10px">' +
-    '<label>Ημερομηνία γέννησης</label><input type="date" id="bdayDate">' +
-    '<button class="btn primary big" data-act="bday-add" style="margin-top:8px">Προσθήκη γενεθλίων</button></div>';
+    '<h4 style="margin-top:14px">🎂 Νέα γενέθλια</h4>' +
+    '<input id="bdayName" placeholder="Όνομα" autocomplete="off">' +
+    '<div class="row" style="margin-top:8px;gap:8px">' +
+    '<label class="grow">Μέρα<select id="bdayDay" style="width:100%">' + bdayDayOptions(new Date().getDate()) + '</select></label>' +
+    '<label class="grow">Μήνας<select id="bdayMonth" style="width:100%">' + bdayMonthOptions(new Date().getMonth() + 1) + '</select></label>' +
+    '<label class="grow">Έτος (προαιρετικά)<input id="bdayYear" type="number" inputmode="numeric" placeholder="π.χ. 2009" min="1900" max="' + new Date().getFullYear() + '" style="width:100%"></label></div>' +
+    '<button class="btn primary big" data-act="bday-add" style="margin-top:8px">🎂 Προσθήκη γενεθλίων</button></div>';
 };
 
 /* ---------- Habits ---------- */
@@ -2282,10 +2317,13 @@ document.addEventListener('click', async (ev) => {
     case 'shop-toggle': { const x = S.shopping.find((s) => s.id === id); if (x) { x.done = !x.done; save(); render(); } break; }
     case 'shop-del': S.shopping = S.shopping.filter((x) => x.id !== id); save(); render(); break;
     case 'shop-clear': S.shopping = S.shopping.filter((x) => !x.done); save(); render(); break;
-    case 'bday-add': {
-      const name = val('bdayName'); const date = val('bdayDate');
-      if (!name || !date) { toast('Βάλε όνομα και ημερομηνία.'); break; }
-      S.birthdays.push({ id: uid(), name, date }); save(); toast('Τα γενέθλια προστέθηκαν!'); render(); break;
+    case 'bday-add':
+      addBirthday(val('bdayName'), val('bdayDay'), val('bdayMonth'), val('bdayYear'));
+      break;
+    case 'cal-bday-add': {
+      const sel = parseD(calSelected);
+      addBirthday(val('calBdayName'), sel.getDate(), sel.getMonth() + 1, val('calBdayYear'));
+      break;
     }
     case 'bday-del': S.birthdays = S.birthdays.filter((x) => x.id !== id); save(); render(); break;
     case 'habit-add': case 'habit-suggest': {
