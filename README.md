@@ -302,3 +302,5 @@ Apple Calendar, το iPhone ειδοποιεί ακόμα κι αν η εφαρ�
 - v34: download button on chat/DM/album attachments, share-sheet save to Photos on iOS.
 
 - v35: chat performance (latest 50 + load older, content-visibility, lazy images, no bubble shadows/blur, no poll rerender when unchanged).
+
+- v36: deep performance (no blur/shadows/animations, 30-message chat window, debounced save, identical-render skip, scroll-aware rerender, slower hidden-aware poll) + colour contrast audit light/dark (chat bubbles/header/composer, tab bar, buttons, muted text).

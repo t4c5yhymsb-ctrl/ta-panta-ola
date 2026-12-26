@@ -576,3 +576,38 @@ input,select,textarea{border-radius:15px}
 .fam-bubble{box-shadow:none}
 .fam-img{max-height:320px;object-fit:cover;width:100%}
 .chat-composer{-webkit-backdrop-filter:none;backdrop-filter:none}
+
+/* v36: performance + colour contrast audit */
+:root{--bg:#eef6f0;--muted:#3e5747;--tabbar-bg:#ffffff;--bubble-other:#ffffff;--bubble-mine:#0b6e2f;--bubble-mine-text:#ffffff;--shadow:none;--shadow-lg:none}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1d14;--card:#18261e;--surface:#1e2f24;--surface2:#14231a;--text:#f2f8f3;--muted:#c4d8c8;--line:#35503e;--tabbar-bg:#101f16;--bubble-other:#22362a;--bubble-mine:#0e7a38;--green:#4ade80;--green-soft:rgba(74,222,128,.22)}}
+body{background:var(--bg)}
+*,*::before,*::after{box-shadow:none!important}
+.tabbar,.topbar,.chat-composer,.participants-sheet,.fab-backdrop{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.tabbar{background:var(--tabbar-bg)}
+.tabbar button{color:var(--muted)}
+.tabbar button.active{color:#0b6e2f}
+@media(prefers-color-scheme:dark){.tabbar button.active{color:#4ade80}}
+.view-enter{animation:none!important}
+button,.card,.chip,.btn,.tabbar button span{transition:none!important}
+.card{border:1px solid var(--line)}
+.btn{color:var(--text);background:var(--surface)}
+.btn.primary,.chip.on{background:#0b6e2f;color:#fff;border-color:#0b6e2f}
+a{color:#0a5c28}
+@media(prefers-color-scheme:dark){a{color:#4ade80}}
+.chat-head,.chat-composer{background:var(--bg);color:var(--text)}
+.fam-chat{contain:layout style}
+.fam-row{content-visibility:auto;contain-intrinsic-size:auto 64px;contain:layout style}
+.fam-bubble{background:var(--bubble-other);color:var(--text);border:1px solid var(--line)}
+.fam-bubble.mine{background:var(--bubble-mine);color:var(--bubble-mine-text);border-color:transparent}
+.fam-bubble .fam-from{color:#b5175c}
+@media(prefers-color-scheme:dark){.fam-bubble .fam-from{color:#f9a8d4}}
+.fam-bubble.mine .fam-from{color:#fff}
+.fam-when{opacity:1;color:var(--muted)}
+.fam-bubble.mine .fam-when{color:#d9f2e2}
+.fam-bubble.mine .muted{color:#e6f5ec}
+.fam-img{max-height:240px;width:100%;object-fit:cover}
+.fam-video{max-height:260px;width:100%}
+.feed-img{height:160px}
+.hero .muted,.song-card .muted{color:#eaf7ee}
+input,select,textarea{color:var(--text);background:var(--surface)}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}

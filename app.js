@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 35;
+const APP_VERSION = 36;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -174,7 +174,12 @@ function loadState() {
     return merged;
   } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_STATE)); }
 }
-function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { toast('Δεν χωράει άλλο στο κινητό — κάνε αντίγραφο ασφαλείας.'); } }
+let _saveT=null;
+function saveNow(){ clearTimeout(_saveT); _saveT=null; try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { toast('Δεν χωράει άλλο στο κινητό — κάνε αντίγραφο ασφαλείας.'); } }
+function save() { if(_saveT) return; _saveT=setTimeout(saveNow,250); }
+window.addEventListener('scroll',()=>{ window._scrolling=true; clearTimeout(window._scrollT); window._scrollT=setTimeout(()=>{window._scrolling=false;},180); },{passive:true});
+window.addEventListener('pagehide',()=>{ if(_saveT) saveNow(); });
+document.addEventListener('visibilitychange',()=>{ if(document.hidden && _saveT) saveNow(); });
 
 let toastTimer = null;
 function toast(msg) {
@@ -436,10 +441,10 @@ function render(animate) {
   const ae = document.activeElement;
   const keep = (ae && ae.id && /INPUT|TEXTAREA/.test(ae.tagName) && v.contains(ae))
     ? { id: ae.id, value: ae.value, start: ae.selectionStart, end: ae.selectionEnd } : null;
-  v.innerHTML = fn();
-  if (animate) {
-    v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter');
-  }
+  const _html = fn();
+  if (v._lastHTML === _html && !keep) return;
+  v._lastHTML = _html;
+  v.innerHTML = _html;
   if (AFTER[route]) AFTER[route]();
   try { const cb = document.querySelector('#tabbar [data-nav="chat"] .tab-badge');
     if (cb) { const u = (typeof famUnread === 'function' && fam().code) ? famUnread() : 0;
@@ -655,9 +660,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 35</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 36</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">⚡ <strong>Το τσατ έγινε γρήγορο</strong> — κύλιση χωρίς κόλλημα, ακόμα και με πολλά μηνύματα και φωτογραφίες.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">⚡ <strong>Πιο γρήγορη εφαρμογή, καθαρά χρώματα</strong> — ομαλή κύλιση στο τσατ και ευανάγνωστα κείμενα μέρα και νύχτα.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2350,7 +2355,7 @@ async function pushNotifyFamily(title, body, sos, msgId) {
   try { await fetch(server + '/notify', { method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ family: await famTopicFor(fam().code), title, body, sos: !!sos, from: fam().name, id: msgId || '' }) }); } catch (e) {}
 }
-let chatConv = 'list'; let showParticipants = false; let chatLimit = 50; // 'list' | 'group' | member name (DM)
+let chatConv = 'list'; let showParticipants = false; let chatLimit = 30; // 'list' | 'group' | member name (DM)
 async function famDMTopic(peer) {
   const pair = [fam().name, peer].sort().join('|');
   const hex = await sha256('dm:' + famNormCode(fam().code) + ':' + pair);
@@ -2416,7 +2421,7 @@ function famMerge(list) {
     if (f.msgs.length > 600) f.msgs = f.msgs.slice(-600);
     save();
     if (route === 'family' || route === 'chat') { f.lastSeen = Date.now(); save(); }
-    if (['family','chat','home','thread'].includes(route)) render();
+    if (['family','chat','home','thread'].includes(route)) { if (window._scrolling) { clearTimeout(window._scrollRenderT); window._scrollRenderT=setTimeout(()=>render(),350); } else render(); }
   }
   return added;
 }
@@ -2582,7 +2587,7 @@ async function famConnect() {
     } catch (e) { famSSE = null; }
   }
   clearInterval(famPollT);
-  famPollT = setInterval(() => { if (fam().code) { famPoll(true); famPollDMs(); famRetryPending(); } }, 25000);
+  famPollT = setInterval(() => { if (fam().code && !document.hidden) { famPoll(true); famPollDMs(); famRetryPending(); } }, 45000);
 }
 function famDisconnect() {
   if (famSSE) { try { famSSE.close(); } catch (e) {} famSSE = null; }
@@ -2687,10 +2692,11 @@ function famChatHTML() {
       'Με το 📎 στέλνεις φωτογραφίες, βίντεο και αρχεία.</p></div>';
   }
   const shown = chats.slice(-chatLimit);
+  const _cc = {}; f.msgs.forEach((x)=>{ if(x.type==='comment'&&x.targetId) _cc[x.targetId]=(_cc[x.targetId]||0)+1; });
   return (chats.length > shown.length ? '<button class="btn big" data-act="chat-older">⬆️ Φόρτωσε παλαιότερα μηνύματα (' + (chats.length - shown.length) + ' ακόμα)</button>' : '') +
     '<div class="fam-chat">' + shown.map((m) => {
     const mine = m.from === f.name;
-    const nComments = famComments(m.id).length;
+    const nComments = _cc[m.id] || 0;
     return '<div class="fam-row' + (mine ? ' mine' : '') + '"><div class="fam-bubble' + (mine ? ' mine' : '') + '">' +
       (mine ? '' : '<div class="fam-from">' + esc(m.from || '') + '</div>') +
       famAttachmentHTML(m.attachment) +
@@ -4443,10 +4449,10 @@ document.addEventListener('click', async (ev) => {
     case 'ig-handle-change': S.settings.igHandle = ''; save(); render(); break;
     case 'fam-send': await famSendChat(); break;
     case 'fam-download': await famDownload(el.dataset.url, el.dataset.name, el.dataset.kind); break;
-    case 'chat-open': chatConv = id; showParticipants = false; chatLimit = 50; render(); window.scrollTo(0, document.body.scrollHeight); famPollDMs(); break;
+    case 'chat-open': chatConv = id; showParticipants = false; chatLimit = 30; render(); window.scrollTo(0, document.body.scrollHeight); famPollDMs(); break;
     case 'chat-list': chatConv = 'list'; showParticipants = false; render(); break;
     case 'chat-participants': showParticipants = true; render(); break;
-    case 'chat-older': chatLimit += 50; render(); break;
+    case 'chat-older': chatLimit += 30; render(); break;
     case 'chat-participants-close': showParticipants = false; render(); break;
     case 'fam-sos': await famSendSOS(); break;
     case 'fam-voice': await famToggleVoice(); break;
