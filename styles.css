@@ -440,3 +440,89 @@ html,body{overscroll-behavior-y:none}
 .fam-composer input{flex:1}
 .fam-attach{font-size:20px;min-width:52px;min-height:52px;border-radius:16px}
 .fam-send{font-size:18px;min-width:52px;min-height:52px;border-radius:16px}
+
+/* ---------- v15: professional design system, splash, games, branding
+   Τα Πάντα Όλα · by Bourneles Industries ---------- */
+:root{--radius:24px;--shadow:0 8px 28px rgba(10,60,35,.13);--shadow-lg:0 16px 44px rgba(10,60,35,.20)}
+@media(prefers-color-scheme:dark){:root{--shadow:0 10px 30px rgba(0,0,0,.5);--shadow-lg:0 18px 48px rgba(0,0,0,.6)}}
+body{letter-spacing:-.01em;-webkit-font-smoothing:antialiased}
+h1{font-size:28px;letter-spacing:-.02em}h2{font-size:22px;letter-spacing:-.015em}h3{font-size:17.5px;letter-spacing:-.01em}
+.card{border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.topbar{background:linear-gradient(120deg,#054d20,#0b8a3e 52%,#0d9488);box-shadow:0 6px 24px rgba(5,77,32,.4)}
+.top-title strong{letter-spacing:-.01em}
+.tabbar{box-shadow:0 -6px 24px rgba(10,60,35,.14)}
+.tabbar button.active span{background:linear-gradient(120deg,var(--green-soft),rgba(20,184,166,.22))}
+.btn{border-radius:15px;transition:transform .12s ease,box-shadow .15s ease}
+.btn.primary{box-shadow:0 8px 20px rgba(11,110,47,.32)}
+.chip{box-shadow:0 3px 10px rgba(10,60,35,.08)}
+.chip.on{box-shadow:0 6px 16px rgba(13,148,136,.35)}
+input,select,textarea{border-radius:15px}
+.hero,.song-card{box-shadow:var(--shadow-lg)}
+.feed-entry{box-shadow:var(--shadow)}
+.hub-card{box-shadow:var(--shadow)}
+.empty,.feed-sentinel{color:var(--muted)}
+.brand-footer{text-align:center;color:var(--muted);font-size:12.5px;font-weight:650;letter-spacing:.02em;margin:16px 0 4px}
+.lock-brand{color:var(--muted);font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:-2px 0 8px}
+/* Splash opening animation */
+.splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;padding:24px;text-align:center;color:#fff;cursor:pointer;
+  background:linear-gradient(160deg,#043d1a 0%,#075e28 42%,#0b8a3e 72%,#0d9488 115%);
+  transition:opacity .45s ease,transform .45s ease}
+.splash-hide{opacity:0;transform:scale(1.04);pointer-events:none}
+.splash-rings{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.splash-rings span{position:absolute;width:220px;height:220px;border-radius:50%;border:2px solid rgba(255,217,77,.35);
+  animation:splashRing 1.6s ease-out both}
+.splash-rings span:nth-child(2){animation-delay:.18s;border-color:rgba(255,255,255,.28)}
+.splash-rings span:nth-child(3){animation-delay:.36s;border-color:rgba(20,184,166,.4)}
+@keyframes splashRing{from{transform:scale(.45);opacity:0}35%{opacity:1}to{transform:scale(1.9);opacity:0}}
+.splash-icon{width:112px;height:112px;border-radius:28px;box-shadow:0 22px 54px rgba(0,0,0,.4);
+  animation:splashIcon .85s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes splashIcon{from{transform:scale(.55) translateY(26px);opacity:0}to{transform:none;opacity:1}}
+.splash-name{font-size:38px;font-weight:900;letter-spacing:-.02em;margin-top:16px;animation:splashUp .7s .25s ease both}
+.splash-tag{font-size:16px;opacity:.92;animation:splashUp .7s .42s ease both}
+.splash-brand{margin-top:22px;font-size:13px;letter-spacing:.22em;text-transform:uppercase;opacity:.85;animation:splashUp .7s .6s ease both}
+.splash-brand strong{color:#ffd94d}
+@keyframes splashUp{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){
+  .splash,.splash-icon,.splash-name,.splash-tag,.splash-brand,.splash-rings span{animation:none;transition:none}
+}
+/* Welcome tour */
+.welcome-box{position:fixed;inset:0;z-index:90;background:rgba(6,26,15,.55);display:grid;place-items:center;padding:20px;
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.welcome-card{background:var(--card);color:var(--text);border-radius:28px;padding:30px 24px 18px;width:100%;max-width:400px;
+  text-align:center;box-shadow:var(--shadow-lg);animation:sheetUp .3s ease both}
+.welcome-emoji{font-size:58px;line-height:1;margin-bottom:12px}
+.welcome-card p{color:var(--muted);line-height:1.55}
+.welcome-dots{display:flex;gap:7px;justify-content:center;margin:16px 0}
+.welcome-dots span{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.welcome-dots span.on{background:var(--green2);transform:scale(1.25)}
+/* Games */
+.games-ic{background:linear-gradient(145deg,#6d28d9,#db2777)}
+.game-hero{background:linear-gradient(135deg,#3b0764 0%,#6d28d9 48%,#db2777 105%)}
+.game-card{text-align:center}
+.game-emoji{font-size:52px;line-height:1;margin:6px 0 10px}
+.game-stats{justify-content:space-around;flex-wrap:wrap;color:var(--muted);font-size:14px;margin-bottom:14px}
+.game-stats strong{color:var(--text);font-size:17px}
+.mem-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.mem-card{aspect-ratio:1;border:0;border-radius:18px;font-size:34px;color:#fff;
+  background:linear-gradient(150deg,#0b8a3e,#0d9488);box-shadow:0 6px 16px rgba(10,60,35,.25);
+  display:grid;place-items:center;transition:transform .22s ease,background .22s ease}
+.mem-card .mem-face{display:block;transition:transform .22s ease}
+.mem-card.open{background:var(--surface2);color:var(--text);border:2px solid var(--green2);transform:rotateY(180deg)}
+.mem-card.open .mem-face{transform:rotateY(180deg)}
+.mem-card.matched{background:linear-gradient(150deg,#dcfce7,#bbf7d0);border:2px solid #16a34a;opacity:.92}
+@media(prefers-color-scheme:dark){.mem-card.matched{background:linear-gradient(150deg,#14532d,#166534)}}
+.game-win{font-size:17px;font-weight:850;color:var(--green);margin:14px 0 10px}
+.reflex-pad{width:100%;min-height:230px;border:0;border-radius:24px;color:#fff;font-size:30px;font-weight:900;
+  line-height:1.35;padding:24px;box-shadow:var(--shadow-lg);transition:background .15s ease,transform .1s ease}
+.reflex-pad span{display:block;font-size:15.5px;font-weight:650;opacity:.92;margin-top:8px}
+.reflex-pad.idle{background:linear-gradient(150deg,#1d4ed8,#7c3aed)}
+.reflex-pad.wait{background:linear-gradient(150deg,#b45309,#dc2626)}
+.reflex-pad.ready{background:linear-gradient(150deg,#16a34a,#0d9488);transform:scale(1.015)}
+.reflex-pad.early{background:linear-gradient(150deg,#7f1d1d,#dc2626)}
+.reflex-pad.done{background:linear-gradient(150deg,#6d28d9,#db2777)}
+/* About / branding */
+.about-card{text-align:center}
+.about-icon{width:72px;height:72px;border-radius:20px;box-shadow:var(--shadow);margin-bottom:8px}
+.about-icon.big{width:96px;height:96px;border-radius:26px}
+.about-brand{font-size:13px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--green);margin:2px 0 8px}

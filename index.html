@@ -9,17 +9,27 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Τα Πάντα Όλα">
-<title>Τα Πάντα Όλα</title>
+<title>Τα Πάντα Όλα · by Bourneles Industries</title>
+<meta name="description" content="Τα Πάντα Όλα — η οικογενειακή εφαρμογή by Bourneles Industries: ημερολόγιο, υπενθυμίσεις, οικογένεια, αγώνες, ειδήσεις και παιχνίδια.">
+<meta name="author" content="Bourneles Industries">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<div id="splash" class="splash" role="img" aria-label="Τα Πάντα Όλα, by Bourneles Industries">
+  <div class="splash-rings" aria-hidden="true"><span></span><span></span><span></span></div>
+  <img src="icon.svg" alt="" class="splash-icon">
+  <div class="splash-name">Τα Πάντα Όλα</div>
+  <div class="splash-tag">Η μέρα σου. Η οικογένειά σου. Όλα εδώ.</div>
+  <div class="splash-brand">by <strong>Bourneles Industries</strong></div>
+</div>
 <div id="lock" class="lock hidden">
   <div class="lock-card">
     <img src="icon.svg" alt="" class="lock-icon">
     <h1>Τα Πάντα Όλα</h1>
+    <p class="lock-brand">by Bourneles Industries</p>
     <p>Βάλε το PIN σου για να ανοίξεις την εφαρμογή.</p>
     <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" maxlength="12">
     <button id="pinUnlock" class="btn primary big">Ξεκλείδωμα</button>

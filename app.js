@@ -1,7 +1,8 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 14;
+const APP_VERSION = 15;
+const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -125,11 +126,11 @@ const DEFAULT_STATE = {
   items: [], habits: [], habitLogs: {}, goals: [], expenses: [], shopping: [],
   birthdays: [], journal: {}, photos: {}, countdowns: [], bills: [], docs: [],
   tickets: [], customPhrases: [], savedPhrases: [], phraseIndex: null,
-  newsTopics: [], usage: {}, instagram: [], family: { code: '', name: '', msgs: [], lastSeen: 0 }, feed: { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {} },
+  newsTopics: [], usage: {}, instagram: [], games: { memoryBest: null, reflexBest: null, plays: 0 }, family: { code: '', name: '', msgs: [], lastSeen: 0 }, feed: { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {} },
   settings: {
     pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
-    birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0
+    birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0, welcomeSeen: false
   },
   cache: { weather: null, marine: null, matches: null, standings: null, news: {}, ts: {} }
 };
@@ -145,6 +146,7 @@ function loadState() {
     merged.cache = Object.assign({ weather: null, marine: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
     if (!merged.usage || typeof merged.usage !== 'object') merged.usage = {};
     if (!Array.isArray(merged.instagram)) merged.instagram = [];
+    if (!merged.games || typeof merged.games !== 'object') merged.games = { memoryBest: null, reflexBest: null, plays: 0 };
     if (!merged.family || typeof merged.family !== 'object') merged.family = { code: '', name: '', msgs: [], lastSeen: 0 };
     if (!Array.isArray(merged.family.msgs)) merged.family.msgs = [];
     if (!merged.feed || typeof merged.feed !== 'object') merged.feed = { liked: {}, catScore: {}, hidden: [] };
@@ -367,10 +369,14 @@ const TITLES = {
   settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], sync: ['Συγχρονισμός με τον Μπάντι', 'Αντιγραφή και εισαγωγή δεδομένων'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή'],
   instagram: ['📸 Instagram', '@geo_.bour · followers και stories'],
   feed: ['✨ Για σένα', 'Το προσωπικό σου feed'],
-  family: ['👨‍👩‍👦‍👦 Οικογένεια', 'Τσατ και κοινή πτέρυγα']
+  family: ['👨‍👩‍👦‍👦 Οικογένεια', 'Τσατ και κοινή πτέρυγα'],
+  games: ['🎮 Παιχνίδια', 'Μνήμη, αντίδραση και οικογενειακό σκορ'],
+  about: ['ℹ️ Σχετικά', 'Τα Πάντα Όλα · by Bourneles Industries']
 };
 const SECTIONS = {
   family: ['👨‍👩‍👦‍👦','Οικογένεια','Τσατ, κοινό ημερολόγιο, κοινά ψώνια με γονείς και αδερφό','c-pink'],
+  games: ['🎮','Παιχνίδια','Μνήμη και αντίδραση — ποιος της οικογένειας είναι ο καλύτερος;','c-purple'],
+  about: ['ℹ️','Σχετικά','Τα Πάντα Όλα · by Bourneles Industries','c-slate'],
   feed: ['✨','Για σένα','Fun facts, φράσεις βιβλίων, νέα και ό,τι αγαπάς','c-purple'],
   reminder: ['🔔','Υπενθύμιση','Γράψε τι και πότε, και θα σου το θυμίσω','c-teal'],
   briefing: ['☀','Πρωινή σύνοψη','Η μέρα σου με μια ματιά','c-amber'],
@@ -624,11 +630,12 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 14</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 15</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">👨‍👩‍👦‍👦 <strong>Οικογένεια!</strong> Φέρε τους γονείς σου και τον αδερφό σου στην εφαρμογή: ' +
-    'οικογενειακό <strong>τσατ</strong> με φωτογραφίες, βίντεο και αρχεία, <strong>κοινή πτέρυγα</strong> με ανακοινώσεις, κοινό ημερολόγιο, γενέθλια και κοινά ψώνια. ' +
-    'Τα προσωπικά του καθενός μένουν μόνο στο κινητό του. Πάτα <strong>Οικογένεια</strong> στην αρχική και στείλε την πρόσκληση!</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🎮 <strong>Παιχνίδια!</strong> Μνήμη και Αντίδραση, με οικογενειακό πίνακα σκορ. ' +
+    'Νέα <strong>επαγγελματική εμφάνιση</strong>, animation στο άνοιγμα και υπογραφή: ' +
+    '<strong>Τα Πάντα Όλα · by Bourneles Industries</strong>. ' +
+    'Πάτα <strong>🎮 Παιχνίδια</strong> στην αρχική και προκάλεσε την οικογένεια!</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -648,13 +655,18 @@ VIEWS.home = () => {
     '<br><span class="muted small">Fun facts · φράσεις βιβλίων · νέα · ό,τι αγαπάς</span></span>' +
     '<span class="chev">›</span></button>' +
   famHomeEntryHTML() +
+  '<button class="card feed-entry games-entry" data-nav-go="games"><span class="feed-entry-ic games-ic">🎮</span>' +
+    '<span class="grow" style="text-align:left"><strong>Παιχνίδια</strong>' +
+    '<br><span class="muted small">Μνήμη · Αντίδραση · οικογενειακό σκορ</span></span>' +
+    '<span class="chev">›</span></button>' +
   backupCardHTML() +
   '<button class="weather-strip" data-nav-go="weather"><span class="weather-ic">☀</span><span class="grow">' + weatherSummaryHTML() + '</span><span class="chev">›</span></button>' +
   '<div class="card next-match"><div class="row"><h3 class="grow">Επόμενος αγώνας Παναθηναϊκού ' + countdownChip(nm) + '</h3>' +
     '<button class="btn small-btn" data-nav-go="matches">Όλοι</button></div><div>' + matchBody + '</div></div>' +
   '<div class="grid">' + menu.map((m) =>
     '<button class="menu-btn ' + m[3] + '" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] +
-    (m[4] ? '<span class="badge">' + m[4] + '</span>' : '') + '</button>').join('') + '</div>';
+    (m[4] ? '<span class="badge">' + m[4] + '</span>' : '') + '</button>').join('') + '</div>' +
+  '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + ' · έκδοση ' + APP_VERSION + '</p>';
 };
 
 
@@ -1899,9 +1911,10 @@ VIEWS.more = () => {
   const groups = [
     ['Οικογένεια', ['family']],
     ['Η μέρα μου', ['feed','briefing','journal','instagram','habits','people','countdowns','weather','reminder']],
+    ['Διασκέδαση', ['games']],
     ['Χρήματα & ψώνια', ['money','shopping']],
     ['Αγώνες & έξοδος', ['tickets','docs']],
-    ['Εργαλεία', ['search','review','sync','settings','install']]
+    ['Εργαλεία', ['search','review','sync','settings','install','about']]
   ];
   const hubBtn = (r) => '<button class="hub-item" data-nav-go="' + r + '">' +
     '<span class="hub-ic ' + SECTIONS[r][3] + '">' + SECTIONS[r][0] + '</span>' +
@@ -1910,7 +1923,7 @@ VIEWS.more = () => {
   return groups.map((g) =>
     '<div class="hub-group"><h3 class="hub-title">' + g[0] + '</h3>' +
     '<div class="card hub-card">' + g[1].map(hubBtn).join('') + '</div></div>').join('') +
-    '<p class="muted small" style="text-align:center">Στην αρχική μένουν μόνο τα καθημερινά: Αγώνες, Ημερολόγιο, Στόχοι, Υπενθυμίσεις & λίστες, Ειδήσεις.</p>';
+    '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + ' · έκδοση ' + APP_VERSION + '</p>';
 };
 
 /* ---------- Sync with Μπάντι (free: clipboard / share / #mpanti= link) ----------
@@ -2253,7 +2266,8 @@ function famCommonHTML() {
     '<button class="btn primary big" data-act="fam-bday-add" style="margin-top:8px">🎂 Πρόσθεσε κοινά γενέθλια</button>' +
     (bdays.length ? bdays.map((b) => '<div class="item"><div class="grow"><strong>🎂 ' + esc(b.name) + '</strong>' +
       '<br><span class="muted small">' + fmtDate(b.date) + ' · από ' + esc(b.from || '') + '</span></div></div>').join('')
-      : '<p class="muted small">Κανένα κοινό γενέθλιο ακόμα.</p>') + '</div>';
+      : '<p class="muted small">Κανένα κοινό γενέθλιο ακόμα.</p>') + '</div>' +
+    famScoresHTML();
 }
 function famShoppingHTML() {
   const items = famShoppingState();
@@ -2981,9 +2995,12 @@ VIEWS.settings = () => {
     '<p class="muted small">Στείλε σύνοψη των δεδομένων σου στον Μπάντι ή φέρε ό,τι σου ετοιμάσει — δωρεάν, χωρίς λογαριασμό.</p>' +
     '<button class="btn big" data-nav-go="sync">🤖 Άνοιγμα συγχρονισμού</button></div>' +
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>' +
-    '<div class="card"><h3>Έκδοση ' + APP_VERSION + '</h3>' +
-    '<p class="muted small">Τι νέο: ⚡ κάρτα «Για σήμερα» με ό,τι λήγει, 🎂 εύκολα γενέθλια από ημερολόγιο ' +
-    'και στο ημερολόγιο του iPhone κάθε χρόνο, 💾 υπενθύμιση αντιγράφου ασφαλείας κάθε 30 μέρες.</p></div>';
+    '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
+    '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
+    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 🎮 παιχνίδια Μνήμης και Αντίδρασης με οικογενειακό σκορ, ' +
+    'animation ανοίγματος και επαγγελματική εμφάνιση σε όλη την εφαρμογή.</p>' +
+    '<button class="btn big" data-nav-go="about">ℹ️ Σχετικά με την εφαρμογή</button>' +
+    '<button class="btn big" data-act="welcome-show" style="margin-top:8px">👋 Ξενάγηση</button></div>';
 };
 AFTER.settings = () => {
   $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); toast('Αποθηκεύτηκε.'); });
@@ -3194,6 +3211,12 @@ document.addEventListener('click', async (ev) => {
       break;
     }
     case 'feed-reset': { const f = feedState(); S.feed = { liked: {}, catScore: {}, hidden: [], quiz: f.quiz, polls: f.polls }; feedFilter = 'all'; save(); render(); break; }
+    case 'welcome-show': showWelcome(true); break;
+    case 'game-tab': gameTab = id === 'reflex' ? 'reflex' : 'memory'; render(); break;
+    case 'mem-start': memStart(); break;
+    case 'mem-card': memFlip(Number(id)); break;
+    case 'reflex-pad': reflexTap(); break;
+    case 'game-share': await gameShareScore(); break;
     case 'changelog-dismiss': S.settings.changelogSeen = APP_VERSION; save(); render(); break;
     case 'quick-note': openJournal('note'); break;
     case 'polo-news': {
@@ -3746,6 +3769,230 @@ async function ptrRefresh() {
   document.addEventListener('touchcancel', () => { if (!ptrRefreshing) reset(); }, { passive: true });
 })();
 
+
+/* ---------- v15: Παιχνίδια, Σχετικά, ξενάγηση, splash (by Bourneles Industries) ---------- */
+const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
+function gamesState() {
+  if (!S.games || typeof S.games !== 'object') S.games = { memoryBest: null, reflexBest: null, plays: 0 };
+  return S.games;
+}
+let gameTab = 'memory';
+const MEM_FACES = ['☘️','🤽','⚽','🏀','🌊','🎂','📸','🎵'];
+let mem = null; // {deck:[], open:[], matched:[], moves, startedAt, elapsed, done, lock}
+let memTimer = null;
+function memStart() {
+  const deck = MEM_FACES.concat(MEM_FACES)
+    .map((f) => ({ f, r: Math.random() })).sort((x, y) => x.r - y.r).map((x) => x.f);
+  mem = { deck, open: [], matched: [], moves: 0, startedAt: Date.now(), elapsed: 0, done: false, lock: false };
+  gamesState().plays = (gamesState().plays || 0) + 1; save();
+  buzz(15); render();
+}
+function memFlip(i) {
+  if (!mem || mem.done || mem.lock) return;
+  if (mem.matched.includes(i) || mem.open.includes(i)) return;
+  mem.open.push(i); buzz(10);
+  if (mem.open.length === 2) {
+    mem.moves++;
+    const [x, y] = mem.open;
+    if (mem.deck[x] === mem.deck[y]) {
+      mem.matched.push(x, y); mem.open = []; buzz([20, 40, 20]);
+      if (mem.matched.length === mem.deck.length) {
+        mem.done = true;
+        mem.elapsed = Math.round((Date.now() - mem.startedAt) / 1000);
+        const g = gamesState();
+        const score = mem.moves * 100 + mem.elapsed;
+        if (!g.memoryBest || score < g.memoryBest.moves * 100 + g.memoryBest.seconds) {
+          g.memoryBest = { moves: mem.moves, seconds: mem.elapsed };
+        }
+        save(); celebrate('🏆 Μπράβο! ' + mem.moves + ' κινήσεις σε ' + mem.elapsed + ' δευτερόλεπτα!');
+      }
+    } else {
+      mem.lock = true; render();
+      setTimeout(() => { if (mem) { mem.open = []; mem.lock = false; if (route === 'games') render(); } }, 750);
+      return;
+    }
+  }
+  render();
+}
+let reflex = { state: 'idle', timeout: null, startAt: 0, result: null };
+function reflexTap() {
+  if (reflex.state === 'idle' || reflex.state === 'done' || reflex.state === 'early') {
+    reflex.state = 'wait'; reflex.result = null; render();
+    reflex.timeout = setTimeout(() => {
+      reflex.state = 'ready'; reflex.startAt = performance.now(); buzz(25);
+      if (route === 'games') render();
+    }, 1200 + Math.random() * 2800);
+  } else if (reflex.state === 'wait') {
+    clearTimeout(reflex.timeout); reflex.state = 'early'; buzz(60); render();
+  } else if (reflex.state === 'ready') {
+    const ms = Math.round(performance.now() - reflex.startAt);
+    reflex.state = 'done'; reflex.result = ms;
+    const g = gamesState(); g.plays = (g.plays || 0) + 1;
+    if (!g.reflexBest || ms < g.reflexBest) g.reflexBest = ms;
+    save(); buzz([20, 40, 20]);
+    if (ms < 300) celebrate('⚡ Αστραπή! ' + ms + ' ms!');
+    render();
+  }
+}
+function famScores() {
+  return famSharedItems('score').slice().reverse();
+}
+function famScoresHTML() {
+  const scores = famScores().slice(0, 10);
+  return '<div class="card"><h3>🏆 Οικογενειακό σκορ παιχνιδιών</h3>' +
+    (scores.length ? scores.map((s, i) =>
+      '<div class="item"><div class="grow"><strong>' + (i === 0 ? '🥇 ' : '') + esc(s.from || '') + '</strong> · ' + esc(s.label || '') +
+      '<br><span class="muted small">' + famTime(s.ts) + '</span></div></div>').join('')
+      : '<p class="muted small">Κανένα σκορ ακόμα. Παίξε στα 🎮 Παιχνίδια και πάτα «Στείλε το σκορ στην οικογένεια»!</p>') +
+    '<button class="btn big" data-nav-go="games" style="margin-top:8px">🎮 Παίξε τώρα</button></div>';
+}
+async function gameShareScore() {
+  const f = fam();
+  if (!f.code || !f.name) { toast('Μπες πρώτα στην 👨‍👩‍👦‍👦 Οικογένεια για να στείλεις σκορ.'); go('family'); return; }
+  let label = '';
+  if (gameTab === 'memory' && mem && mem.done) label = '🧠 Μνήμη: ' + mem.moves + ' κινήσεις σε ' + mem.elapsed + '″';
+  else if (gameTab === 'reflex' && reflex.state === 'done') label = '⚡ Αντίδραση: ' + reflex.result + ' ms';
+  else { toast('Τελείωσε πρώτα ένα παιχνίδι για να στείλεις σκορ.'); return; }
+  try {
+    await famPublish({ type: 'shared', kind: 'score', id: uid(), from: f.name, game: gameTab, label, ts: Date.now() });
+    toast('🏆 Το σκορ σου μπήκε στην κοινή πτέρυγα!');
+    render();
+  } catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+}
+VIEWS.games = () => {
+  const g = gamesState();
+  const tabs = [['memory', '🧠 Μνήμη'], ['reflex', '⚡ Αντίδραση']];
+  let body = '';
+  if (gameTab === 'memory') {
+    const best = g.memoryBest
+      ? g.memoryBest.moves + ' κινήσεις · ' + g.memoryBest.seconds + '″' : '—';
+    if (!mem) {
+      body = '<div class="card game-card"><div class="game-emoji">🧠</div><h3>Παιχνίδι Μνήμης</h3>' +
+        '<p class="muted">Βρες τα 8 ζευγάρια με όσο λιγότερες κινήσεις και όσο πιο γρήγορα μπορείς. ' +
+        'Ρεκόρ σου: <strong>' + best + '</strong></p>' +
+        '<button class="btn primary big" data-act="mem-start">▶ Ξεκίνα παιχνίδι</button></div>';
+    } else {
+      const secs = mem.done ? mem.elapsed : Math.floor((Date.now() - mem.startedAt) / 1000);
+      body = '<div class="card game-card"><div class="row game-stats">' +
+        '<span>Κινήσεις <strong>' + mem.moves + '</strong></span>' +
+        '<span>Χρόνος <strong id="memTime">' + secs + '″</strong></span>' +
+        '<span>Ρεκόρ <strong>' + best + '</strong></span></div>' +
+        '<div class="mem-grid">' + mem.deck.map((face, i) => {
+          const open = mem.open.includes(i) || mem.matched.includes(i);
+          return '<button class="mem-card' + (open ? ' open' : '') + (mem.matched.includes(i) ? ' matched' : '') +
+            '" data-act="mem-card" data-id="' + i + '" aria-label="Κάρτα ' + (i + 1) + '">' +
+            '<span class="mem-face">' + (open ? face : '✦') + '</span></button>';
+        }).join('') + '</div>' +
+        (mem.done
+          ? '<p class="game-win">🏆 Τέλος! ' + mem.moves + ' κινήσεις σε ' + mem.elapsed + ' δευτερόλεπτα.</p>' +
+            '<button class="btn primary big" data-act="game-share">🏆 Στείλε το σκορ στην οικογένεια</button>' +
+            '<button class="btn big" data-act="mem-start" style="margin-top:8px">↻ Ξαναπαίξε</button>'
+          : '<button class="btn big" data-act="mem-start" style="margin-top:10px">↻ Νέο παιχνίδι</button>') +
+        '</div>';
+    }
+  } else {
+    const pad = reflex.state === 'wait'
+      ? '<button class="reflex-pad wait" data-act="reflex-pad">⏳ Περίμενε το πράσινο…<br><span>Μην πατήσεις ακόμα!</span></button>'
+      : reflex.state === 'ready'
+        ? '<button class="reflex-pad ready" data-act="reflex-pad">⚡ ΠΑΤΑ ΤΩΡΑ!</button>'
+        : reflex.state === 'early'
+          ? '<button class="reflex-pad early" data-act="reflex-pad">😅 Πολύ νωρίς!<br><span>Πάτα για να ξαναδοκιμάσεις</span></button>'
+          : reflex.state === 'done'
+            ? '<button class="reflex-pad done" data-act="reflex-pad">⚡ ' + reflex.result + ' ms<br><span>Πάτα για άλλη προσπάθεια</span></button>'
+            : '<button class="reflex-pad idle" data-act="reflex-pad">⚡ Αντίδραση<br><span>Πάτα για εκκίνηση — μόλις γίνει πράσινο, πάτα όσο πιο γρήγορα μπορείς!</span></button>';
+    body = '<div class="card game-card">' + pad +
+      '<p class="muted small" style="text-align:center">Ρεκόρ σου: <strong>' +
+      (g.reflexBest ? g.reflexBest + ' ms' : '—') + '</strong> · Κάτω από 300 ms είσαι αστραπή!</p>' +
+      (reflex.state === 'done'
+        ? '<button class="btn primary big" data-act="game-share">🏆 Στείλε το σκορ στην οικογένεια</button>' : '') +
+      '</div>';
+  }
+  const scores = (fam().code && fam().name) ? famScoresHTML() : '';
+  return '<div class="card hero game-hero"><div class="hero-label">ΠΑΙΧΝΙΔΙΑ</div>' +
+    '<div class="phrase">🎮 Ποιος της οικογένειας είναι ο καλύτερος;</div>' +
+    '<p style="margin:0">Παίξε, κάνε ρεκόρ και στείλε το σκορ στην κοινή πτέρυγα.</p></div>' +
+    '<div class="chips">' + tabs.map((t) =>
+      '<button class="chip' + (gameTab === t[0] ? ' on' : '') + '" data-act="game-tab" data-id="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
+    body + scores +
+    '<button class="card feed-entry" data-nav-go="feed"><span class="feed-entry-ic">❓</span>' +
+    '<span class="grow" style="text-align:left"><strong>Κουίζ στο «Για σένα»</strong>' +
+    '<br><span class="muted small">Ερωτήσεις με σκορ, μέσα στο feed σου</span></span><span class="chev">›</span></button>' +
+    '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + '</p>';
+};
+AFTER.games = () => {
+  if (memTimer) clearInterval(memTimer);
+  memTimer = setInterval(() => {
+    const el = document.getElementById('memTime');
+    if (!el || route !== 'games' || !mem || mem.done) { clearInterval(memTimer); memTimer = null; return; }
+    el.textContent = Math.floor((Date.now() - mem.startedAt) / 1000) + '″';
+  }, 500);
+};
+VIEWS.about = () => '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon big">' +
+  '<h2>Τα Πάντα Όλα</h2><p class="about-brand">' + BRAND + '</p>' +
+  '<p class="muted">Έκδοση ' + APP_VERSION + '</p>' +
+  '<p>Μία εφαρμογή για όλη τη μέρα και όλη την οικογένεια: ημερολόγιο και υπενθυμίσεις, ' +
+  'οικογενειακό τσατ με φωτογραφίες και βίντεο, κοινή πτέρυγα, αγώνες Παναθηναϊκού, ' +
+  'ειδήσεις από Ελλάδα και κόσμο, καιρός και θάλασσα Βουλιαγμένης, στόχοι, γενέθλια, ' +
+  'προσωπικό feed «Για σένα» και παιχνίδια με οικογενειακό σκορ.</p>' +
+  '<p class="muted small">🔒 Τα προσωπικά δεδομένα του καθενός μένουν μόνο στο κινητό του. ' +
+  'Στην οικογένεια ταξιδεύουν μόνο το τσατ και τα κοινά, με μυστικό κωδικό.</p>' +
+  '<button class="btn primary big" data-act="welcome-show">👋 Ξενάγηση στην εφαρμογή</button>' +
+  '<button class="btn big" data-nav-go="install" style="margin-top:8px">📱 Εγκατάσταση στο iPhone</button></div>' +
+  '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + ' · έκδοση ' + APP_VERSION + '</p>';
+/* Welcome tour: 3 slides for new family members / first open. */
+const WELCOME_SLIDES = [
+  ['👋', 'Καλώς ήρθες στα «Τα Πάντα Όλα»!', 'Η εφαρμογή της οικογένειάς μας, by Bourneles Industries. Όλα όσα χρειάζεσαι, σε ένα μέρος.'],
+  ['👨‍👩‍👦‍👦', 'Οικογένεια & κοινή πτέρυγα', 'Τσατ με φωτογραφίες και βίντεο, κοινό ημερολόγιο, κοινά ψώνια και ανακοινώσεις για όλους.'],
+  ['🔔', 'Τα δικά σου, μόνο δικά σου', 'Υπενθυμίσεις, σημειώσεις, στόχοι και γενέθλια μένουν μόνο στο κινητό σου. Και για διάλειμμα: 🎮 Παιχνίδια!']
+];
+let welcomeStep = 0;
+function showWelcome(force) {
+  if (!force && S.settings.welcomeSeen) return;
+  welcomeStep = 0;
+  let box = document.getElementById('welcomeBox');
+  if (box) box.remove();
+  box = document.createElement('div');
+  box.id = 'welcomeBox'; box.className = 'welcome-box';
+  document.body.appendChild(box);
+  const draw = () => {
+    const s = WELCOME_SLIDES[welcomeStep];
+    const last = welcomeStep === WELCOME_SLIDES.length - 1;
+    box.innerHTML = '<div class="welcome-card"><div class="welcome-emoji">' + s[0] + '</div>' +
+      '<h2>' + s[1] + '</h2><p>' + s[2] + '</p>' +
+      '<div class="welcome-dots">' + WELCOME_SLIDES.map((_, i) =>
+        '<span class="' + (i === welcomeStep ? 'on' : '') + '"></span>').join('') + '</div>' +
+      '<button class="btn primary big" id="welcomeNext">' + (last ? '🚀 Ξεκινάμε!' : 'Επόμενο ›') + '</button>' +
+      (last ? '' : '<button class="fab-cancel" id="welcomeSkip">Παράλειψη</button>') +
+      '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + '</p></div>';
+    document.getElementById('welcomeNext').onclick = () => {
+      if (last) { S.settings.welcomeSeen = true; save(); box.remove(); }
+      else { welcomeStep++; draw(); }
+    };
+    const skip = document.getElementById('welcomeSkip');
+    if (skip) skip.onclick = () => { S.settings.welcomeSeen = true; save(); box.remove(); };
+  };
+  draw();
+}
+function maybeWelcome() {
+  const isNew = !S.settings.welcomeSeen && !(S.settings.changelogSeen > 0) &&
+    !S.items.length && !S.birthdays.length && !Object.keys(S.journal).length;
+  if (isNew) setTimeout(() => showWelcome(false), 1400);
+}
+/* Splash: elegant logo reveal on app open only, tap to skip. */
+function hideSplash() {
+  const sp = document.getElementById('splash');
+  if (!sp) return;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let gone = false;
+  const hide = () => {
+    if (gone) return; gone = true;
+    sp.classList.add('splash-hide');
+    setTimeout(() => sp.remove(), reduced ? 60 : 480);
+  };
+  sp.addEventListener('click', hide);
+  setTimeout(hide, reduced ? 250 : 1250);
+}
+
 /* ---------- Init ---------- */
 function startApp() {
   $('#lock').classList.add('hidden');
@@ -3754,6 +4001,7 @@ function startApp() {
   $('#tabbar').classList.remove('hidden');
   const fab = $('#fab'); if (fab) fab.classList.remove('hidden');
   if (!processFamilyHash() && !processJarvisHash()) go('home');
+  maybeWelcome();
   famConnect();
   fetchWeather(true);
   fetchMarine(true);
@@ -3803,6 +4051,7 @@ if ('serviceWorker' in navigator) {
     if (swReloaded) return; swReloaded = true; window.location.reload();
   });
 }
+hideSplash();
 if (S.settings.pinHash) {
   $('#lock').classList.remove('hidden');
   const tryUnlock = async () => {
