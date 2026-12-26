@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -129,7 +129,7 @@ const DEFAULT_STATE = {
   settings: {
     pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
-    birthdayLeadDays: 3, changelogSeen: 0
+    birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0
   },
   cache: { weather: null, marine: null, matches: null, standings: null, news: {}, ts: {} }
 };
@@ -553,6 +553,51 @@ function todayChipsHTML() {
   return '<div class="today-chips">' + chips.map((c) =>
     '<button class="today-chip" data-nav-go="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>';
 }
+/* Smart "today" priority card (v10): only what needs George now.
+   Shown only when something is actually due; phrase/song/basics stay front. */
+function priorityCardHTML() {
+  const t = todayStr(); const rows = [];
+  sortItems(dueToday()).slice(0, 3).forEach((i) => {
+    const overdue = i.date < t;
+    rows.push('<div class="prio-row"><span class="prio-ic">' + (overdue ? '⏰' : '🔔') + '</span>' +
+      '<span class="grow"><strong>' + esc(i.title) + '</strong><br><span class="muted small">' +
+      (overdue ? 'Έληξε ' + relDay(i.date) : 'Σήμερα' + (i.time ? ' στις ' + esc(i.time) : '')) + '</span></span>' +
+      '<button class="btn small-btn prio-done" data-act="toggle-item" data-id="' + i.id + '">✓ Έγινε</button>' +
+      '<button class="btn small-btn" data-act="postpone-item" data-id="' + i.id + '">Αύριο</button></div>');
+  });
+  S.birthdays.map((b) => ({ b, next: nextBirthday(b) }))
+    .filter((x) => daysBetween(t, x.next) <= S.settings.birthdayLeadDays)
+    .sort((a, b) => a.next.localeCompare(b.next)).slice(0, 2)
+    .forEach((x) => rows.push('<button class="prio-row prio-link" data-nav-go="people"><span class="prio-ic">🎂</span>' +
+      '<span class="grow"><strong>Γενέθλια: ' + esc(x.b.name) + '</strong><br><span class="muted small">' +
+      relDay(x.next) + ' · ' + fmtDateShort(x.next) + '</span></span><span class="chev">›</span></button>'));
+  const nm = nextMatch();
+  if (nm && nm.dateEvent === t) {
+    rows.push('<button class="prio-row prio-link" data-nav-go="matches"><span class="prio-ic">☘️</span>' +
+      '<span class="grow"><strong>Αγώνας Παναθηναϊκού σήμερα!</strong><br><span class="muted small">' +
+      esc(nm.strHomeTeam) + ' – ' + esc(nm.strAwayTeam) + (nm.strTime ? ' · ' + esc(String(nm.strTime).slice(0, 5)) : '') +
+      '</span></span><span class="chev">›</span></button>');
+  }
+  S.bills.filter((b) => !b.paid && b.due && daysBetween(t, b.due) <= 7)
+    .sort((a, b) => a.due.localeCompare(b.due)).slice(0, 2)
+    .forEach((b) => rows.push('<button class="prio-row prio-link" data-nav-go="money"><span class="prio-ic">€</span>' +
+      '<span class="grow"><strong>' + esc(b.name || b.title || 'Λογαριασμός') + '</strong><br><span class="muted small">Λήγει ' +
+      relDay(b.due) + (b.amount ? ' · ' + money(b.amount) : '') + '</span></span><span class="chev">›</span></button>'));
+  if (!rows.length) return '';
+  return '<div class="card priority-card"><h3>⚡ Για σήμερα, George</h3>' + rows.join('') + '</div>';
+}
+function backupCardHTML() {
+  const hasData = S.items.length || S.birthdays.length || Object.keys(S.journal).length ||
+    Object.keys(S.photos).length || S.goals.length || S.habits.length;
+  const last = Number(S.settings.lastBackup) || 0;
+  if (!hasData || (last && Date.now() - last < 30 * 86400000)) return '';
+  return '<div class="card backup-card"><h3>💾 Αντίγραφο ασφαλείας</h3>' +
+    '<p class="small" style="margin:4px 0">' + (last
+      ? 'Το τελευταίο αντίγραφο ήταν πριν ' + Math.floor((Date.now() - last) / 86400000) + ' μέρες. '
+      : 'Δεν έχεις κατεβάσει αντίγραφο ακόμα. ') +
+    'Τα δεδομένα σου ζουν μόνο σε αυτό το κινητό — κράτα ένα αντίγραφο για σιγουριά.</p>' +
+    '<button class="btn primary big" data-act="backup-export">💾 Κατέβασε αντίγραφο τώρα</button></div>';
+}
 VIEWS.home = () => {
   const now = new Date();
   const hour = now.getHours();
@@ -588,10 +633,11 @@ VIEWS.home = () => {
     '<br><span class="muted small">' + goalFmt(activeGoal, activeGoal.current) + ' από ' + goalFmt(activeGoal, activeGoal.target) +
     (activeGoal.date ? ' · ' + relDay(activeGoal.date) : '') + '</span></span><span class="chev">›</span></button>' : '';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 9</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 10</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🎂 <strong>Γενέθλια εύκολα!</strong> Στο <strong>Ημερολόγιο</strong> πάτα τη μέρα και γράψε όνομα — έτοιμο.<br>' +
-    'Στα <strong>Γενέθλια &amp; γιορτές</strong> η ημερομηνία μπαίνει πλέον με απλά πεδία μέρα / μήνας / έτος (το έτος προαιρετικό), χωρίς τον δύσκολο επιλογέα ημερομηνίας.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">⚡ <strong>«Για σήμερα»</strong>: ό,τι λήγει σήμερα (υπενθυμίσεις, γενέθλια, αγώνας, λογαριασμοί) μαζεμένο στην αρχική, με ✓ Έγινε / Αύριο.<br>' +
+    '🎂 <strong>Γενέθλια εύκολα</strong> από το Ημερολόγιο και με απλά πεδία μέρα/μήνας/έτος, και κουμπί για το ημερολόγιο του iPhone κάθε χρόνο.<br>' +
+    '💾 <strong>Υπενθύμιση αντιγράφου</strong> αν περάσουν 30 μέρες χωρίς αντίγραφο ασφαλείας.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -605,6 +651,8 @@ VIEWS.home = () => {
   '</div>' +
   songCardHTML() +
   basicsHTML() +
+  priorityCardHTML() +
+  backupCardHTML() +
   '<button class="weather-strip" data-nav-go="weather"><span class="weather-ic">☀</span><span class="grow">' + weatherSummaryHTML() + '</span><span class="chev">›</span></button>' +
   '<div class="card next-match"><div class="row"><h3 class="grow">Επόμενος αγώνας Παναθηναϊκού ' + countdownChip(nm) + '</h3>' +
     '<button class="btn small-btn" data-nav-go="matches">Όλοι</button></div><div>' + matchBody + '</div>' +
@@ -674,6 +722,35 @@ async function downloadReminderICS(i) {
   a.download = 'ypenthymisi.ics';
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast('📅 Άνοιξε το αρχείο και πάτα «Προσθήκη» για να μπει στο ημερολόγιο του iPhone.');
+}
+async function downloadICS(ics, filename, title) {
+  const file = new File([ics], filename, { type: 'text/calendar' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = filename;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast('📅 Άνοιξε το αρχείο και πάτα «Προσθήκη» για να μπει στο ημερολόγιο του iPhone.');
+}
+function birthdayICS(b) {
+  const start = parseD(nextBirthday(b)); start.setHours(9, 0, 0, 0);
+  const end = new Date(start.getTime() + 30 * 60000);
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ta Panta Ola//EL', 'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    'UID:birthday-' + b.id + '@ta-panta-ola',
+    'DTSTAMP:' + icsStamp(new Date()),
+    'DTSTART:' + icsStamp(start),
+    'DTEND:' + icsStamp(end),
+    'RRULE:FREQ=YEARLY',
+    'SUMMARY:' + icsEscape('🎂 Γενέθλια: ' + b.name),
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape('Αύριο γενέθλια: ' + b.name),
+    'TRIGGER;RELATED=START:-P1D', 'END:VALARM',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape('Σήμερα γενέθλια: ' + b.name),
+    'TRIGGER;RELATED=START:-PT0M', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 }
 let lastSavedReminderId = null;
 
@@ -1757,6 +1834,7 @@ VIEWS.people = () => {
       return '<div class="item"><div class="grow"><div class="title">🎂 ' + esc(x.b.name) +
         (d === 0 ? ' <span class="pill red">Σήμερα!</span>' : d <= S.settings.birthdayLeadDays ? ' <span class="pill amber">' + relDay(x.next) + '</span>' : '') + '</div>' +
         '<div class="muted small">' + fmtDateShort(x.next) + ' · ' + relDay(x.next) + (age ? ' · γίνεται ' + age : '') + '</div></div>' +
+        '<button class="btn small-btn ics-btn" data-act="bday-ics" data-id="' + x.b.id + '">📅 iPhone</button>' +
         '<button class="btn small-btn danger" data-act="bday-del" data-id="' + x.b.id + '">✕</button></div>';
     }).join('') : '<p class="muted">Δεν έχεις βάλει γενέθλια ακόμα.</p>') +
     '<h4 style="margin-top:14px">🎂 Νέα γενέθλια</h4>' +
@@ -1987,7 +2065,8 @@ VIEWS.settings = () => {
       '<button class="btn primary big" data-act="pin-set" style="margin-top:8px">Ενεργοποίηση PIN</button>') + '</div>' +
 
     '<div class="card"><h3>Αντίγραφο ασφαλείας</h3>' +
-    '<p class="muted small">Όλα τα δεδομένα σου ζουν μόνο σε αυτό το κινητό. Κατέβαζε αντίγραφο κάθε τόσο.</p>' +
+    '<p class="muted small">Όλα τα δεδομένα σου ζουν μόνο σε αυτό το κινητό. ' +
+    (S.settings.lastBackup ? 'Τελευταίο αντίγραφο: ' + fmtDate(dstr(new Date(S.settings.lastBackup))) + '.' : 'Δεν έχεις κατεβάσει αντίγραφο ακόμα.') + '</p>' +
     '<button class="btn primary big" data-act="backup-export">Λήψη αντιγράφου (JSON)</button>' +
     '<label>Επαναφορά από αντίγραφο</label><input type="file" id="backupInput" accept="application/json,.json">' +
     '<button class="btn big" data-act="backup-import" style="margin-top:8px">Επαναφορά</button></div>' +
@@ -1997,9 +2076,8 @@ VIEWS.settings = () => {
     '<button class="btn big" data-nav-go="sync">🤖 Άνοιγμα συγχρονισμού</button></div>' +
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>' +
     '<div class="card"><h3>Έκδοση ' + APP_VERSION + '</h3>' +
-    '<p class="muted small">Τι νέο: 📸 ενότητα Instagram με γράφημα followers/stories, 🕰️ «Σαν σήμερα» στην αρχική, ' +
-    '🌊 θερμοκρασία θάλασσας και κύματα για τη Βουλιαγμένη, 🎙️ φωνητική σημείωση με μικρόφωνο, ' +
-    '🤖 και ο συγχρονισμός μετονομάστηκε σε «Συγχρονισμός με τον Μπάντι».</p></div>';
+    '<p class="muted small">Τι νέο: ⚡ κάρτα «Για σήμερα» με ό,τι λήγει, 🎂 εύκολα γενέθλια από ημερολόγιο ' +
+    'και στο ημερολόγιο του iPhone κάθε χρόνο, 💾 υπενθύμιση αντιγράφου ασφαλείας κάθε 30 μέρες.</p></div>';
 };
 AFTER.settings = () => {
   $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); toast('Αποθηκεύτηκε.'); });
@@ -2325,6 +2403,11 @@ document.addEventListener('click', async (ev) => {
       addBirthday(val('calBdayName'), sel.getDate(), sel.getMonth() + 1, val('calBdayYear'));
       break;
     }
+    case 'bday-ics': {
+      const b = S.birthdays.find((x) => x.id === id);
+      if (b) await downloadICS(birthdayICS(b), 'genethlia.ics', 'Γενέθλια: ' + b.name);
+      break;
+    }
     case 'bday-del': S.birthdays = S.birthdays.filter((x) => x.id !== id); save(); render(); break;
     case 'habit-add': case 'habit-suggest': {
       const title = act === 'habit-suggest' ? el.dataset.title : val('habitTitle');
@@ -2493,12 +2576,14 @@ document.addEventListener('click', async (ev) => {
     }
     case 'jarvis-result-close': lastJarvisImport = null; render(); break;
     case 'backup-export': {
+      S.settings.lastBackup = Date.now(); save();
       const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'ta-panta-ola-backup-' + todayStr() + '.json';
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      toast('Το αντίγραφο κατέβηκε.');
+      toast('💾 Το αντίγραφο κατέβηκε. Επόμενη υπενθύμιση σε 30 μέρες.');
+      render();
       break;
     }
     case 'backup-import': {
