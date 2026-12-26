@@ -271,3 +271,6 @@ Apple Calendar, το iPhone ειδοποιεί ακόμα κι αν η εφαρ�
 
 ## Έκδοση 25
 - DM ανά μέλος: λίστα συνομιλιών, ιδιωτικό topic ανά ζευγάρι, unread badges.
+
+## Έκδοση 26
+- Web Push (VAPID/PushManager/SW push handler) + Cloudflare Worker relay στο worker/ (χρειάζεται δωρεάν deploy, οδηγίες worker/README.md).

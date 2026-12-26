@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'ta-panta-ola-v25';
+const CACHE = 'ta-panta-ola-v26';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -37,4 +37,14 @@ self.addEventListener('notificationclick', (event) => {
     if (list.length) return list[0].focus();
     return clients.openWindow('./');
   }));
+});
+
+self.addEventListener('push', (event) => {
+  let d = { title: 'Τα Πάντα Όλα', body: 'Νέο μήνυμα από την οικογένεια' };
+  try { d = Object.assign(d, event.data.json()); } catch (e) {}
+  const opts = { body: d.body, icon: 'icon.svg', badge: 'icon.svg',
+    tag: d.sos ? 'sos' : 'family', renotify: true,
+    vibrate: d.sos ? [600,200,600,200,600,200,600] : [200,100,200],
+    requireInteraction: !!d.sos, data: { sos: !!d.sos, from: d.from || '' } };
+  event.waitUntil(self.registration.showNotification(d.title, opts));
 });

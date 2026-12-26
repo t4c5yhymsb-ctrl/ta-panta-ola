@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 25;
+const APP_VERSION = 26;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -655,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 25</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 26</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">💬 <strong>Προσωπικά μηνύματα</strong> σε κάθε μέλος ξεχωριστά, σαν Instagram — πάτα Τσατ.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🆘 <strong>SOS και μηνύματα με κλειστή εφαρμογή</strong> — Οικογένεια → Ειδοποιήσεις → Ενεργοποίηση.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2316,6 +2316,32 @@ async function famAnnounceProfile() {
   try { await famPublish({ type: 'profile', id: uid(), from: f.name,
     phone: (f.phones && f.phones[f.name]) || '', ts: Date.now() }); } catch (e) {}
 }
+const VAPID_PUBLIC = 'BPJIYSwhKfKidmmR5Mr5_eOMxz-FPMNhpIGSFS8mxWZoi_dMYN-mtTrCiXtOwnnDOQ1JnD-2U2ZalyaUQnlOeTQ';
+async function enableWebPush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    toast('🔕 Αυτό το κινητό/πρόγραμμα δεν υποστηρίζει push. Βάλε την εφαρμογή στην αρχική οθόνη πρώτα (iPhone: Share → Add to Home Screen).'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('🔕 Δεν δόθηκε άδεια ειδοποιήσεων.'); return; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const key = Uint8Array.from(atob(VAPID_PUBLIC.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    S.settings.pushSub = sub.toJSON(); save();
+    const server = (S.settings.pushServer || '').replace(/\/$/, '');
+    if (server && fam().code) {
+      const r = await fetch(server + '/subscribe', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ family: await famTopicFor(fam().code), sub: sub.toJSON() }) });
+      toast(r.ok ? '✅ Ειδοποιήσεις κλειστής εφαρμογής ενεργές!' : '⚠️ Η εγγραφή δεν έφτασε στον server. Έλεγξε τη διεύθυνση.');
+    } else toast('✅ Εγγραφή push έγινε! Μένει να μπει η διεύθυνση push server (Οικογένεια → Ειδοποιήσεις).');
+  } catch (e) { toast('⚠️ Δεν ενεργοποιήθηκε το push: ' + e.message); }
+  render();
+}
+async function pushNotifyFamily(title, body, sos) {
+  const server = (S.settings.pushServer || '').replace(/\/$/, '');
+  if (!server || !fam().code) return;
+  try { await fetch(server + '/notify', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ family: await famTopicFor(fam().code), title, body, sos: !!sos, from: fam().name }) }); } catch (e) {}
+}
 let chatConv = 'list'; // 'list' | 'group' | member name (DM)
 async function famDMTopic(peer) {
   const pair = [fam().name, peer].sort().join('|');
@@ -2490,6 +2516,8 @@ async function famPublish(obj) {
   const results = await Promise.allSettled([famMqttPublish(clean), famNtfyPublish(clean)]);
   if (!results.some((r) => r.status === 'fulfilled')) throw new Error('send-failed');
   famAlertPublish(clean);
+  if (clean.type === 'sos') pushNotifyFamily('🆘 SOS από ' + (clean.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true);
+  else if (clean.type === 'chat' && !clean.dm) pushNotifyFamily('💬 ' + (clean.from || 'Οικογένεια'), String(clean.text || 'Συνημμένο').slice(0, 120), false);
   famMerge([clean]);
 }
 async function famPoll(silent) {
@@ -2742,6 +2770,10 @@ VIEWS.family = () => {
     body +
     '<div class="card"><h3>🔔 Ειδοποιήσεις</h3>' +
     '<button class="btn big primary" data-act="fam-notif-test">🔔 Δοκίμασε ειδοποίηση</button>' +
+    '<button class="btn big primary" data-act="push-enable" style="margin-top:8px">🔔 Ενεργοποίηση ειδοποιήσεων κλειστής εφαρμογής</button>' +
+    '<label>Διεύθυνση push server (μία φορά, από τον George)</label>' +
+    '<input id="pushServerInput" placeholder="https://...workers.dev" value="' + esc(S.settings.pushServer || '') + '">' +
+    '<button class="btn big" data-act="push-server-save" style="margin-top:8px">💾 Αποθήκευση διεύθυνσης</button>' +
     '<p class="muted small">Με την εφαρμογή ανοιχτή ή στο παρασκήνιο, τα μηνύματα και το SOS χτυπάνε εδώ. ' +
     'Με <strong>κλειστή</strong> εφαρμογή, το κινητό δεν αφήνει ιστοσελίδα να χτυπήσει μόνη της. ' +
     'Η δωρεάν λύση: βάλε την εφαρμογή <strong>ntfy</strong> (App Store / Play Store), άνοιξέ την, πάτα <strong>+</strong> και επικόλλησε το μυστικό κανάλι της οικογένειας. ' +
@@ -4353,6 +4385,10 @@ document.addEventListener('click', async (ev) => {
       if (!famTopic && fam().code) famTopic = await famTopicFor(fam().code);
       if (navigator.clipboard && famTopic) { await navigator.clipboard.writeText(famTopic + '-alerts'); toast('📋 Το μυστικό κανάλι αντιγράφηκε! Μην το μοιραστείς έξω από την οικογένεια.'); }
       break; }
+    case 'push-enable': await enableWebPush(); break;
+    case 'push-server-save': {
+      S.settings.pushServer = val('pushServerInput').trim(); save();
+      toast('💾 Αποθηκεύτηκε! Τώρα πάτα «Ενεργοποίηση ειδοποιήσεων».'); render(); break; }
     case 'fam-test-push': {
       await famAlertPublish({ type: 'chat', from: fam().name || 'Τα Πάντα Όλα', text: 'Δοκιμή ειδοποίησης με κλειστή εφαρμογή 🔔 Αν το βλέπεις από το ntfy, δουλεύει!' });
       toast('📨 Στάλθηκε δοκιμή! Αν έχεις βάλει το ntfy, θα χτυπήσει σε όλους.');
