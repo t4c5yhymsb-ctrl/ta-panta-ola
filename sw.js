@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'ta-panta-ola-v44';
+const CACHE = 'ta-panta-ola-v45';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -35,7 +35,7 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(clients.matchAll({ type: 'window' }).then((list) => {
     if (list.length) return list[0].focus();
-    return clients.openWindow('./');
+    return clients.openWindow('./#chat');
   }));
 });
 

@@ -661,3 +661,7 @@ body[data-route="chat"] .fab{display:none}
 .chat-composer .fam-attach,.chat-composer .fam-send{flex:none;min-width:46px;min-height:46px;border-radius:50%;padding:0}
 .conv-row{display:flex;gap:12px;align-items:center;width:100%;text-align:left}
 .toast{bottom:calc(140px + env(safe-area-inset-bottom))}
+
+/* v45 audit polish */
+.check{flex-basis:40px;width:40px;height:40px}
+body[data-route="search"] .fab,body[data-route="journal"] .fab{display:none}

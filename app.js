@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 44;
+const APP_VERSION = 45;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -10,7 +10,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const pad = (n) => String(n).padStart(2, '0');
 const dstr = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const todayStr = () => dstr(new Date());
-const parseD = (s) => { const p = String(s || '').split('-').map(Number); return p.length === 3 ? new Date(p[0], p[1] - 1, p[2]) : null; };
+const parseD = (s) => { const p = String(s || '').split('-').map(Number); if(p.length!==3||p.some((x)=>!isFinite(x))) return null; const d=new Date(p[0],p[1]-1,p[2]); return (d.getFullYear()===p[0]&&d.getMonth()===p[1]-1&&d.getDate()===p[2])?d:null; };
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const daysBetween = (a, b) => Math.round((parseD(b) - parseD(a)) / 86400000);
 const MONTHS = ['Ιανουάριος','Φεβρουάριος','Μάρτιος','Απρίλιος','Μάιος','Ιούνιος','Ιούλιος','Αύγουστος','Σεπτέμβριος','Οκτώβριος','Νοέμβριος','Δεκέμβριος'];
@@ -162,20 +162,24 @@ function loadState() {
     if (!merged.feedProfiles || typeof merged.feedProfiles !== 'object') merged.feedProfiles = {};
     // v18 privacy: Instagram handle is per-person/device. Only a device that
     // already has tracker entries (George's) keeps his handle; new members start empty.
-    if (!merged.settings.igHandle && Array.isArray(merged.instagram) && merged.instagram.length) merged.settings.igHandle = 'geo_.bour';
+    // v45: no hardcoded personal defaults for any member.
     // v19 personalization: existing devices keep their settings/data;
     // only brand-new installs get neutral defaults + setup wizard.
     const hasExisting = (merged.items||[]).length || (merged.instagram||[]).length ||
       (merged.family && merged.family.name) || merged.settings.welcomeSeen;
     if (hasExisting && !merged.settings.setupDone) {
       merged.settings.setupDone = true;
-      if (!merged.settings.team) merged.settings.team = 'Παναθηναϊκός';
+      // team stays as the member chose it (may be empty)
     }
+    ['items','habits','goals','expenses','shopping','birthdays','countdowns','bills','docs','tickets','customPhrases','savedPhrases','newsTopics'].forEach((k)=>{ if(!Array.isArray(merged[k])) merged[k]=[]; });
+    if(!merged.journal||typeof merged.journal!=='object'||Array.isArray(merged.journal)) merged.journal={};
+    if(!merged.photos||typeof merged.photos!=='object'||Array.isArray(merged.photos)) merged.photos={};
+    if(!merged.habitLogs||typeof merged.habitLogs!=='object') merged.habitLogs={};
     return merged;
-  } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_STATE)); }
+  } catch (e) { try{ const raw=localStorage.getItem(LS_KEY); if(raw) localStorage.setItem(LS_KEY+'-corrupt-backup',raw); }catch(_){} return JSON.parse(JSON.stringify(DEFAULT_STATE)); }
 }
 let _saveT=null;
-function saveNow(){ clearTimeout(_saveT); _saveT=null; try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { toast('Δεν χωράει άλλο στο κινητό — κάνε αντίγραφο ασφαλείας.'); } }
+function saveNow(){ clearTimeout(_saveT); _saveT=null; try { localStorage.setItem(LS_KEY, JSON.stringify(S)); return true; } catch (e) { toast('Δεν χωράει άλλο στο κινητό — κάνε αντίγραφο ασφαλείας.'); return false; } }
 function save() { if(_saveT) return; _saveT=setTimeout(saveNow,250); }
 window.addEventListener('scroll',()=>{ window._scrolling=true; clearTimeout(window._scrollT); window._scrollT=setTimeout(()=>{window._scrolling=false;},180); },{passive:true});
 window.addEventListener('pagehide',()=>{ if(_saveT) saveNow(); });
@@ -301,8 +305,8 @@ function nameDaysOn(dateStr) {
   const movable = { '-8': 'Λάζαρος', '-7': 'Βάιος, Βαΐα, Δάφνη', '1': 'Αναστάσιος, Αναστασία, Λάμπρος, Λαμπρινή, Πασχάλης, Πασχαλία', '5': 'Ζωή, Ζωής, Πηγή', '39': 'Αναλήψεως', '50': 'Τριάδα, Κορίνα' };
   if (movable[off]) out.push(movable[off]);
   // St George moves to Easter Monday when 23/4 falls in Lent/Holy Week
-  if (dateStr.slice(5) === '04-23' && d < easter) out.length = 0;
-  if (off === 1 && parseD(d.getFullYear() + '-04-23') < easter) out.push('Γιώργος, Γεώργιος, Γεωργία');
+  if (dateStr.slice(5) === '04-23' && d <= easter) out.length = 0;
+  if (off === 1 && parseD(d.getFullYear() + '-04-23') <= easter) out.push('Γιώργος, Γεώργιος, Γεωργία');
   return out.join(' · ');
 }
 
@@ -354,7 +358,7 @@ const SONGS = [
 const dayOfYear = (d) => Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
 function phraseOfDay() {
   const all = PHRASES.concat(S.customPhrases);
-  if (S.phraseIndex != null && all[S.phraseIndex]) return all[S.phraseIndex];
+  if (S.phraseIndex != null && S.phraseDate === todayStr() && all[S.phraseIndex]) return all[S.phraseIndex];
   return all[dayOfYear(new Date()) % all.length];
 }
 let songOverride = null;
@@ -384,7 +388,7 @@ const TITLES = {
   chat: ['💬 Τσατ', 'Η οικογένεια'],
   games: ['🎮 Παιχνίδια', 'Μνήμη, αντίδραση και οικογενειακό σκορ'],
   about: ['ℹ️ Σχετικά', 'Τα Πάντα Όλα · by Bourneles Industries'],
-  thread: ['💬 Σχόλια', 'Συζήτηση οικογένειας']
+  thread: ['💬 Σχόλια', 'Συζήτηση οικογένειας'], mpanti: ['🤖 Μπάντι', 'Ρώτα με ό,τι χρειάζεσαι']
 };
 const SECTIONS = {
   family: ['👨‍👩‍👦‍👦','Οικογένεια','Κοινό ημερολόγιο, κοινά ψώνια, κωδικός και μέλη','c-pink'],
@@ -429,7 +433,7 @@ function go(r, arg) {
   trackUsage(r);
   const t = TITLES[r] || TITLES.home;
   $('#pageTitle').textContent = t[0]; $('#pageSub').textContent = t[1];
-  $('#backBtn').classList.toggle('hidden', ['home','chat','calendar','matches','more'].includes(r));
+  $('#backBtn').classList.toggle('hidden', ['home','chat','calendar','feed','more'].includes(r));
   $$('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.nav === r));
   window.scrollTo(0, 0);
   render(true);
@@ -494,11 +498,9 @@ function sortItems(list) {
     String(a.time || '').localeCompare(String(b.time || '')));
 }
 function nextBirthday(b) {
-  const now = new Date(); const t = todayStr();
-  let y = now.getFullYear();
-  let cand = y + '-' + b.date.slice(5);
-  if (cand < t) cand = (y + 1) + '-' + b.date.slice(5);
-  return cand;
+  const t = todayStr(); let y = new Date().getFullYear();
+  const mk=(yy)=>{ let md=b.date.slice(5); if(md==='02-29' && !((yy%4===0&&yy%100!==0)||yy%400===0)) md='02-28'; return yy+'-'+md; };
+  let cand = mk(y); if (cand < t) cand = mk(y+1); return cand;
 }
 /* Sea conditions (Open-Meteo Marine): water temperature + waves for the
    current hour. Returns null when there is no usable cached data. */
@@ -544,14 +546,17 @@ function nextMatch() {
   const seen = {};
   const all = [].concat(m.footballNext || [], m.basketNext || [], m.euroNext || [], m.volleyNext || [], m.poloNext || [])
     .filter((e) => { const k = e.idEvent || (e.dateEvent + e.strHomeTeam + e.strAwayTeam); if (seen[k]) return false; seen[k] = 1; return true; });
-  all.sort((a, b) => String(a.dateEvent + a.strTime).localeCompare(String(b.dateEvent + b.strTime)));
-  return all.find((e) => e.dateEvent >= todayStr()) || all[0] || null;
+  all.sort((a, b) => String(a.strTimestamp||a.dateEvent).localeCompare(String(b.strTimestamp||b.dateEvent)));
+  return all.find((e) => { const t=eventTime(e); return t && t.getTime() > Date.now()-3*3600000 && !/finished|ft|aet/i.test(String(e.strStatus||'')); }) || null;
 }
+function eventTime(e){ if(!e) return null; if(e.strTimestamp){ const d=new Date(String(e.strTimestamp).replace(' ','T')+'Z'); if(isFinite(d)) return d; } if(e.dateEvent){ const d=parseD(e.dateEvent); if(d){ const p=String(e.strTime||'').split(':').map(Number); d.setHours(isFinite(p[0])?p[0]:12,isFinite(p[1])?p[1]:0); return d; } } return null; }
+function eventLocal(e){ const d=eventTime(e); if(!d) return {date:e?e.dateEvent:'',time:''}; return {date:dstr(d),time:pad(d.getHours())+':'+pad(d.getMinutes())}; }
 function matchLine(e) {
   if (!e) return '<span class="muted">Δεν φορτώθηκαν αγώνες ακόμα.</span>';
   const score = (e.intHomeScore != null && e.intHomeScore !== '') ? ' <strong>' + esc(e.intHomeScore) + '–' + esc(e.intAwayScore) + '</strong>' : '';
+  const loc=eventLocal(e);
   return esc(e.strHomeTeam) + ' – ' + esc(e.strAwayTeam) + score +
-    '<div class="muted small">' + esc(e.strLeague || '') + ' · ' + fmtDateShort(e.dateEvent) + (e.strTime ? ' ' + esc(String(e.strTime).slice(0, 5)) : '') + ' · ' + relDay(e.dateEvent) + '</div>';
+    '<div class="muted small">' + esc(e.strLeague || '') + ' · ' + fmtDateShort(loc.date) + (loc.time ? ' ' + loc.time : '') + ' · ' + relDay(loc.date) + '</div>';
 }
 
 const badgeImg = (url, cls) => url ? '<img class="badge-img' + (cls ? ' ' + cls : '') + '" src="' + esc(url) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
@@ -655,7 +660,7 @@ function backupCardHTML() {
 VIEWS.home = () => {
   const now = new Date();
   const hour = now.getHours();
-  const greeting = hour < 12 ? 'Καλημέρα' : hour < 19 ? 'Καλησπέρα' : 'Καληνύχτα';
+  const greeting = hour < 12 ? 'Καλημέρα' : hour < 17 ? 'Καλημέρα' : hour < 22 ? 'Καλησπέρα' : 'Καληνύχτα';
   const nm = nextMatch();
   const menu = HOME_ESSENTIALS.map((r) => [r, SECTIONS[r][0], SECTIONS[r][1], SECTIONS[r][3],
     r === 'lists' ? pendingItems().length : 0])
@@ -665,12 +670,12 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 43</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 45</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">⚡ <strong>Μηνύματα αστραπή</strong> — φαίνονται αμέσως και φεύγουν από το ταχύτερο κανάλι, χωρίς αναμονή. 🔍 Έλεγχος οικογένειας στην Οικογένεια για μέλη/ειδοποιήσεις/SOS.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🔍 <strong>Πλήρης έλεγχος όλων των λειτουργιών</strong> — διορθώθηκαν ιδιωτικότητα DM, ώρες αγώνων, βαθμολογίες, υπενθυμίσεις, ημερολόγιο, άλμπουμ και πολλά άλλα.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
-    '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
+     '<div class="hero-date">' + greeting + (myName() ? ', ' + esc(myName()) : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
     (holidayOn(todayStr()) ? ' · ' + esc(holidayOn(todayStr())) : '') + '</div>' +
     '<div class="hero-label">ΦΡΑΣΗ ΤΗΣ ΗΜΕΡΑΣ</div>' +
     '<div class="phrase">«' + esc(phraseOfDay()) + '»</div>' +
@@ -684,6 +689,8 @@ VIEWS.home = () => {
   priorityCardHTML() +
   backupCardHTML() +
   '<button class="weather-strip" data-nav-go="weather"><span class="weather-ic">☀</span><span class="grow">' + weatherSummaryHTML() + '</span><span class="chev">›</span></button>' +
+  (nm ? '<button class="card next-match" data-nav-go="matches" style="width:100%;text-align:left"><h3>☘️ Επόμενος αγώνας</h3>' + matchBody + '</button>' : '') +
+  (S.savedPhrases.length ? '<div class="card"><h3>💾 Αποθηκευμένες φράσεις</h3>' + S.savedPhrases.slice(-5).reverse().map((x)=>'<p class="small">«'+esc(x)+'»</p>').join('') + '</div>' : '') +
   '<p class="brand-footer">Τα Πάντα Όλα · made by George Bourneles · έκδοση ' + APP_VERSION + '</p>';
 };
 
@@ -699,7 +706,7 @@ function reminderWhen(i) {
   const d = parseD(i.date);
   if (!d) return null;
   const parts = String(i.time || '09:00').split(':').map(Number);
-  d.setHours(parts[0] || 9, parts[1] || 0, 0, 0);
+  d.setHours(isFinite(parts[0]) ? parts[0] : 9, isFinite(parts[1]) ? parts[1] : 0, 0, 0);
   return d;
 }
 function reminderICS(i) {
@@ -776,7 +783,7 @@ function basicsHTML() {
     '<button class="basic-btn b-note" data-act="open-note"><span class="basic-ic">✎</span>Σημείωση ημέρας' +
       (note && note.text ? '<span class="basic-done">✓ γράφτηκε</span>' : '') + '</button>' +
     '<button class="basic-btn b-photo" data-act="open-photo">' +
-      (photo ? '<img class="basic-thumb" src="' + photo.data + '" alt="">' : '<span class="basic-ic">📷</span>') +
+      (photo ? '<img class="basic-thumb" src="' + esc(photo.data) + '" alt="">' : '<span class="basic-ic">📷</span>') +
       'Φωτογραφία ημέρας' + (photo ? '<span class="basic-done">✓ μπήκε</span>' : '') + '</button>' +
     '</div></div>';
 }
@@ -837,7 +844,7 @@ function reminderCheck() {
     const when = parseD(i.date);
     if (!when) return;
     const parts = String(i.time || '09:00').split(':').map(Number);
-    when.setHours(parts[0] || 9, parts[1] || 0, 0, 0);
+    when.setHours(isFinite(parts[0]) ? parts[0] : 9, isFinite(parts[1]) ? parts[1] : 0, 0, 0);
     if (when <= now) {
       i.notifiedAt = Date.now(); changed = true; notifMarkFired('rem-' + i.id, todayStr());
       if ('Notification' in window && Notification.permission === 'granted') notify('🔔 Υπενθύμιση', i.title);
@@ -1126,12 +1133,12 @@ function eventHTML(e) {
     (e.dateEvent === todayStr() && hasScore && !/finished|ft|aet/i.test(String(e.strStatus || '')));
   const paoWon = hasScore && ((/panathinaikos/i.test(e.strHomeTeam) && Number(e.intHomeScore) > Number(e.intAwayScore)) ||
     (/panathinaikos/i.test(e.strAwayTeam) && Number(e.intAwayScore) > Number(e.intHomeScore)));
-  const draw = hasScore && e.intHomeScore === e.intAwayScore;
+  const draw = hasScore && e.intHomeScore === e.intAwayScore; const paoPlays=/panathinaikos/i.test(e.strHomeTeam+' '+e.strAwayTeam); const loc=eventLocal(e);
   return '<div class="match"><div class="teams"><div class="match-teams">' + (live ? '<span class="live-dot"></span>' : '') +
     badgeImg(e.strHomeTeamBadge) + '<span>' + esc(e.strHomeTeam) + ' – ' + esc(e.strAwayTeam) + '</span>' + badgeImg(e.strAwayTeamBadge) +
-    (hasScore ? ' <span class="pill' + (paoWon ? '' : draw ? ' amber' : ' red') + '">' + (paoWon ? 'Νίκη' : draw ? 'Ισοπαλία' : 'Ήττα') + '</span>' : countdownChip(e)) + '</div>' +
-    '<div class="muted small">' + esc(e.strLeague || '') + ' · ' + fmtDateShort(e.dateEvent) +
-    (e.strTime ? ' ' + esc(String(e.strTime).slice(0, 5)) : '') + ' · ' + relDay(e.dateEvent) +
+    (hasScore && paoPlays ? ' <span class="pill' + (paoWon ? '' : draw ? ' amber' : ' red') + '">' + (paoWon ? 'Νίκη' : draw ? 'Ισοπαλία' : 'Ήττα') + '</span>' : hasScore ? '' : countdownChip(e)) + '</div>' +
+    '<div class="muted small">' + esc(e.strLeague || '') + ' · ' + fmtDateShort(loc.date) +
+    (loc.time ? ' ' + loc.time : '') + ' · ' + relDay(loc.date) +
     (e.strVenue ? ' · ' + esc(e.strVenue) : '') + (live ? ' · ΖΩΝΤΑΝΑ' : '') + '</div></div>' +
     (hasScore ? '<div class="score">' + esc(e.intHomeScore) + '–' + esc(e.intAwayScore) + '</div>' : '') + '</div>';
 }
@@ -1150,7 +1157,7 @@ VIEWS.matches = () => {
       const r = /w/i.test(c) ? 'w' : /d/i.test(c) ? 'd' : 'l';
       return '<span class="form-dot ' + r + '">' + (r === 'w' ? 'Ν' : r === 'd' ? 'Ι' : 'Η') + '</span>';
     }).join('') + '</span>' : '—';
-    const slTable = (rows) => '<div class="card"><h3>⚽ Super League</h3>' + (rows && rows.length ?
+    const slTable = (rows) => '<div class="card"><h3>⚽ Super League' + (rows && rows.length && rows.length<10 ? ' — Top '+rows.length : '') + '</h3>' + (rows && rows.length ?
       '<div class="table-wrap"><table><tr><th>#</th><th>Ομάδα</th><th>Αγ</th><th>Ν-Ι-Η</th><th>Φόρμα</th><th>Β</th></tr>' +
       rows.map((r) => '<tr' + (/panathinaikos/i.test(r.strTeam) ? ' class="pao"' : '') + '><td>' + esc(r.intRank) + '</td><td><span class="team-cell">' +
         badgeImg(r.strBadge) + esc(r.strTeam) + '</span></td><td>' + esc(r.intPlayed) + '</td><td>' +
@@ -1165,7 +1172,7 @@ VIEWS.matches = () => {
         badgeImg(r.badge) + esc(r.team) + '</span></td><td>' + esc(r.played) + '</td><td>' +
         esc(r.wins) + '-' + esc(r.losses) + '</td><td><strong>' + esc(r.points) + '</strong></td></tr>').join('') + '</table></div>' +
       (deducted ? '<p class="muted small">Ο Ολυμπιακός έχει -2 βαθμούς από απόφαση.</p>' : '') +
-      '<p class="muted small">Βαθμολογία υπολογισμένη από τα αποτελέσματα της σεζόν (2 βαθμοί η νίκη, 1 η ήττα).</p>'
+       '<p class="muted small">⚠️ Μερική βαθμολογία: η δωρεάν πηγή δίνει μόνο τα πρώτα παιχνίδια της σεζόν, όχι όλη. Υπολογισμένη (2 βαθμοί η νίκη, 1 η ήττα).</p>'
       : emptyState('της Basket League')) + '</div>';
     const euroRows = normalizeBasketRows(st && st.euroLeague);
     const euroTable = '<div class="card"><h3>🏆 EuroLeague</h3>' + (euroRows.length ?
@@ -1173,7 +1180,7 @@ VIEWS.matches = () => {
       euroRows.map((r) => '<tr' + (/panathinaikos/i.test(r.team) ? ' class="pao"' : '') + '><td>' + esc(r.rank) + '</td><td><span class="team-cell">' +
         badgeImg(r.badge) + esc(r.team) + '</span></td><td>' + esc(r.played) + '</td><td>' +
         esc(r.wins) + '-' + esc(r.losses) + '</td><td>' + (r.diff > 0 ? '+' : '') + esc(r.diff != null ? r.diff : '—') + '</td></tr>').join('') + '</table></div>' +
-      '<p class="muted small">Βαθμολογία υπολογισμένη από τα αποτελέσματα της σεζόν (κατάταξη με νίκες, μετά διαφορά πόντων).</p>'
+       '<p class="muted small">⚠️ Μερική βαθμολογία: η δωρεάν πηγή δίνει μόνο τα πρώτα παιχνίδια της σεζόν. Κατάταξη με νίκες, μετά διαφορά πόντων.</p>'
       : emptyState('της EuroLeague')) + '</div>';
     body = slTable(st && st.superLeague) + gblTable + euroTable;
   } else if (matchTab === 'polo') {
@@ -1893,9 +1900,9 @@ async function fetchJSON(url, timeoutMs) {
     const timer = setTimeout(() => ctrl.abort(), timeoutMs || 12000);
     try {
       const res = await fetch(url, { signal: ctrl.signal });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (!res.ok) { const er=new Error('HTTP '+res.status); er.noRetry=res.status>=400&&res.status<500; throw er; }
       return await res.json();
-    } catch (e) { lastErr = e; } finally { clearTimeout(timer); }
+    } catch (e) { lastErr = e; if(e && e.noRetry) break; } finally { clearTimeout(timer); }
   }
   throw lastErr || new Error('fetch failed');
 }
@@ -1957,7 +1964,7 @@ async function findTeamId(name, sport) {
   try {
     const data = await fetchJSON(TSDB + 'searchteams.php?t=' + encodeURIComponent(name));
     const teams = (data && data.teams) || [];
-    const match = teams.find((t) => !sport || String(t.strSport).toLowerCase() === sport) || teams[0];
+    const match = teams.find((t) => !sport || String(t.strSport).toLowerCase() === sport) || (sport ? null : teams[0]);
     return match ? match.idTeam : null;
   } catch (e) { return null; }
 }
@@ -2038,21 +2045,26 @@ async function fetchMatches(silent) {
       /panathinaikos/i.test(e.strHomeTeam + ' ' + e.strAwayTeam);
     const euroPao = euroAll.filter(isPao).sort((a, b) =>
       String(a.dateEvent + a.strTime).localeCompare(String(b.dateEvent + b.strTime)));
-    const euroNext = euroPao.filter((e) => e.dateEvent >= todayStr() &&
+    const euroFromTeam=[].concat(basket.next,basket.last).filter((e)=>String(e.idLeague)==='4546'); const euroPool=euroPao.concat(euroFromTeam.filter((e)=>!euroPao.some((x)=>x.idEvent===e.idEvent)));
+    const euroNext = euroPool.filter((e) => e.dateEvent >= todayStr() &&
       (e.intHomeScore == null || e.intHomeScore === '')).slice(0, 5);
-    const euroLast = euroPao.filter((e) => e.intHomeScore != null && e.intHomeScore !== '').slice(-5);
+    const euroLast = euroPool.filter((e) => e.intHomeScore != null && e.intHomeScore !== '').slice(-5);
     const gotAnything = football.next.length || football.last.length ||
       basket.next.length || basket.last.length ||
       (sl && sl.table && sl.table.length) || basketTable.length || euroTable.length;
     if (!gotAnything) throw new Error('empty');
     const prev = S.cache.matches;
+    const prevM = S.cache.matches || {};
+    const keep=(arr,old)=>arr && arr.length ? arr : (old||[]);
+    const gblOnly=(arr)=>arr.filter((e)=>String(e.idLeague)==='4452');
+    const basketNext=gblOnly(basket.next), basketLast=gblOnly(basket.last);
     S.cache.matches = {
-      footballNext: football.next, footballLast: football.last,
-      basketNext: basket.next, basketLast: basket.last,
-      volleyNext: volley.next, volleyLast: volley.last,
+      footballNext: keep(football.next,prevM.footballNext), footballLast: keep(football.last,prevM.footballLast),
+      basketNext: keep(basketNext.length?basketNext:basket.next,prevM.basketNext), basketLast: keep(basketLast.length?basketLast:basket.last,prevM.basketLast),
+      volleyNext: keep(volley.next,prevM.volleyNext), volleyLast: keep(volley.last,prevM.volleyLast),
       euroNext: euroNext.length ? euroNext : ((S.cache.matches || {}).euroNext || []),
       euroLast: euroLast.length ? euroLast : ((S.cache.matches || {}).euroLast || []),
-      poloNext: polo.next, poloLast: polo.last
+      poloNext: keep(polo.next,prevM.poloNext), poloLast: keep(polo.last,prevM.poloLast)
     };
     S.cache.standings = {
       superLeague: (sl && sl.table && sl.table.length) ? sl.table
@@ -2081,7 +2093,7 @@ async function fetchMatches(silent) {
 }
 function checkScoreChanges(prev, now) {
   if (!prev || !S.settings.notif.matches) return;
-  const collect = (m) => [].concat(m.footballNext || [], m.basketNext || [], m.volleyNext || [], m.footballLast || [], m.basketLast || []);
+  const collect = (m) => [].concat(m.footballNext||[],m.basketNext||[],m.euroNext||[],m.volleyNext||[],m.footballLast||[],m.basketLast||[],m.euroLast||[]);
   const before = {};
   collect(prev).forEach((e) => { before[e.idEvent] = e.intHomeScore + '-' + e.intAwayScore; });
   collect(now).forEach((e) => {
@@ -2125,9 +2137,11 @@ async function fetchNewsRss(rssUrl, sourceName) {
     const title = sourceName ? String(it.title || '') : (parts.length > 1 ? parts.slice(0, -1).join(' - ') : String(it.title || ''));
     return { title, link: it.link, pubDate: it.pubDate, source,
       desc: cleanNewsDesc(it.description || it.content, title), img: newsImage(it) };
-  }).filter((n) => n.title && n.link);
+  }).filter((n) => n.title && /^https:\/\//.test(n.link||''));
 }
-async function fetchNews(topic, silent) {
+const _newsInFlight={};
+async function fetchNews(topic, silent) { if(_newsInFlight[topic]) return _newsInFlight[topic]; _newsInFlight[topic]=fetchNewsInner(topic,silent).finally(()=>{delete _newsInFlight[topic];}); return _newsInFlight[topic]; }
+async function fetchNewsInner(topic, silent) {
   newsLoading = true;
   if (route === 'news' && !(S.cache.news[topic] || []).length) render();
   try {
@@ -2502,7 +2516,7 @@ async function pushSelfTest() {
 }
 let chatConv = 'list'; let showParticipants = false; let chatLimit = 30; // 'list' | 'group' | member name (DM)
 async function famDMTopic(peer) {
-  const pair = [famNormName(fam().name), famNormName(peer)].sort().join('|');
+  const pair = [famNormName(fam().name).toLocaleLowerCase('el-GR'), famNormName(peer).toLocaleLowerCase('el-GR')].sort().join('|');
   const hex = await sha256('dm:' + famNormCode(fam().code) + ':' + pair);
   return 'tapantaola-dm-' + hex.slice(0, 32);
 }
@@ -2525,10 +2539,9 @@ async function famPublishDM(obj) {
     return true;
   })();
   await famRaceSend([famMqttPublish(clean, topic), ntfy]);
-  if (obj.type === 'chat' && !obj.noPush) pushNotifyFamily('💬 ' + (obj.from || 'Οικογένεια'), String(obj.text || 'Συνημμένο').slice(0, 120), false, obj.id);
-  famFetchTimeout('https://ntfy.sh/' + topic + '-alerts',
-    { method: 'POST', headers: { 'Title': obj.from || 'DM', 'Priority': '4', 'Tags': 'speech_balloon' },
-      body: String(obj.text || 'Σου έστειλε συνημμένο').slice(0, 200) }, 10000).catch(() => {});
+  // v45 privacy: deployed push worker has no recipient filter, so DM push is suppressed (never leak DM to family).
+  // DM alerts topic is per-pair; ASCII header only (Greek headers throw)
+  famFetchTimeout('https://ntfy.sh/' + topic + '-alerts', { method:'POST', headers:{'Title':'DM','Priority':'4','Tags':'speech_balloon'}, body:String(obj.text||'Attachment').slice(0,200) },10000).catch(()=>{});
   famMerge([clean]);
 }
 async function famPollDMs() {
@@ -2536,7 +2549,7 @@ async function famPollDMs() {
   for (const peer of famMembers().filter((n) => n !== f.name)) {
     try {
       const topic = await famDMTopic(peer);
-      const res = await famFetchTimeout('https://ntfy.sh/' + topic + '/json?poll=1&since=all', {}, 10000);
+      const res = await famFetchTimeout('https://ntfy.sh/' + topic + '/json?poll=1&since=12h', {}, 10000);
       if (!res.ok) continue;
       const txt = await res.text(); const msgs = [];
       txt.split('\n').forEach((line) => { try { const ev = JSON.parse(line);
@@ -2560,21 +2573,21 @@ function famMerge(list) {
     if (m.type === 'profile' && m.from) { const nm = famNormName(m.from); famDiag.lastProfileSeen[nm] = Math.max(famDiag.lastProfileSeen[nm] || 0, m.ts || Date.now()); if (m.phone) { fam().phones = fam().phones || {}; fam().phones[nm] = m.phone; } if (m.birthday) { fam().birthdays = fam().birthdays || {}; fam().birthdays[nm] = m.birthday; } }
     if (m.type === 'profile' || m.type === 'profile-request') {
       // presence only — never stored (spam/lag), but always answered
-      if (m.type === 'profile-request' && !famSameName(m.from, f.name)) setTimeout(() => famAnnounceProfile(true), 300);
+      if (m.type === 'profile-request' && !famSameName(m.from, f.name) && Date.now()-(m.ts||0) < 5*60000) setTimeout(() => famAnnounceProfile(false), 300);
       return;
     }
     if (seen.has(m.id)) return;
     if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) { setTimeout(() => sosAlarm(m), 50); notify('🆘 SOS από ' + (m.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', { tag: 'msg-' + m.id, msgId: m.id, vibrate: [500,200,500,200,500] }); }
     seen.add(m.id); f.msgs.push(m); added++;
-    if (m.type === 'chat' && m.from && m.from !== f.name) {
+    if (m.type === 'chat' && m.from && !famSameName(m.from,f.name) && Date.now()-(m.ts||0) < 10*60000) {
       if (route !== 'family' && route !== 'chat') toast('💬 ' + m.from + ': ' + String(m.text || '📎 συνημμένο').slice(0, 60));
       if ((document.hidden || route !== 'chat') && typeof notify === 'function') {
         notify('💬 ' + m.from + ' · Οικογένεια', String(m.text || '📎 Σου έστειλε συνημμένο').slice(0, 120), { tag: 'msg-' + m.id, msgId: m.id });
       }
-      try { if (navigator.setAppBadge) navigator.setAppBadge(famUnread() + 1); } catch (e) {}
+      try { if (navigator.setAppBadge) navigator.setAppBadge(Math.max(1,famUnread())); } catch (e) {}
     }
     if (m.type === 'comment' && m.from && m.from !== f.name && route !== 'thread') {
-      const tagged = Array.isArray(m.tags) && m.tags.includes(f.name);
+      const tagged = Array.isArray(m.tags) && m.tags.some((t)=>famSameName(t,f.name));
       toast((tagged ? '🏷️ ' + m.from + ' σε έκανε tag: ' : '💬 Σχόλιο από ' + m.from + ': ') +
         String(m.text || '').slice(0, 60));
       if (document.hidden || tagged) notify(tagged ? '🏷️ Tag από ' + m.from : '💬 Σχόλιο από ' + m.from, String(m.text || '').slice(0, 120), { tag: 'msg-' + m.id, msgId: m.id });
@@ -2677,7 +2690,7 @@ function famMqttPublish(obj, baseTopic) {
 }
 async function famNtfyPublish(obj) {
   const body = JSON.stringify(obj);
-  const headers = obj.type === 'sos' ? { 'Priority': '5', 'Tags': 'rotating_light,sos', 'Title': 'SOS οικογένειας' } : {};
+  const headers = obj.type === 'sos' ? { 'Priority': '5', 'Tags': 'rotating_light,sos', 'Title': 'SOS' } : {};
   const res = await famFetchTimeout('https://ntfy.sh/' + famTopic, { method: 'POST', headers, body }, 5000);
   if (!res.ok) throw new Error('ntfy ' + res.status);
   return true;
@@ -2687,9 +2700,9 @@ async function famAlertPublish(obj) {
   try {
     await famEnsureTopic();
     let title = '', body = '', prio = '4', tags = 'speech_balloon';
-    if (obj.type === 'sos') { title = 'SOS από ' + (obj.from || 'οικογένεια'); body = 'Χρειάζεται βοήθεια τώρα! Άνοιξε τα Τα Πάντα Όλα.'; prio = '5'; tags = 'rotating_light,sos'; }
-    else if (obj.type === 'chat') { title = obj.from || 'Οικογένεια'; body = String(obj.text || 'Σου έστειλε συνημμένο').slice(0, 200); }
-    else if (obj.type === 'comment') { title = 'Σχόλιο από ' + (obj.from || ''); body = String(obj.text || '').slice(0, 200); tags = 'speech_balloon'; }
+    if (obj.type === 'sos') { title = 'SOS'; body = 'Χρειάζεται βοήθεια τώρα! Άνοιξε τα Τα Πάντα Όλα.'; prio = '5'; tags = 'rotating_light,sos'; }
+    else if (obj.type === 'chat') { title = 'Family'; body = String(obj.text || 'Σου έστειλε συνημμένο').slice(0, 200); }
+    else if (obj.type === 'comment') { title = 'Comment'; body = String(obj.text || '').slice(0, 200); tags = 'speech_balloon'; }
     else return;
     await famFetchTimeout('https://ntfy.sh/' + famTopic + '-alerts',
       { method: 'POST', headers: { 'Title': title, 'Priority': prio, 'Tags': tags }, body }, 10000);
@@ -2699,12 +2712,12 @@ async function famPublish(obj) {
   if (!fam().code) throw new Error('no-family');
   if (obj.dm) return famPublishDM(obj);
   await famEnsureTopic();
-  const clean = Object.assign({}, obj); delete clean._status;
+  const clean = Object.assign({}, obj); delete clean._status; const _isRetry=!!clean._retry; delete clean._retry;
   if (JSON.stringify(clean).length > 6000) throw new Error('too-big');
   // push starts in parallel, never blocks the send
   let pushPromise = null;
-  if (clean.type === 'sos') pushPromise = pushNotifyFamily('🆘 SOS από ' + (clean.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true, clean.id);
-  else if (clean.type === 'chat' && !clean.dm && !clean.noPush) pushPromise = pushNotifyFamily('💬 ' + (clean.from || 'Οικογένεια'), String(clean.text || 'Συνημμένο').slice(0, 120), false, clean.id);
+  if (clean.type === 'sos' && !_isRetry) pushPromise = pushNotifyFamily('🆘 SOS από ' + (clean.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true, clean.id);
+  else if (clean.type === 'chat' && !clean.dm && !clean.noPush && !_isRetry) pushPromise = pushNotifyFamily('💬 ' + (clean.from || 'Οικογένεια'), String(clean.text || 'Συνημμένο').slice(0, 120), false, clean.id);
   famAlertPublish(clean);
   await famRaceSend([famMqttPublish(clean), famNtfyPublish(clean)]);
   famMerge([clean]);
@@ -2717,7 +2730,7 @@ async function famPoll(silent, force) {
   _famPollAt = Date.now();
   await famEnsureTopic();
   try {
-    const res = await famFetchTimeout('https://ntfy.sh/' + famTopic + '/json?poll=1&since=all', {}, 10000);
+    const res = await famFetchTimeout('https://ntfy.sh/' + famTopic + '/json?poll=1&since=12h', {}, 10000);
     if (!res.ok) throw new Error('ntfy ' + res.status);
     const text = await res.text();
     const msgs = text.split('\n').filter(Boolean).map((line) => {
@@ -2762,7 +2775,7 @@ async function famConnect(force) {
   clearInterval(famPollT);
   famPollT = setInterval(() => { if (fam().code && !document.hidden) { famPoll(true); famPollDMs(); famRetryPending(); } }, 45000);
 }
-function famDisconnect() {
+function famDisconnect() { famWSQueue=[];
   if (famSSE) { try { famSSE.close(); } catch (e) {} famSSE = null; }
   if (famWS) { try { famWS.close(); } catch (e) {} famWS = null; famWSReady = false; }
   clearInterval(famPollT); clearInterval(famPingT); clearTimeout(famReconnectT);
@@ -2911,8 +2924,8 @@ function famChatHTML() {
       (m.shared ? famSharedCardHTML(m.shared) : (m.text ? '<div class="fam-text">' + esc(m.text) + '</div>' : '')) +
       '<div class="fam-when">' + famTime(m.ts) + (mine && m._status === 'pending' ? ' · ⏳ στέλνεται…' : mine && m._status === 'failed' ? ' · ⚠️ δεν στάλθηκε' : mine ? ' · ✓' : '') + '</div>' +
       (mine && m._status === 'failed' ? '<button class="btn small-btn fam-comments-btn" data-act="fam-resend" data-id="' + esc(m.id) + '">↻ Ξαναστείλε</button>' : '') +
-      '<button class="btn small-btn fam-comments-btn" data-act="thread-open" data-id="' + esc(m.id) + '">' +
-      '💬 Σχόλια' + (nComments ? ' (' + nComments + ')' : '') + ' · 🏷️ tag</button>' +
+      (m.dm ? '' : '<button class="btn small-btn fam-comments-btn" data-act="thread-open" data-id="' + esc(m.id) + '">' +
+      '💬 Σχόλια' + (nComments ? ' (' + nComments + ')' : '') + ' · 🏷️ tag</button>') +
       '</div></div>';
   }).join('') + '</div>';
 }
@@ -2931,16 +2944,16 @@ function famFamilyBirthdays(){ const f=fam(); const out=[]; const seen=new Set()
   famSharedItems('birthday').forEach(b=>add(b.name,b.date,b.from));
   Object.entries(f.birthdays||{}).forEach(([n,d])=>add(n,d,n));
   if(f.name&&f.myBirthday) add(f.name,f.myBirthday,f.name);
-  return out.sort((a,b)=>String(a.date).slice(5).localeCompare(String(b.date).slice(5))); }
+  return out.sort((a,b)=>nextBirthday(a).localeCompare(nextBirthday(b))); }
 function famWeekKey(ts){ const d=new Date(ts||Date.now()); const mon=new Date(d); mon.setDate(d.getDate()-((d.getDay()+6)%7)); return dstr(mon); }
-function famAlbumPhotos(){ return fam().msgs.filter(m=>(m.type==='chat'&&m.attachment&&m.attachment.kind==='image'&&m.attachment.url)||(m.type==='shared'&&m.kind==='photo'&&m.url)).slice().reverse(); }
+function famAlbumPhotos(){ return fam().msgs.filter(m=>((m.type==='chat'&&!m.dm&&m.attachment&&m.attachment.kind==='image'&&/^https:\/\//.test(m.attachment.url||''))||(m.type==='shared'&&m.kind==='photo'&&/^https:\/\//.test(m.url||'')))).slice().reverse(); }
 function famAlbumHTML(){ const ph=famAlbumPhotos();
   return '<div class="card"><h3>📸 Οικογενειακό άλμπουμ</h3><p class="muted small">Φωτογραφίες από το τσατ και όσες ανεβάζετε εδώ. Πάτα για μεγάλη προβολή.</p>'+
   '<button class="btn primary big" data-act="fam-album-add">📸 Πρόσθεσε φωτογραφία στο άλμπουμ</button><input type="file" id="famAlbumInput" accept="image/*" class="hidden">'+
   (ph.length?'<div class="album-grid">'+ph.map(m=>{const u=m.attachment?m.attachment.url:m.url;return '<div class="album-item"><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="" loading="lazy" decoding="async"></a><span>'+esc(m.from||'')+' · '+famTime(m.ts)+'</span>'+famDlBtn(u,'φωτογραφία.jpg','image')+'</div>';}).join('')+'</div>':'<p class="muted small">Καμία φωτογραφία ακόμα. Στείλε μία στο τσατ ή πρόσθεσέ την εδώ!</p>')+'</div>'; }
 function famChallengeHTML(){ const wk=famWeekKey(); const games=[['memory','🧠 Μνήμη'],['reflex','⚡ Αντίδραση'],['quiz','❓ Κουίζ']];
   const chal=games[parseInt(wk.replace(/-/g,''),10)%3];
-  const pts={}; famSharedItems('score').filter(x=>famWeekKey(x.ts)===wk).forEach(x=>{pts[x.from]=(pts[x.from]||0)+(Number(x.points)||10);});
+  const pts={}; const _seenScore=new Set(); famSharedItems('score').filter(x=>famWeekKey(x.ts)===wk&&(!x.game||x.game===chal[0])).forEach(x=>{ if(_seenScore.has(x.id))return; _seenScore.add(x.id); pts[x.from]=(pts[x.from]||0)+Math.min(Number(x.points)||10,100);});
   const rows=Object.entries(pts).sort((a,b)=>b[1]-a[1]);
   return '<div class="card"><h3>🏆 Πρόκληση της εβδομάδας: '+chal[1]+'</h3><p class="muted small">Παίξτε, στείλτε σκορ και μαζέψτε πόντους. Ο πίνακας μηδενίζει κάθε Δευτέρα.</p>'+
   (rows.length?rows.map((r,i)=>'<div class="item"><div class="grow"><strong>'+(i===0?'🥇 ':i===1?'🥈 ':i===2?'🥉 ':'')+esc(r[0])+'</strong></div><strong>'+r[1]+' πόντοι</strong></div>').join(''):'<p class="muted small">Κανένας πόντος αυτή την εβδομάδα ακόμα.</p>')+
@@ -3267,9 +3280,10 @@ async function famRetryPending() {
   const f = fam();
   const pending = f.msgs.filter((m) => m._status === 'pending' || m._status === 'failed');
   pending.forEach((m) => {
-    const clean = Object.assign({}, m); delete clean._status;
+    if(m._retrying) return; m._retrying=true;
+    const clean = Object.assign({}, m, {_retry:true}); delete clean._status; delete clean._retrying;
     famPublish(clean).then(() => { delete m._status; save(); if (route === 'chat' || route === 'family') render(); })
-      .catch(() => { m._status = 'failed'; save(); });
+      .catch(() => { m._status = 'failed'; save(); }).finally(()=>{ delete m._retrying; });
   });
 }
 function famHomeEntryHTML() {
@@ -3715,15 +3729,15 @@ VIEWS.money = () => {
       : '<p class="muted small">Βάλε μηνιαίο προϋπολογισμό παρακάτω για να βλέπεις πόσα μένουν.</p>') +
     (Object.keys(byCat).length ? '<table><tr><th>Κατηγορία</th><th>Ποσό</th></tr>' +
       Object.entries(byCat).sort((a, b) => b[1] - a[1]).map((kv) => '<tr><td>' + esc(kv[0]) + '</td><td>' + money(kv[1]) + '</td></tr>').join('') + '</table>' : '') +
-    '<label>Μηνιαίος προϋπολογισμός (€)</label><div class="row"><input type="number" id="budgetInput" value="' + (budget || '') + '" placeholder="π.χ. 800" class="grow">' +
+    '<label>Μηνιαίος προϋπολογισμός (€)</label><div class="row"><input type="text" inputmode="decimal" id="budgetInput" value="' + (budget || '') + '" placeholder="π.χ. 800" class="grow">' +
     '<button class="btn primary" data-act="budget-save">Αποθήκευση</button></div></div>' +
 
     '<div class="card"><h3>Νέο έξοδο</h3><input id="expTitle" placeholder="Τι αγόρασες / πλήρωσες;">' +
-    '<div class="row" style="margin-top:8px"><input type="number" step="0.01" id="expAmount" placeholder="Ποσό €" class="grow">' +
+    '<div class="row" style="margin-top:8px"><input type="text" inputmode="decimal" id="expAmount" placeholder="Ποσό €" class="grow">' +
     '<select id="expCat" style="width:150px">' + EXP_CATS.map((c) => '<option>' + c + '</option>').join('') + '</select></div>' +
     '<input type="date" id="expDate" value="' + todayStr() + '" style="margin-top:8px">' +
     '<button class="btn primary big" data-act="exp-add" style="margin-top:8px">Προσθήκη εξόδου</button>' +
-    (S.expenses.length ? '<h3 style="margin-top:16px">Πρόσφατα έξοδα</h3>' + S.expenses.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 15).map((e) =>
+    (S.expenses.length ? '<h3 style="margin-top:16px">Έξοδα ('+S.expenses.length+')</h3>' + S.expenses.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 100).map((e) =>
       '<div class="item"><div class="grow"><div class="title">' + esc(e.title) + '</div><div class="muted small">' + esc(e.category) + ' · ' + fmtDateShort(e.date) + '</div></div>' +
       '<strong>' + money(e.amount) + '</strong><button class="btn small-btn danger" data-act="exp-del" data-id="' + e.id + '">✕</button></div>').join('') : '') + '</div>' +
 
@@ -3737,7 +3751,7 @@ VIEWS.money = () => {
         '<button class="btn small-btn danger" data-act="bill-del" data-id="' + b.id + '">✕</button></div>';
     }).join('') : '<p class="muted">Κανένας λογαριασμός. Πρόσθεσε ΔΕΗ, κινητό, συνδρομές κ.λπ.</p>') +
     '<input id="billName" placeholder="Όνομα (π.χ. ΔΕΗ, Netflix, κινητό)" style="margin-top:10px">' +
-    '<div class="row" style="margin-top:8px"><input type="number" step="0.01" id="billAmount" placeholder="Ποσό €" class="grow">' +
+    '<div class="row" style="margin-top:8px"><input type="text" inputmode="decimal" id="billAmount" placeholder="Ποσό €" class="grow">' +
     '<input type="date" id="billDue" style="width:160px"></div>' +
     '<select id="billRepeat" style="margin-top:8px"><option value="">Μία φορά</option><option>Κάθε μήνα</option><option>Κάθε 2 μήνες</option><option>Κάθε χρόνο</option></select>' +
     '<button class="btn primary big" data-act="bill-add" style="margin-top:8px">Προσθήκη λογαριασμού</button></div>';
@@ -3814,12 +3828,12 @@ VIEWS.habits = () => {
 
 /* ---------- Journal + photo of the day ---------- */
 let journalDate = todayStr();
-let journalMood = 0;
+let journalMood = 0; let journalMoodDate='';
 let journalFocus = null;
 const MOODS = ['😞','😐','🙂','😀','🤩'];
 VIEWS.journal = () => {
   const entry = S.journal[journalDate] || { text: '', mood: 0 };
-  journalMood = entry.mood || 0;
+  if(journalMoodDate!==journalDate){ journalMood = entry.mood || 0; journalMoodDate=journalDate; }
   const last7 = Array.from({ length: 7 }, (_, i) => dstr(addDays(new Date(), i - 6)));
   const photo = S.photos[journalDate];
   const gallery = Object.keys(S.photos).sort().reverse();
@@ -3835,18 +3849,18 @@ VIEWS.journal = () => {
       return '<div class="mood-col"><div class="mood-bar" style="height:' + (m * 14 + 4) + 'px"></div>' + DAYS[parseD(ds).getDay()].slice(0, 2) + '<br>' + (m ? MOODS[m - 1] : '·') + '</div>'; }).join('') + '</div></div>' +
 
     '<div class="card" id="photoCard"><h3>📷 Φωτογραφία ημέρας</h3>' +
-    (photo ? '<img src="' + photo.data + '" alt="" style="width:100%;border-radius:14px">' +
+    (photo ? '<img src="' + esc(photo.data) + '" alt="" style="width:100%;border-radius:14px">' +
       '<p class="muted small">' + esc(photo.caption || '') + '</p>' +
       '<button class="btn danger" data-act="photo-del">Διαγραφή φωτογραφίας</button>'
       : '<p class="muted">Δεν έχεις φωτογραφία για αυτή τη μέρα.</p>') +
     '<label>Διάλεξε φωτογραφία</label><input type="file" id="photoInput" accept="image/*">' +
     '<div id="photoPreview"></div>' +
-    '<input id="photoCaption" placeholder="Λεζάντα (προαιρετικά)" style="margin-top:8px">' +
+     '<input id="photoCaption" placeholder="Λεζάντα (προαιρετικά)" style="margin-top:8px" value="' + esc(photo?photo.caption||'':'') + '">' +
     '<button class="btn primary big" data-act="photo-add" style="margin-top:8px">💾 Αποθήκευση φωτογραφίας</button>' +
     '<p class="muted small">Η φωτογραφία μικραίνει αυτόματα και μένει μόνο στο κινητό σου.</p></div>' +
 
     (gallery.length ? '<div class="card"><h3>Γκαλερί</h3><div class="photo-grid">' + gallery.map((ds) =>
-      '<figure><img src="' + S.photos[ds].data + '" alt=""><figcaption>' + fmtDateShort(ds) +
+      '<figure><img src="' + esc(S.photos[ds].data) + '" alt=""><figcaption>' + fmtDateShort(ds) +
       (S.photos[ds].caption ? ' · ' + esc(S.photos[ds].caption) : '') + '</figcaption></figure>').join('') + '</div></div>' : '');
 };
 AFTER.journal = () => {
@@ -3880,7 +3894,7 @@ VIEWS.countdowns = () => '<div class="card"><h3>Νέα αντίστροφη μέ
   '<input id="cdTitle" placeholder="Τι περιμένεις; (π.χ. διακοπές, ντέρμπι)">' +
   '<input type="date" id="cdDate" style="margin-top:8px">' +
   '<button class="btn primary big" data-act="cd-add" style="margin-top:8px">Προσθήκη</button></div>' +
-  (S.countdowns.length ? S.countdowns.slice().sort((a, b) => a.date.localeCompare(b.date)).map((c) => {
+  (S.countdowns.length ? S.countdowns.slice().sort((a, b) => ((a.date<todayStr())-(b.date<todayStr())) || a.date.localeCompare(b.date)).map((c) => {
     const d = daysBetween(todayStr(), c.date);
     return '<div class="card"><div class="row"><div class="grow"><div class="title" style="font-weight:700">' + esc(c.title) + '</div>' +
       '<div class="muted small">' + fmtDate(c.date) + '</div></div>' +
@@ -3954,10 +3968,10 @@ VIEWS.search = () => '<div class="card"><input id="searchInput" placeholder="Ψ�
 AFTER.search = () => {
   const input = $('#searchInput'); input.focus();
   input.oninput = () => {
-    const q = input.value.trim().toLowerCase();
+    const norm=(x)=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); const q = norm(input.value.trim());
     const box = $('#searchResults');
     if (!q) { box.innerHTML = '<p class="muted">Γράψε κάτι για να ψάξεις σε όλα.</p>'; return; }
-    const hit = (s) => String(s || '').toLowerCase().includes(q);
+    const hit = (s) => norm(s).includes(q);
     const groups = [];
     const items = S.items.filter((i) => hit(i.title) || hit(i.note));
     if (items.length) groups.push(['Εγγραφές', items.map((i) => '<div class="item"><div class="grow"><div class="title">' + esc(i.title) + '</div><div class="muted small">' + esc(TYPE_LABEL[i.type] || '') + (i.date ? ' · ' + fmtDateShort(i.date) : '') + (i.done ? ' · ολοκληρωμένο' : '') + '</div></div></div>').join('')]);
@@ -3984,7 +3998,13 @@ AFTER.search = () => {
 VIEWS.settings = () => {
   const n = S.settings.notif;
   const toggle = (key, label) => '<label><input type="checkbox" style="width:auto" data-notif="' + key + '"' + (n[key] ? ' checked' : '') + '> ' + label + '</label>';
-  return '<div class="card"><h3>Ειδοποιήσεις</h3>' +
+  return '<div class="card"><h3>👤 Το προφίλ μου</h3>' +
+    '<label>Ομάδα μου</label><input id="profTeam" value="' + esc(S.settings.team||'') + '" placeholder="π.χ. Παναθηναϊκός (κενό = καμία)">' +
+    '<label>Πόλη καιρού</label><input id="profPlace" value="' + esc(S.settings.place||'') + '">' +
+    '<label>Instagram (μόνο username, ποτέ κωδικός)</label><input id="profIg" value="' + esc(S.settings.igHandle||'') + '" placeholder="π.χ. to_onoma_sou">' +
+    '<button class="btn primary big" data-act="profile-save" style="margin-top:8px">Αποθήκευση προφίλ</button>' +
+    '<p class="muted small">Κάθε κινητό έχει το δικό του προφίλ. Η πόλη αλλάζει και με 📍 στον Καιρό.</p></div>' +
+    '<div class="card"><h3>Ειδοποιήσεις</h3>' +
     '<p class="muted small">Η εφαρμογή ελέγχει όταν ανοίγει και ενώ είναι ανοιχτή. Για ειδοποιήσεις στο iPhone, πρόσθεσέ την πρώτα στην αρχική οθόνη και δώσε άδεια.</p>' +
     (typeof Notification !== 'undefined' && Notification.permission === 'granted'
       ? '<p class="small">✅ Ειδοποιήσεις ενεργές — εγγραφή αυτόματα.</p>'
@@ -4019,8 +4039,7 @@ VIEWS.settings = () => {
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες iPhone & Android</button></div>' +
     '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
     '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
-    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: ✨ προσωπικό feed ανά μέλος με επιλογή ενδιαφερόντων, ' +
-    'κοινοποίηση καρτών στην οικογένεια, σχόλια και tags.</p>' +
+    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 🔍 πλήρης έλεγχος και διορθώσεις σε όλες τις λειτουργίες.</p>' +
     '<button class="btn big" data-nav-go="about">ℹ️ Σχετικά με την εφαρμογή</button>' +
     '<button class="btn big" data-act="welcome-show" style="margin-top:8px">👋 Ξενάγηση</button></div>';
 };
@@ -4090,14 +4109,15 @@ function dueCheck() {
   // Each type fires ONCE per day max, first check after 07:00.
   if (new Date().getHours() < 7) return msgs;
   const fired = notifFired();
-  const once = (type) => fired[type] !== t && S.settings.lastDueNotify !== t; // legacy mark = already fired today
+  const once = (type) => fired[type] !== t;
   const queue = (type, title, body) => { if (once(type)) { msgs.push([title, body, type]); } };
   if (S.settings.notif.tasks) {
     const due = dueToday();
     if (due.length) queue('tasks', 'Έχεις ' + due.length + ' εκκρεμότητες', due.slice(0, 3).map((i) => i.title).join(' · '));
   }
   if (S.settings.notif.birthdays) {
-    S.birthdays.forEach((b) => {
+    const _allB=S.birthdays.concat((typeof famFamilyBirthdays==='function'?famFamilyBirthdays():[]).filter((x)=>!S.birthdays.some((b)=>b.name===x.name)));
+    _allB.forEach((b) => {
       const d = daysBetween(t, nextBirthday(b));
       if (d >= 0 && d <= S.settings.birthdayLeadDays) queue('birthdays', '🎂 Γενέθλια: ' + b.name, relDay(nextBirthday(b)));
     });
@@ -4115,9 +4135,9 @@ function dueCheck() {
   }
   if (S.settings.notif.matches) {
     const nm = nextMatch();
-    if (nm && nm.dateEvent === t) queue('matchToday', 'Αγώνας Παναθηναϊκού σήμερα', nm.strHomeTeam + ' – ' + nm.strAwayTeam + (nm.strTime ? ' στις ' + String(nm.strTime).slice(0, 5) : ''));
+    const _loc=nm?eventLocal(nm):null; if (nm && _loc.date === t) queue('matchToday', 'Αγώνας σήμερα', nm.strHomeTeam + ' – ' + nm.strAwayTeam + (_loc.time ? ' στις ' + _loc.time : ''));
   }
-  const sent = msgs.slice(0, 4);
+  const sent = msgs;
   // Mark fired BEFORE showing, per type, in the separate registry.
   sent.forEach(([, , type]) => notifMarkFired(type, t));
   if (sent.length) save();
@@ -4155,7 +4175,7 @@ document.addEventListener('click', async (ev) => {
   switch (act) {
     case 'phrase-next': {
       const all = PHRASES.concat(S.customPhrases);
-      S.phraseIndex = Math.floor(Math.random() * all.length); save(); render(); break;
+      S.phraseDate=todayStr(); S.phraseIndex = Math.floor(Math.random() * all.length); save(); render(); break;
     }
     case 'phrase-save': {
       const p = phraseOfDay();
@@ -4164,7 +4184,7 @@ document.addEventListener('click', async (ev) => {
     }
     case 'phrase-add': {
       const p = prompt('Γράψε τη δική σου φράση:');
-      if (p && p.trim()) { S.customPhrases.push(p.trim()); S.phraseIndex = PHRASES.length + S.customPhrases.length - 1; save(); render(); }
+      if (p && p.trim()) { S.customPhrases.push(p.trim()); S.phraseDate=todayStr(); S.phraseIndex = PHRASES.length + S.customPhrases.length - 1; save(); render(); }
       break;
     }
     case 'phrase-share': {
@@ -4308,7 +4328,7 @@ document.addEventListener('click', async (ev) => {
     case 'toggle-item':
       if (item) {
         const wasDone = item.done;
-        item.done = !item.done; item.doneDate = item.done ? todayStr() : ''; save(); render();
+        item.done = !item.done; item.doneDate = item.done ? todayStr() : ''; if(!item.done) item.notifiedAt=0; save(); render();
         if (!wasDone && item.done && dueToday().length === 0 &&
             S.items.some((i) => i.done && i.doneDate === todayStr())) {
           celebrate('🎉 Τα ολοκλήρωσες όλα για σήμερα!');
@@ -4317,7 +4337,7 @@ document.addEventListener('click', async (ev) => {
       break;
     case 'pin-item': if (item) { item.pinned = !item.pinned; save(); render(); } break;
     case 'postpone-item':
-      if (item) { item.date = dstr(addDays(parseD(item.date || todayStr()), 1)); save(); toast('Μεταφέρθηκε για αύριο.'); render(); }
+      if (item) { const base=item.date&&item.date>=todayStr()?parseD(item.date):new Date(); item.date=dstr(addDays(base,1)); item.notifiedAt=0; const f=notifFired(); delete f['rem-'+item.id]; try{localStorage.setItem(NOTIF_FIRED_KEY,JSON.stringify(f));}catch(e){} save(); toast('Μεταφέρθηκε για αύριο.'); render(); }
       break;
     case 'del-item': S.items = S.items.filter((i) => i.id !== id); save(); render(); break;
     case 'cal-today': calSelected = todayStr(); calCursor = new Date(); calCursor.setDate(1); render(); break;
@@ -4353,7 +4373,7 @@ document.addEventListener('click', async (ev) => {
         id: uid(), title, date: val('goalDate'),
         target: isFinite(target) && target > 0 ? target : 0,
         current: isFinite(start) && start > 0 ? start : 0,
-        unit: val('goalUnit'), log: [], done: false
+        unit: val('goalUnit'), log: [], done: isFinite(target)&&target>0&&isFinite(start)&&start>=target
       });
       save(); render(); break;
     }
@@ -4401,7 +4421,9 @@ document.addEventListener('click', async (ev) => {
     case 'goal-plus': case 'goal-minus': {
       const g = S.goals.find((x) => x.id === id);
       if (g) {
-        g.current = Math.max(0, (Number(g.current) || 0) + (act === 'goal-plus' ? 1 : -1));
+        const _before=Number(g.current)||0;
+        g.current = Math.max(0, _before + (act === 'goal-plus' ? 1 : -1));
+        if(!Array.isArray(g.log))g.log=[]; g.log.push({date:todayStr(),amount:g.current-_before,total:g.current,note:''});
         if (g.target > 0) g.done = g.current >= g.target;
         save(); render();
       }
@@ -4409,17 +4431,17 @@ document.addEventListener('click', async (ev) => {
     }
     case 'goal-toggle': { const g = S.goals.find((x) => x.id === id); if (g) { g.done = !g.done; save(); render(); } break; }
     case 'goal-del': S.goals = S.goals.filter((x) => x.id !== id); save(); render(); break;
-    case 'budget-save': S.settings.budget = Number(val('budgetInput')) || 0; save(); toast('Ο προϋπολογισμός αποθηκεύτηκε.'); render(); break;
+    case 'budget-save': { const _b=parseAmount(val('budgetInput')); if(!isFinite(_b)||_b<0){toast('Βάλε σωστό προϋπολογισμό, π.χ. 500.');break;} S.settings.budget=_b; save(); toast('Ο προϋπολογισμός αποθηκεύτηκε.'); render(); break; }
     case 'exp-add': {
-      const title = val('expTitle'); const amount = Number(val('expAmount'));
-      if (!title || !amount) { toast('Βάλε τίτλο και ποσό.'); break; }
+      const title = val('expTitle'); const amount = parseAmount(val('expAmount'));
+      if (!title || !isFinite(amount) || amount<=0) { toast('Βάλε τίτλο και σωστό ποσό, π.χ. 12,50.'); break; }
       S.expenses.push({ id: uid(), title, amount, category: val('expCat') || 'Άλλο', date: val('expDate') || todayStr() });
       save(); toast('Το έξοδο καταγράφηκε.'); render(); break;
     }
     case 'exp-del': S.expenses = S.expenses.filter((x) => x.id !== id); save(); render(); break;
     case 'bill-add': {
       const name = val('billName'); if (!name) { toast('Βάλε όνομα λογαριασμού.'); break; }
-      S.bills.push({ id: uid(), name, amount: Number(val('billAmount')) || 0, due: val('billDue'), repeat: val('billRepeat'), paid: false });
+      const _ba=parseAmount(val('billAmount')); if(val('billAmount')&&(!isFinite(_ba)||_ba<0)){toast('Βάλε σωστό ποσό.');break;} S.bills.push({ id: uid(), name, amount: isFinite(_ba)?_ba:0, due: val('billDue'), repeat: val('billRepeat'), paid: false });
       save(); render(); break;
     }
     case 'bill-toggle': {
@@ -4427,10 +4449,12 @@ document.addEventListener('click', async (ev) => {
       if (b) {
         b.paid = !b.paid;
         if (b.paid && b.repeat && b.due) {
-          const d = parseD(b.due);
-          if (b.repeat === 'Κάθε μήνα') d.setMonth(d.getMonth() + 1);
-          else if (b.repeat === 'Κάθε 2 μήνες') d.setMonth(d.getMonth() + 2);
-          else if (b.repeat === 'Κάθε χρόνο') d.setFullYear(d.getFullYear() + 1);
+          const d = parseD(b.due); const _day=d.getDate();
+          const adv=(months)=>{ d.setDate(1); d.setMonth(d.getMonth()+months); const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(); d.setDate(Math.min(_day,last)); };
+          if (b.repeat === 'Κάθε μήνα') adv(1);
+          else if (b.repeat === 'Κάθε 2 μήνες') adv(2);
+          else if (b.repeat === 'Κάθε χρόνο') adv(12);
+          while(dstr(d)<=todayStr() && b.repeat) adv(b.repeat==='Κάθε χρόνο'?12:b.repeat==='Κάθε 2 μήνες'?2:1);
           b.due = dstr(d); b.paid = false; toast('Πληρώθηκε! Επόμενη λήξη: ' + fmtDate(b.due));
         }
         save(); render();
@@ -4439,7 +4463,7 @@ document.addEventListener('click', async (ev) => {
     }
     case 'bill-del': S.bills = S.bills.filter((x) => x.id !== id); save(); render(); break;
     case 'shop-add': {
-      const title = val('shopTitle'); if (!title) break;
+      const title = val('shopTitle'); if (!title) {toast('Γράψε τι χρειάζεσαι.');break;} if(S.shopping.some((x)=>!x.done&&x.title.toLowerCase()===title.toLowerCase())){toast('Υπάρχει ήδη στη λίστα.');break;}
       S.shopping.push({ id: uid(), title, done: false }); save(); render(); break;
     }
     case 'shop-toggle': { const x = S.shopping.find((s) => s.id === id); if (x) { x.done = !x.done; save(); render(); } break; }
@@ -4461,7 +4485,7 @@ document.addEventListener('click', async (ev) => {
     case 'bday-del': S.birthdays = S.birthdays.filter((x) => x.id !== id); save(); render(); break;
     case 'habit-add': case 'habit-suggest': {
       const title = act === 'habit-suggest' ? el.dataset.title : val('habitTitle');
-      if (!title) break;
+      if (!title) break; if(S.habits.some((h)=>h.title.toLowerCase()===String(title).toLowerCase())){toast('Η συνήθεια υπάρχει ήδη.');break;}
       S.habits.push({ id: uid(), title }); save(); render(); break;
     }
     case 'habit-toggle': {
@@ -4477,13 +4501,15 @@ document.addEventListener('click', async (ev) => {
       break;
     }
     case 'habit-del': S.habits = S.habits.filter((x) => x.id !== id); delete S.habitLogs[id]; save(); render(); break;
-    case 'journal-save':
-      S.journal[journalDate] = { text: val('journalText'), mood: journalMood };
-      save(); toast('✎ Η σημείωση της ημέρας αποθηκεύτηκε.'); render(); break;
+    case 'journal-save': {
+      const _txt=val('journalText'); const _old=S.journal[journalDate];
+      if(!_txt.trim()&&!journalMood&&_old&&_old.text&&!confirm('Η σημείωση είναι κενή. Να σβηστεί η παλιά;')) break;
+      S.journal[journalDate] = { text: _txt, mood: journalMood };
+      if(saveNow()) toast('✎ Η σημείωση της ημέρας αποθηκεύτηκε.'); render(); break; }
     case 'photo-add': {
       const input = $('#photoInput');
       if (!input || !input.files || !input.files[0]) { toast('Διάλεξε πρώτα φωτογραφία.'); break; }
-      const caption = val('photoCaption');
+      const caption = val('photoCaption') || (S.photos[journalDate]||{}).caption || ''; const _pdate=journalDate;
       const img = new Image();
       const url = URL.createObjectURL(input.files[0]);
       img.onload = () => {
@@ -4492,8 +4518,8 @@ document.addEventListener('click', async (ev) => {
         canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
         URL.revokeObjectURL(url);
-        S.photos[journalDate] = { data: canvas.toDataURL('image/jpeg', 0.72), caption };
-        save(); toast('Η φωτογραφία αποθηκεύτηκε.'); render();
+        S.photos[_pdate] = { data: canvas.toDataURL('image/jpeg', 0.72), caption };
+        if(saveNow()) toast('Η φωτογραφία αποθηκεύτηκε.'); render();
       };
       img.onerror = () => toast('Η φωτογραφία δεν διαβάστηκε.');
       img.src = url;
@@ -4507,12 +4533,12 @@ document.addEventListener('click', async (ev) => {
     }
     case 'cd-del': S.countdowns = S.countdowns.filter((x) => x.id !== id); save(); render(); break;
     case 'doc-add': {
-      const name = val('docName'); if (!name) { toast('Βάλε όνομα εγγράφου.'); break; }
+      const name = val('docName'); if (!name) { toast('Βάλε όνομα εγγράφου.'); break; } if(!val('docExpiry')){toast('Βάλε ημερομηνία λήξης για να σε ειδοποιώ.');break;}
       S.docs.push({ id: uid(), name, expiry: val('docExpiry'), note: val('docNote') }); save(); render(); break;
     }
     case 'doc-del': S.docs = S.docs.filter((x) => x.id !== id); save(); render(); break;
     case 'ticket-add': {
-      const title = val('ticketTitle'); if (!title) { toast('Βάλε τίτλο.'); break; }
+      const title = val('ticketTitle'); if (!title) { toast('Βάλε τίτλο.'); break; } if(val('ticketDate')&&val('ticketRemind')&&val('ticketRemind')>val('ticketDate')){toast('Η υπενθύμιση πρέπει να είναι πριν το γεγονός.');break;}
       S.tickets.push({ id: uid(), title, date: val('ticketDate'), remindDate: val('ticketRemind'), note: val('ticketNote'), booked: false });
       save(); render(); break;
     }
@@ -4525,6 +4551,7 @@ document.addEventListener('click', async (ev) => {
         if (perm === 'granted') dueCheck();
         render(); }
       break;
+    case 'profile-save': S.settings.team=val('profTeam').trim(); S.settings.place=val('profPlace').trim()||S.settings.place; S.settings.igHandle=val('profIg').trim().replace(/^@/,''); save(); toast('👤 Το προφίλ αποθηκεύτηκε.'); render(); break;
     case 'lead-save':
       S.settings.birthdayLeadDays = Math.max(0, Math.min(30, Number(val('leadDays')) || 0));
       save(); toast('Αποθηκεύτηκε.'); break;
@@ -4740,8 +4767,9 @@ document.addEventListener('click', async (ev) => {
     }
     case 'fam-leave': {
       if (!confirm('Να φύγεις από την οικογένεια σε αυτό το κινητό; Το τσατ θα σβηστεί από εδώ.')) break;
+      try{ const _fam=await famTopicFor(fam().code); fetch(pushServer()+'/unsubscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({family:_fam,name:fam().name,endpoint:(S.settings.pushSub||{}).endpoint||''})}).catch(()=>{}); }catch(e){}
       famDisconnect();
-      S.family = { code: '', name: '', msgs: [], lastSeen: 0 }; save(); render();
+      S.family = { code: '', name: '', msgs: [], lastSeen: 0, members:[], phones:{}, birthdays:{}, myBirthday:'' }; save(); render();
       break;
     }
     case 'fam-ann-add': {
@@ -4753,8 +4781,8 @@ document.addEventListener('click', async (ev) => {
     }
     case 'fam-event-add': {
       const title = val('famEventTitle'); const date = val('famEventDate'); const time = val('famEventTime');
-      if (!title || !date) { toast('Βάλε τι και πότε.'); break; }
-      try { await famPublish({ type: 'shared', kind: 'event', id: uid(), from: fam().name, title, date, time, ts: Date.now() }); pushNotifyFamily('📅 Κοινό ημερολόγιο', title+' · '+fmtDate(date)+(time?' '+time:''), false); toast('📅 Μπήκε στο κοινό ημερολόγιο και ειδοποιήθηκε η οικογένεια!'); }
+      if (!title || !date) { toast('Βάλε τι και πότε.'); break; } if(date<todayStr()){ toast('Η ημερομηνία πέρασε — βάλε μελλοντική.'); break; }
+      try { await famPublish({ type: 'shared', kind: 'event', id: uid(), from: fam().name, title, date, time, ts: Date.now() }); pushNotifyFamily('📅 Κοινό ημερολόγιο', title+' · '+fmtDate(date)+(time?' '+time:''), false, 'event-'+date+'-'+title); toast('📅 Μπήκε στο κοινό ημερολόγιο και ειδοποιήθηκε η οικογένεια!'); }
       catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
       break;
     }
@@ -4774,11 +4802,11 @@ document.addEventListener('click', async (ev) => {
       try { await famAnnounceProfile(); toast('🎂 Τα γενέθλιά σου μπήκαν για όλη την οικογένεια!'); } catch(e){ toast('🎂 Αποθηκεύτηκαν· θα σταλούν όταν συνδεθείς.'); }
       render(); break;
     }
-    case 'fam-album-add': { const inp=document.getElementById('famAlbumInput'); if(inp){ inp.onchange=async()=>{ const file=inp.files&&inp.files[0]; if(!file)return; try{ toast('⏳ Ανεβαίνει η φωτογραφία…'); const up=await famUpload(file); await famPublish({type:'shared',kind:'photo',id:uid(),from:fam().name,url:up.url,ts:Date.now()}); toast('📸 Μπήκε στο οικογενειακό άλμπουμ!'); render(); }catch(e){ toast('⚠️ Δεν ανέβηκε. Έλεγξε το ίντερνετ.'); } }; inp.click(); } break; }
+    case 'fam-album-add': { const inp=document.getElementById('famAlbumInput'); if(inp){ inp.onchange=async()=>{ const file=inp.files&&inp.files[0]; if(!file)return; try{ toast('⏳ Ανεβαίνει η φωτογραφία…'); const up=await famUpload(file); await famPublish({type:'shared',kind:'photo',id:uid(),from:fam().name,url:up,ts:Date.now()}); toast('📸 Μπήκε στο οικογενειακό άλμπουμ!'); render(); }catch(e){ toast('⚠️ Δεν ανέβηκε. Έλεγξε το ίντερνετ.'); } }; inp.click(); } break; }
     case 'quiz-share': {
       const f=fam(); if(!f.code||!f.name){ toast('Μπες πρώτα στην Οικογένεια.'); go('family'); break; }
-      const sc=(S.feed&&S.feed.quiz&&S.feed.quiz.score)||0;
-      try{ await famPublish({type:'shared',kind:'score',id:uid(),from:f.name,game:'quiz',points:sc*10,label:'❓ Κουίζ: '+sc+' σωστές',ts:Date.now()}); toast('🏆 Το σκορ κουίζ μπήκε στις προκλήσεις!'); render(); }catch(e){ toast('⚠️ Δεν στάλθηκε.'); }
+      const sc=(feedState().quiz&&feedState().quiz.score)||0; const _qid='quiz-'+famWeekKey()+'-'+famNormName(f.name).toLocaleLowerCase('el-GR'); if(fam().msgs.some((m)=>m.id===_qid)){ toast('Έστειλες ήδη σκορ κουίζ αυτή την εβδομάδα.'); break; }
+      try{ await famPublish({type:'shared',kind:'score',id:_qid,from:f.name,game:'quiz',points:Math.min(sc*10,100),label:'❓ Κουίζ: '+sc+' σωστές',ts:Date.now()}); toast('🏆 Το σκορ κουίζ μπήκε στις προκλήσεις!'); render(); }catch(e){ toast('⚠️ Δεν στάλθηκε.'); }
       break;
     }
     case 'fam-shop-add': {
@@ -5013,7 +5041,7 @@ async function threadSend() {
   const input = document.getElementById('threadText');
   const text = input ? input.value.trim() : '';
   if (!text) { toast('Γράψε πρώτα ένα σχόλιο.'); return; }
-  if (!threadTargetId) return;
+  if (!threadTargetId) return; const _tgt=fam().msgs.find((m)=>m.id===threadTargetId); if(_tgt&&_tgt.dm){ toast('Τα σχόλια δεν είναι διαθέσιμα στα προσωπικά μηνύματα.'); return; }
   try {
     await famPublish({ type: 'comment', id: uid(), targetId: threadTargetId,
       from: fam().name, text, tags: Array.from(threadTags), ts: Date.now() });
@@ -5252,7 +5280,7 @@ function startApp() {
   $('#view').classList.remove('hidden');
   $('#tabbar').classList.remove('hidden');
   const fab = $('#fab'); if (fab) fab.classList.remove('hidden');
-  if (!processFamilyHash() && !processJarvisHash()) go('home');
+  if (location.hash==='#chat') go('chat'); else if (!processFamilyHash() && !processJarvisHash()) go('home');
   maybeWelcome();
   famConnect();
   setTimeout(pushAutoReregister, 2000);
@@ -5264,7 +5292,7 @@ function startApp() {
   setTimeout(dueCheck, 1500);
   setTimeout(reminderCheck, 1200);
   setInterval(reminderCheck, 60000);
-  setInterval(() => { fetchMatches(true); }, 60000); // live score polling while open
+  setInterval(() => { if(!document.hidden && ['home','matches','briefing'].includes(route)) fetchMatches(true); }, 60000);
   setInterval(dueCheck, 30 * 60000);
 }
 $$('#tabbar button').forEach((b) => b.onclick = () => go(b.dataset.nav));

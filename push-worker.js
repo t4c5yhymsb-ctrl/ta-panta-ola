@@ -51,17 +51,29 @@ export default {
     const path = new URL(req.url).pathname;
     const data = await req.json().catch(() => ({}));
     if (path === '/subscribe') {
+      const sub = data.sub || data; // flat {family,name,endpoint,keys} (deployed contract)
+      if (!data.family || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth)
+        return Response.json({ error:'bad' }, { status:400, headers: cors });
       const key = 'fam:' + data.family;
       const list = JSON.parse(await env.SUBS.get(key) || '[]');
-      const entry = Object.assign({}, data.sub, { name: data.name || '' }); const ix = list.findIndex(s => s.endpoint === entry.endpoint || (entry.name && s.name === entry.name)); if (ix >= 0) list[ix] = entry; else list.push(entry);
+      const entry = { endpoint: sub.endpoint, keys: sub.keys, name: data.name || '' };
+      const ix = list.findIndex(s => s.endpoint === entry.endpoint || (entry.name && s.name === entry.name));
+      if (ix >= 0) list[ix] = entry; else list.push(entry);
       await env.SUBS.put(key, JSON.stringify(list.slice(-20)));
-      return Response.json({ ok:true, count:list.length }, { headers: cors });
+      return Response.json({ ok:true, count:list.length, devices:list.length }, { headers: cors });
+    }
+    if (path === '/unsubscribe') {
+      const key = 'fam:' + data.family;
+      const list = JSON.parse(await env.SUBS.get(key) || '[]')
+        .filter(s => !(data.endpoint && s.endpoint === data.endpoint) && !(data.name && s.name === data.name));
+      await env.SUBS.put(key, JSON.stringify(list));
+      return Response.json({ ok:true, devices:list.length }, { headers: cors });
     }
     if (path === '/notify') {
       const list = JSON.parse(await env.SUBS.get('fam:' + data.family) || '[]');
       const payload = JSON.stringify({ title: data.title, body: data.body, sos: !!data.sos, from: data.from || '', id: data.id || '' });
       let sent = 0;
-      for (const sub of list) { if (data.from && sub.name && sub.name === data.from) continue; try { const r = await sendPush(env, sub, payload); if (r.ok || r.status===201) sent++; } catch(e){} }
+      for (const sub of list) { if (data.from && sub.name && sub.name === data.from) continue; if (data.to && sub.name !== data.to) continue; try { const r = await sendPush(env, sub, payload); if (r.ok || r.status===201) sent++; } catch(e){} }
       return Response.json({ ok:true, sent, total:list.length }, { headers: cors });
     }
     return new Response('Τα Πάντα Όλα push relay', { headers: cors });
