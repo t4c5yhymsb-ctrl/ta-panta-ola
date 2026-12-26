@@ -292,3 +292,5 @@ Apple Calendar, το iPhone ειδοποιεί ακόμα κι αν η εφαρ�
 - 📸 Οικογενειακό άλμπουμ από φωτογραφίες τσατ + ανέβασμα
 - 🏆 Εβδομαδιαίες προκλήσεις με πόντους μνήμης/reflex/κουίζ
 - 📅 Κοινό ημερολόγιο με ώρα και ειδοποίηση σε όλους
+
+- v31: DM dual channel (MQTT+ntfy), DM topic subscriptions, fire-and-forget alerts.

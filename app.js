@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 30;
+const APP_VERSION = 31;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -655,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 30</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 31</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🎂 <strong>Γενέθλια οικογένειας αυτόματα</strong>, 📸 οικογενειακό άλμπουμ, 🏆 εβδομαδιαίες προκλήσεις και 📅 κοινό ημερολόγιο με ειδοποιήσεις σε όλους.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">💬 <strong>Διορθώθηκαν τα προσωπικά μηνύματα (DM)</strong> — πλέον στέλνονται με διπλό κανάλι όπως η ομάδα, με αυτόματη επανάληψη αν κολλήσει κάτι.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2358,12 +2358,19 @@ async function famDMTopic(peer) {
 }
 async function famPublishDM(obj) {
   const topic = await famDMTopic(obj.dm);
-  const res = await famFetchTimeout('https://ntfy.sh/' + topic, { method: 'POST', body: JSON.stringify(obj) }, 12000);
-  if (!res.ok) throw new Error('dm ' + res.status);
-  try { await famFetchTimeout('https://ntfy.sh/' + topic + '-alerts',
+  const clean = Object.assign({}, obj); delete clean._status;
+  if (JSON.stringify(clean).length > 6000) throw new Error('too-big');
+  const ntfy = (async () => {
+    const res = await famFetchTimeout('https://ntfy.sh/' + topic, { method: 'POST', body: JSON.stringify(clean) }, 12000);
+    if (!res.ok) throw new Error('dm ' + res.status);
+    return true;
+  })();
+  const results = await Promise.allSettled([famMqttPublish(clean, topic), ntfy]);
+  if (!results.some((r) => r.status === 'fulfilled')) throw new Error('dm-send-failed');
+  famFetchTimeout('https://ntfy.sh/' + topic + '-alerts',
     { method: 'POST', headers: { 'Title': obj.from || 'DM', 'Priority': '4', 'Tags': 'speech_balloon' },
-      body: String(obj.text || 'Σου έστειλε συνημμένο').slice(0, 200) }, 10000); } catch (e) {}
-  famMerge([obj]);
+      body: String(obj.text || 'Σου έστειλε συνημμένο').slice(0, 200) }, 10000).catch(() => {});
+  famMerge([clean]);
 }
 async function famPollDMs() {
   const f = fam(); if (!f.code || !f.name) return;
@@ -2454,6 +2461,9 @@ function famMqttConnect() {
       if (type === 0x20) { // CONNACK
         famWSReady = true; famStatus = 'ok';
         try { ws.send(mqPkt(0x82, [0, 1, ...mqStr(famBaseTopic() + '/msg/+'), 0])); } catch (e) {}
+        famMembers().filter((n) => n !== fam().name).forEach((peer, ix) => {
+          famDMTopic(peer).then((dt) => { try { ws.send(mqPkt(0x82, [0, 2 + ix, ...mqStr(dt + '/msg/+'), 0])); } catch (e) {} }).catch(() => {});
+        });
         const q = famWSQueue; famWSQueue = [];
         q.forEach((fn) => { try { fn(); } catch (e) {} });
         clearInterval(famPingT);
@@ -2478,11 +2488,11 @@ function famMqttConnect() {
   };
   ws.onerror = () => { try { ws.close(); } catch (e) {} };
 }
-function famMqttPublish(obj) {
+function famMqttPublish(obj, baseTopic) {
   return new Promise((resolve, reject) => {
     const send = () => {
       try {
-        const topic = famBaseTopic() + '/msg/' + String(obj.id).replace(/[^A-Za-z0-9_-]/g, '');
+        const topic = (baseTopic || famBaseTopic()) + '/msg/' + String(obj.id).replace(/[^A-Za-z0-9_-]/g, '');
         famWS.send(mqPkt(0x31, [...mqStr(topic), ...mqEnc(JSON.stringify(obj))])); // QoS0 + retained
         resolve(true);
       } catch (e) { reject(e); }
