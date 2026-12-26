@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -130,7 +130,7 @@ const DEFAULT_STATE = {
   feedProfiles: {}, feedProfileKey: '',
   settings: {
     pinHash: '', budget: 0, lat: 37.9838, lon: 23.7275, place: 'Αθήνα', team: '', avatarColor: '', setupDone: false, songPref: 'όλα',
-    notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
+    notif: { tasks: true, birthdays: true, nameDays: true, bills: true, matches: true, news: false },
     birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0, welcomeSeen: false, igHandle: ''
   },
   cache: { weather: null, marine: null, air: null, matches: null, standings: null, news: {}, ts: {} }
@@ -655,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 28</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 29</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🆘 <strong>SOS και μηνύματα με κλειστή εφαρμογή</strong> — πάτα «Ενεργοποίηση ειδοποιήσεων» στο Τσατ, μία φορά. Χωρίς άλλη εφαρμογή!</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🔔 <strong>Οι ειδοποιήσεις γιορτών δεν επαναλαμβάνονται πια</strong> — μία φορά τη μέρα. Στις Ρυθμίσεις μπορείς να τις κλείσεις τελείως.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -823,13 +823,13 @@ function reminderCheck() {
   const now = new Date();
   let changed = false;
   S.items.forEach((i) => {
-    if (!i.remind || i.done || i.notifiedAt || !i.date) return;
+    if (!i.remind || i.done || i.notifiedAt || notifFired()['rem-' + i.id] || !i.date) return;
     const when = parseD(i.date);
     if (!when) return;
     const parts = String(i.time || '09:00').split(':').map(Number);
     when.setHours(parts[0] || 9, parts[1] || 0, 0, 0);
     if (when <= now) {
-      i.notifiedAt = Date.now(); changed = true;
+      i.notifiedAt = Date.now(); changed = true; notifMarkFired('rem-' + i.id, todayStr());
       if ('Notification' in window && Notification.permission === 'granted') notify('🔔 Υπενθύμιση', i.title);
       else toast('🔔 Υπενθύμιση: ' + i.title);
     }
@@ -3701,7 +3701,7 @@ VIEWS.settings = () => {
     '<p class="muted small">Η εφαρμογή ελέγχει όταν ανοίγει και ενώ είναι ανοιχτή. Για ειδοποιήσεις στο iPhone, πρόσθεσέ την πρώτα στην αρχική οθόνη και δώσε άδεια.</p>' +
     '<button class="btn primary big" data-act="notif-permission">Άδεια ειδοποιήσεων</button>' +
     '<p class="muted small">Κατάσταση: ' + ('Notification' in window ? esc(Notification.permission) : 'δεν υποστηρίζεται εδώ') + '</p>' +
-    toggle('tasks', 'Εκκρεμότητες και απαντήσεις') + toggle('birthdays', 'Γενέθλια και γιορτές') +
+    toggle('tasks', 'Εκκρεμότητες και απαντήσεις') + toggle('birthdays', 'Γενέθλια') + toggle('nameDays', 'Γιορτές (ποιοι γιορτάζουν)') +
     toggle('bills', 'Λογαριασμοί που λήγουν') + toggle('matches', 'Αλλαγή σκορ Παναθηναϊκού') +
     toggle('news', 'Ειδήσεις') +
     '<label>Υπενθύμιση γενεθλίων πόσες μέρες πριν</label>' +
@@ -3784,37 +3784,53 @@ async function testNotification() {
   toast(ok ? '✅ Στάλθηκε δοκιμαστική ειδοποίηση! Κοίτα πάνω στην οθόνη.' : '⚠️ Η ειδοποίηση δεν στάλθηκε. Έλεγξε τις ρυθμίσεις ειδοποιήσεων του κινητού.');
   render();
 }
+/* Fired-notification registry in its OWN tiny localStorage key, so the
+   once-per-day marks survive even if the big state save fails (quota). */
+const NOTIF_FIRED_KEY = 'ta-panta-ola-notif-fired-v1';
+function notifFired() { try { return JSON.parse(localStorage.getItem(NOTIF_FIRED_KEY) || '{}'); } catch (e) { return {}; } }
+function notifMarkFired(type, dateStr) {
+  const f = notifFired(); f[type] = dateStr;
+  try { localStorage.setItem(NOTIF_FIRED_KEY, JSON.stringify(f)); } catch (e) {}
+  S.settings.lastDueNotify = dateStr;
+}
 function dueCheck() {
   const t = todayStr(); const msgs = [];
-  // v24: name days/birthdays etc. notify ONCE per day, first open after 07:00
+  // Each type fires ONCE per day max, first check after 07:00.
   if (new Date().getHours() < 7) return msgs;
-  if (S.settings.lastDueNotify === t) return msgs;
-  S.settings.lastDueNotify = t; save();
+  const fired = notifFired();
+  const once = (type) => fired[type] !== t && S.settings.lastDueNotify !== t; // legacy mark = already fired today
+  const queue = (type, title, body) => { if (once(type)) { msgs.push([title, body, type]); } };
   if (S.settings.notif.tasks) {
     const due = dueToday();
-    if (due.length) msgs.push(['Έχεις ' + due.length + ' εκκρεμότητες', due.slice(0, 3).map((i) => i.title).join(' · ')]);
+    if (due.length) queue('tasks', 'Έχεις ' + due.length + ' εκκρεμότητες', due.slice(0, 3).map((i) => i.title).join(' · '));
   }
   if (S.settings.notif.birthdays) {
     S.birthdays.forEach((b) => {
       const d = daysBetween(t, nextBirthday(b));
-      if (d >= 0 && d <= S.settings.birthdayLeadDays) msgs.push(['🎂 Γενέθλια: ' + b.name, relDay(nextBirthday(b))]);
+      if (d >= 0 && d <= S.settings.birthdayLeadDays) queue('birthdays', '🎂 Γενέθλια: ' + b.name, relDay(nextBirthday(b)));
     });
-    if (nameDaysOn(t)) msgs.push(['Γιορτάζουν σήμερα', nameDaysOn(t)]);
+  }
+  if (S.settings.notif.nameDays !== false && nameDaysOn(t)) {
+    queue('nameDays', 'Γιορτάζουν σήμερα', nameDaysOn(t));
   }
   if (S.settings.notif.bills) {
     S.bills.filter((b) => !b.paid && b.due && daysBetween(t, b.due) <= 3 && daysBetween(t, b.due) >= -7)
-      .forEach((b) => msgs.push(['Λογαριασμός: ' + b.name, money(b.amount) + ' · λήγει ' + relDay(b.due)]));
+      .forEach((b) => queue('bills', 'Λογαριασμός: ' + b.name, money(b.amount) + ' · λήγει ' + relDay(b.due)));
     S.docs.filter((d) => d.expiry && daysBetween(t, d.expiry) <= 60 && daysBetween(t, d.expiry) >= 0)
-      .forEach((d) => msgs.push(['Έγγραφο λήγει: ' + d.name, relDay(d.expiry)]));
+      .forEach((d) => queue('docs', 'Έγγραφο λήγει: ' + d.name, relDay(d.expiry)));
     S.tickets.filter((x) => !x.booked && x.remindDate && x.remindDate <= t)
-      .forEach((x) => msgs.push(['Εισιτήρια: ' + x.title, 'Ώρα να κλείσεις εισιτήρια']));
+      .forEach((x) => queue('tickets', 'Εισιτήρια: ' + x.title, 'Ώρα να κλείσεις εισιτήρια'));
   }
   if (S.settings.notif.matches) {
     const nm = nextMatch();
-    if (nm && nm.dateEvent === t) msgs.push(['Αγώνας Παναθηναϊκού σήμερα', nm.strHomeTeam + ' – ' + nm.strAwayTeam + (nm.strTime ? ' στις ' + String(nm.strTime).slice(0, 5) : '')]);
+    if (nm && nm.dateEvent === t) queue('matchToday', 'Αγώνας Παναθηναϊκού σήμερα', nm.strHomeTeam + ' – ' + nm.strAwayTeam + (nm.strTime ? ' στις ' + String(nm.strTime).slice(0, 5) : ''));
   }
-  msgs.slice(0, 4).forEach(([title, body]) => notify(title, body));
-  return msgs;
+  const sent = msgs.slice(0, 4);
+  // Mark fired BEFORE showing, per type, in the separate registry.
+  sent.forEach(([, , type]) => notifMarkFired(type, t));
+  if (sent.length) save();
+  sent.forEach(([title, body, type]) => notify(title, body, { tag: 'due-' + type + '-' + t, renotify: false }));
+  return sent;
 }
 
 /* ---------- PIN ---------- */
