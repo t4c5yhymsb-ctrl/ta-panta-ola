@@ -526,3 +526,24 @@ input,select,textarea{border-radius:15px}
 .about-icon{width:72px;height:72px;border-radius:20px;box-shadow:var(--shadow);margin-bottom:8px}
 .about-icon.big{width:96px;height:96px;border-radius:26px}
 .about-brand{font-size:13px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:var(--green);margin:2px 0 8px}
+
+/* v17 chat/sos/code */
+.fam-code-card{text-align:center;border:2px dashed var(--green)}
+.fam-code-big{font-size:40px;font-weight:900;letter-spacing:3px;margin:6px 0 12px;color:var(--green)}
+.fam-code-card .row{justify-content:center}
+.sos-btn{display:block;width:100%;padding:18px;border:0;border-radius:18px;background:linear-gradient(135deg,#e11d48,#991b1b);color:#fff;font-size:20px;font-weight:900;box-shadow:0 10px 24px rgba(225,29,72,.4);margin:10px 0 6px;cursor:pointer}
+.sos-btn:active{transform:scale(.98)}
+.sos-overlay{position:fixed;inset:0;z-index:200;background:rgba(153,27,27,.96);display:flex;align-items:center;justify-content:center;padding:20px;animation:sosflash .9s infinite alternate}
+@keyframes sosflash{from{background:rgba(153,27,27,.96)}to{background:rgba(225,29,72,.96)}}
+.sos-box{background:#fff;color:#111;border-radius:24px;padding:28px;text-align:center;max-width:380px;width:100%}
+.sos-box .btn{display:block;width:100%;margin-top:12px}
+.sos-ic{font-size:64px}
+.chat-head{display:flex;gap:12px;align-items:center;padding:6px 2px 12px}
+.chat-list-row{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin-bottom:6px}
+.fam-avatar{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--green),var(--teal));color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:900;flex:none}
+.fam-avatar.big{width:54px;height:54px;font-size:22px}
+.chat-composer{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));background:var(--tabbar-bg);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:999px;padding:6px;z-index:15}
+.chat-composer input{border:0;background:transparent}
+.fam-voice{display:flex;align-items:center;gap:8px}
+.fam-voice audio{max-width:210px;height:38px}
+#famVoiceBtn.recording{background:#e11d48;color:#fff;animation:sosflash .7s infinite alternate}

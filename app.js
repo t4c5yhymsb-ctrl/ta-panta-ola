@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -373,13 +373,15 @@ const TITLES = {
   settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], sync: ['Συγχρονισμός με τον Μπάντι', 'Αντιγραφή και εισαγωγή δεδομένων'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή'],
   instagram: ['📸 Instagram', '@geo_.bour · followers και stories'],
   feed: ['✨ Για σένα', 'Το προσωπικό σου feed'],
-  family: ['👨‍👩‍👦‍👦 Οικογένεια', 'Τσατ και κοινή πτέρυγα'],
+  family: ['👨‍👩‍👦‍👦 Οικογένεια', 'Κοινή πτέρυγα · κωδικός · μέλη'],
+  chat: ['💬 Τσατ', 'Η οικογένεια'],
   games: ['🎮 Παιχνίδια', 'Μνήμη, αντίδραση και οικογενειακό σκορ'],
   about: ['ℹ️ Σχετικά', 'Τα Πάντα Όλα · by Bourneles Industries'],
   thread: ['💬 Σχόλια', 'Συζήτηση οικογένειας']
 };
 const SECTIONS = {
-  family: ['👨‍👩‍👦‍👦','Οικογένεια','Τσατ, κοινό ημερολόγιο, κοινά ψώνια με γονείς και αδερφό','c-pink'],
+  family: ['👨‍👩‍👦‍👦','Οικογένεια','Κοινό ημερολόγιο, κοινά ψώνια, κωδικός και μέλη','c-pink'],
+  chat: ['💬','Τσατ','Οικογενειακό τσατ με φωνητικά, φωτογραφίες και SOS','c-pink'],
   games: ['🎮','Παιχνίδια','Μνήμη και αντίδραση — ποιος της οικογένειας είναι ο καλύτερος;','c-purple'],
   about: ['ℹ️','Σχετικά','Τα Πάντα Όλα · by Bourneles Industries','c-slate'],
   feed: ['✨','Για σένα','Fun facts, φράσεις βιβλίων, νέα και ό,τι αγαπάς','c-purple'],
@@ -419,7 +421,7 @@ function go(r, arg) {
   trackUsage(r);
   const t = TITLES[r] || TITLES.home;
   $('#pageTitle').textContent = t[0]; $('#pageSub').textContent = t[1];
-  $('#backBtn').classList.toggle('hidden', ['home','calendar','lists','matches','more'].includes(r));
+  $('#backBtn').classList.toggle('hidden', ['home','chat','calendar','matches','more'].includes(r));
   $$('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.nav === r));
   window.scrollTo(0, 0);
   render(true);
@@ -635,12 +637,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 16</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 17</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">✨ <strong>Προσωπικό feed για τον καθένα!</strong> ' +
-    'Κάθε μέλος διαλέγει τα ενδιαφέροντά του και το feed μαθαίνει από τα ❤️/✕ του — ' +
-    'διαφορετικό για σένα, διαφορετικό για τη μαμά. ' +
-    'Και τώρα: <strong>↗ Στην οικογένεια</strong> σε κάθε κάρτα του feed, με <strong>σχόλια και tags</strong> (@Μαμά) στο τσατ!</p></div>' : '';
+    '<p class="small" style="margin:4px 0">💬 <strong>Νέο Τσατ σαν Instagram</strong> στη κάτω μπάρα, με φωνητικά μηνύματα 🎙️, κλήσεις 📞 και κουμπί <strong>🆘 SOS</strong> που χτυπάει δυνατά στα κινητά της οικογένειας. Ο κωδικός οικογένειας φαίνεται μεγάλος στην Οικογένεια.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -671,7 +670,7 @@ VIEWS.home = () => {
   '<div class="grid">' + menu.map((m) =>
     '<button class="menu-btn ' + m[3] + '" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] +
     (m[4] ? '<span class="badge">' + m[4] + '</span>' : '') + '</button>').join('') + '</div>' +
-  '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + ' · έκδοση ' + APP_VERSION + '</p>';
+  '<p class="brand-footer">Τα Πάντα Όλα · made by George Bourneles · έκδοση ' + APP_VERSION + '</p>';
 };
 
 
@@ -2168,7 +2167,7 @@ VIEWS.sync = () => {
    Attachments upload to a free anonymous host (catbox -> tmpfiles ->
    litterbox) and the chat message carries the unguessable link. */
 const FAM_PROFILES = ['George', 'Μαμά', 'Μπαμπάς', 'Αδερφός'];
-let famTab = 'chat';
+let famTab = 'common';
 let famTopic = '';
 let famSSE = null;
 let famStatus = ''; // '', 'loading', 'ok', 'error'
@@ -2198,9 +2197,11 @@ function famMerge(list) {
   let added = 0;
   (list || []).forEach((m) => {
     if (!m || !m.id || seen.has(m.id)) return;
-    if (m.type !== 'chat' && m.type !== 'shared' && m.type !== 'comment') return;
+    if (!['chat','shared','comment','sos','profile'].includes(m.type)) return;
+    if (m.type === 'profile' && m.from && m.phone) { fam().phones = fam().phones || {}; fam().phones[m.from] = m.phone; }
+    if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) setTimeout(() => sosAlarm(m), 50);
     seen.add(m.id); f.msgs.push(m); added++;
-    if (m.type === 'chat' && m.from && m.from !== f.name && route !== 'family') {
+    if (m.type === 'chat' && m.from && m.from !== f.name && route !== 'family' && route !== 'chat') {
       toast('💬 ' + m.from + ': ' + String(m.text || '📎 συνημμένο').slice(0, 60));
     }
     if (m.type === 'comment' && m.from && m.from !== f.name && route !== 'thread') {
@@ -2213,16 +2214,37 @@ function famMerge(list) {
     f.msgs.sort((a, b) => (a.ts || 0) - (b.ts || 0));
     if (f.msgs.length > 600) f.msgs = f.msgs.slice(-600);
     save();
-    if (route === 'family') { f.lastSeen = Date.now(); save(); }
-    if (route === 'family' || route === 'home' || route === 'thread') render();
+    if (route === 'family' || route === 'chat') { f.lastSeen = Date.now(); save(); }
+    if (['family','chat','home','thread'].includes(route)) render();
   }
   return added;
 }
+async function famFetchTimeout(url, opts, ms) {
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const t = ctl ? setTimeout(() => ctl.abort(), ms || 12000) : null;
+  try { return await fetch(url, Object.assign({}, opts, ctl ? { signal: ctl.signal } : {})); }
+  finally { if (t) clearTimeout(t); }
+}
 async function famPublish(obj) {
+  if (!fam().code) throw new Error('no-family');
   if (!famTopic) famTopic = await famTopicFor(fam().code);
-  const res = await fetch('https://ntfy.sh/' + famTopic, { method: 'POST', body: JSON.stringify(obj) });
-  if (!res.ok) throw new Error('ntfy ' + res.status);
-  famMerge([obj]);
+  const body = JSON.stringify(obj);
+  if (body.length > 3800) throw new Error('too-big');
+  const isSOS = obj.type === 'sos';
+  // 1) JSON publish (documented ntfy API) with priority for SOS
+  try {
+    const payload = { topic: famTopic, message: body, title: isSOS ? '🆘 SOS οικογένειας' : 'Τα Πάντα Όλα' };
+    if (isSOS) { payload.priority = 5; payload.tags = ['rotating_light', 'sos']; }
+    const res = await famFetchTimeout('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    if (!res.ok) throw new Error('ntfy ' + res.status);
+  } catch (e1) {
+    // 2) Fallback: plain POST to topic (simple request, no preflight)
+    const headers = isSOS ? { 'Priority': '5', 'Tags': 'rotating_light,sos', 'Title': 'SOS' } : {};
+    const res2 = await famFetchTimeout('https://ntfy.sh/' + famTopic, { method: 'POST', headers, body });
+    if (!res2.ok) throw new Error('ntfy ' + res2.status);
+  }
+  const clean = Object.assign({}, obj); delete clean._status;
+  famMerge([clean]);
 }
 async function famPoll(silent) {
   const f = fam();
@@ -2241,7 +2263,7 @@ async function famPoll(silent) {
     }).filter(Boolean);
     famStatus = 'ok';
     famMerge(msgs);
-    if (route === 'family') render();
+    if (route === 'family' || route === 'chat') render();
     return true;
   } catch (e) {
     famStatus = 'error';
@@ -2308,6 +2330,7 @@ function famAttachmentHTML(a) {
     return '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' +
       '<img class="fam-img" src="' + esc(a.url) + '" alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy"></a>';
   }
+  if (a.kind === 'audio') return '<div class="fam-voice">🎙️<audio src="' + esc(a.url) + '" controls preload="metadata"></audio>' + (a.dur ? '<span class="muted small">' + a.dur + '″</span>' : '') + '</div>';
   if (a.kind === 'video') {
     return '<video class="fam-video" src="' + esc(a.url) + '" controls playsinline preload="metadata"></video>';
   }
@@ -2329,7 +2352,8 @@ function famChatHTML() {
       (mine ? '' : '<div class="fam-from">' + esc(m.from || '') + '</div>') +
       famAttachmentHTML(m.attachment) +
       (m.shared ? famSharedCardHTML(m.shared) : (m.text ? '<div class="fam-text">' + esc(m.text) + '</div>' : '')) +
-      '<div class="fam-when">' + famTime(m.ts) + '</div>' +
+      '<div class="fam-when">' + famTime(m.ts) + (mine && m._status === 'pending' ? ' · ⏳ στέλνεται…' : mine && m._status === 'failed' ? ' · ⚠️ δεν στάλθηκε' : mine ? ' · ✓' : '') + '</div>' +
+      (mine && m._status === 'failed' ? '<button class="btn small-btn fam-comments-btn" data-act="fam-resend" data-id="' + esc(m.id) + '">↻ Ξαναστείλε</button>' : '') +
       '<button class="btn small-btn fam-comments-btn" data-act="thread-open" data-id="' + esc(m.id) + '">' +
       '💬 Σχόλια' + (nComments ? ' (' + nComments + ')' : '') + ' · 🏷️ tag</button>' +
       '</div></div>';
@@ -2418,7 +2442,7 @@ VIEWS.family = () => {
       'Μην τον δίνεις έξω από την οικογένεια.</p>';
   }
   if (!f.name) return famProfilePickerHTML();
-  const tabs = [['chat', '💬 Τσατ'], ['common', '🏠 Κοινή πτέρυγα'], ['shopping', '🛒 Ψώνια']];
+  const tabs = [['common', '🏠 Κοινή πτέρυγα'], ['shopping', '🛒 Ψώνια']];
   const statusLine = famStatus === 'loading' ? '<p class="muted small">⏳ Συνδέεται…</p>'
     : famStatus === 'error'
       ? '<div class="card" style="border-color:var(--error-line);background:var(--error-bg)">' +
@@ -2426,7 +2450,8 @@ VIEWS.family = () => {
         '<button class="btn" data-act="fam-retry">Δοκίμασε ξανά</button></div>'
       : '';
   let body = '';
-  if (famTab === 'chat') {
+  if (famTab === 'chat') { famTab = 'common'; }
+  if (false) {
     body = famChatHTML() +
       '<div class="fam-composer"><button class="btn fam-attach" data-act="fam-attach" aria-label="Στείλε φωτογραφία, βίντεο ή αρχείο" ' +
       (famUploading ? 'disabled' : '') + '>' + (famUploading ? '⏳' : '📎') + '</button>' +
@@ -2437,7 +2462,7 @@ VIEWS.family = () => {
       'Ανεβαίνουν σε δωρεάν χώρο με μυστικό σύνδεσμο — τον βλέπει μόνο η οικογένεια.</p>';
   } else if (famTab === 'common') body = famCommonHTML();
   else body = famShoppingHTML();
-  return '<div class="card fam-head"><div class="row"><span class="fam-head-ic">👨‍👩‍👦‍👦</span>' +
+  return famCodeCardHTML() + famSOSHTML() + famMembersHTML() + '<div class="card fam-head"><div class="row"><span class="fam-head-ic">👨‍👩‍👦‍👦</span>' +
     '<span class="grow"><strong>Η οικογένειά μας</strong><br><span class="muted small">Είσαι: ' + esc(f.name) +
     ' · κωδικός <strong>' + esc(f.code) + '</strong></span></span>' +
     '<button class="btn small-btn" data-act="fam-invite">↗ Πρόσκληση</button></div></div>' +
@@ -2463,6 +2488,152 @@ AFTER.family = () => {
     if (famTab === 'chat') window.scrollTo(0, document.body.scrollHeight);
   }
 };
+
+/* ---------- v17: Instagram-style chat, SOS, voice, calls ---------- */
+let famRecorder = null, famRecChunks = [], famRecStart = 0, sosAudio = null, sosTimer = null;
+function famMembers() {
+  const f = fam(); const names = new Set(FAM_PROFILES);
+  f.msgs.forEach((m) => { if (m.from) names.add(m.from); });
+  if (f.name) names.add(f.name);
+  return Array.from(names);
+}
+function famCodeCardHTML() {
+  const f = fam();
+  return '<div class="card fam-code-card"><div class="muted small">🔑 ΚΩΔΙΚΟΣ ΟΙΚΟΓΕΝΕΙΑΣ</div>' +
+    '<div class="fam-code-big">' + esc(f.code) + '</div>' +
+    '<div class="row wrap"><button class="btn" data-act="fam-copy-code">📋 Αντιγραφή κωδικού</button>' +
+    '<button class="btn primary" data-act="fam-invite">↗ Στείλε πρόσκληση</button></div>' +
+    '<p class="muted small">Δώσε αυτόν τον κωδικό μόνο στην οικογένεια. Με αυτόν μπαίνουν στο τσατ.</p></div>';
+}
+function famMembersHTML() {
+  const f = fam(); const phones = f.phones || {};
+  return '<div class="card"><h3>👥 Μέλη & κλήσεις</h3>' + famMembers().map((n) => {
+    const ph = phones[n];
+    return '<div class="item"><span class="fam-avatar">' + esc(n.slice(0, 1)) + '</span><div class="grow"><strong>' + esc(n) + '</strong>' +
+      (n === f.name ? ' <span class="muted small">(εσύ)</span>' : '') +
+      '<br><span class="muted small">' + (ph ? esc(ph) : 'χωρίς τηλέφωνο ακόμα') + '</span></div>' +
+      (ph && n !== f.name ? '<a class="btn primary" href="tel:' + esc(ph.replace(/[^+0-9]/g, '')) + '">📞 Κάλεσε</a>' : '') + '</div>';
+  }).join('') +
+  '<label>Το τηλέφωνό σου (για να σε καλούν)</label><input id="famMyPhone" type="tel" placeholder="π.χ. 69x xxx xxxx" value="' + esc(phones[f.name] || '') + '">' +
+  '<button class="btn primary big" data-act="fam-save-phone" style="margin-top:8px">📞 Αποθήκευση τηλεφώνου</button>' +
+  '<p class="muted small">Η κλήση γίνεται από το τηλέφωνο του κινητού σου (σαν κανονική κλήση).</p></div>';
+}
+function famSOSHTML() {
+  return '<button class="sos-btn" data-act="fam-sos">🆘 SOS — Χρειάζομαι βοήθεια</button>' +
+    '<p class="muted small" style="text-align:center">Αν το πατήσεις, τα κινητά της οικογένειας με ανοιχτή εφαρμογή θα χτυπήσουν δυνατά με σειρήνα. ' +
+    'Αν η εφαρμογή είναι κλειστή, το iPhone δεν αφήνει να χτυπήσει — γι’ αυτό βάλε και την εφαρμογή <strong>ntfy</strong> από το App Store για ειδοποιήσεις SOS με κλειστή εφαρμογή.</p>';
+}
+function sosAlarm(m) {
+  if (document.getElementById('sosOverlay')) return;
+  const ov = document.createElement('div'); ov.id = 'sosOverlay'; ov.className = 'sos-overlay';
+  ov.innerHTML = '<div class="sos-box"><div class="sos-ic">🆘</div><h2>SOS από ' + esc(m.from || 'μέλος οικογένειας') + '!</h2>' +
+    '<p>Χρειάζεται βοήθεια τώρα.' + (m.text ? '<br>' + esc(m.text) : '') + '</p>' +
+    (fam().phones && fam().phones[m.from] ? '<a class="btn primary big" href="tel:' + esc(String(fam().phones[m.from]).replace(/[^+0-9]/g, '')) + '">📞 Κάλεσέ τον/την τώρα</a>' : '') +
+    '<button class="btn big" id="sosDismiss">Το είδα — σταμάτα τον ήχο</button></div>';
+  document.body.appendChild(ov);
+  try { if (navigator.vibrate) navigator.vibrate([400,150,400,150,800,150,400,150,800]); } catch (e) {}
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      sosAudio = new AC(); const gain = sosAudio.createGain(); gain.gain.value = 0.9; gain.connect(sosAudio.destination);
+      let hi = false;
+      const beep = () => { if (!sosAudio) return; const o = sosAudio.createOscillator(); o.type = 'square';
+        o.frequency.value = hi ? 880 : 620; hi = !hi; o.connect(gain); o.start(); o.stop(sosAudio.currentTime + 0.42); };
+      beep(); sosTimer = setInterval(beep, 450);
+      setTimeout(() => sosStop(), 60000);
+    }
+  } catch (e) {}
+  document.getElementById('sosDismiss').onclick = () => { sosStop(); ov.remove(); };
+}
+function sosStop() { if (sosTimer) clearInterval(sosTimer); sosTimer = null;
+  if (sosAudio) { try { sosAudio.close(); } catch (e) {} sosAudio = null; }
+  try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {} }
+async function famSendSOS() {
+  const f = fam();
+  if (!confirm('🆘 Να σταλεί SOS σε όλη την οικογένεια; Τα κινητά τους θα χτυπήσουν δυνατά.')) return;
+  const msg = { type: 'sos', id: uid(), from: f.name, text: 'Χρειάζομαι βοήθεια τώρα!', ts: Date.now() };
+  try { await famPublish(msg);
+    await famPublish({ type: 'chat', id: uid(), from: f.name, text: '🆘 SOS! Χρειάζομαι βοήθεια τώρα!', ts: Date.now() });
+    toast('🆘 Το SOS στάλθηκε στην οικογένεια!'); go('chat');
+  } catch (e) { toast('⚠️ Το SOS δεν στάλθηκε — έλεγξε το ίντερνετ και κάλεσε τηλεφωνικά!'); }
+}
+async function famToggleVoice() {
+  const btn = document.getElementById('famVoiceBtn');
+  if (famRecorder && famRecorder.state === 'recording') { famRecorder.stop(); return; }
+  if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined') {
+    toast('🎙️ Το κινητό δεν υποστηρίζει ηχογράφηση εδώ. Δοκίμασε από Safari.'); return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    famRecChunks = []; famRecStart = Date.now();
+    famRecorder = new MediaRecorder(stream);
+    famRecorder.ondataavailable = (e) => { if (e.data && e.data.size) famRecChunks.push(e.data); };
+    famRecorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const dur = Math.max(1, Math.round((Date.now() - famRecStart) / 1000));
+      const type = famRecorder.mimeType || 'audio/mp4';
+      const ext = type.includes('webm') ? 'webm' : type.includes('ogg') ? 'ogg' : 'm4a';
+      const file = new File(famRecChunks, 'voice.' + ext, { type });
+      famRecorder = null; render();
+      toast('🎙️ Ανεβαίνει το φωνητικό…');
+      try {
+        const url = await famUpload(file);
+        await famPublish({ type: 'chat', id: uid(), from: fam().name, text: '', ts: Date.now(),
+          attachment: { url, kind: 'audio', name: 'φωνητικό', size: file.size, dur } });
+        toast('✅ Το φωνητικό στάλθηκε!');
+      } catch (e) { toast('⚠️ Το φωνητικό δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+      render(); window.scrollTo(0, document.body.scrollHeight);
+    };
+    famRecorder.start();
+    if (btn) { btn.textContent = '⏹️'; btn.classList.add('recording'); }
+    toast('🔴 Ηχογραφεί… πάτα ⏹️ για αποστολή');
+  } catch (e) { toast('🎙️ Δεν δόθηκε άδεια μικροφώνου. Επίτρεψέ το στις ρυθμίσεις του Safari.'); }
+}
+VIEWS.chat = () => {
+  const f = fam();
+  if (!f.code || !f.name) {
+    return '<div class="card hero"><div class="hero-label">ΟΙΚΟΓΕΝΕΙΑΚΟ ΤΣΑΤ</div>' +
+      '<div class="phrase">💬 Μίλα με την οικογένεια</div>' +
+      '<p style="margin:8px 0 0">Πρώτα φτιάξε την οικογένεια ή μπες με κωδικό — μετά εδώ θα είναι το τσατ σας, σαν Instagram.</p></div>' +
+      '<button class="btn primary big" data-nav-go="family">👨‍👩‍👦‍👦 Πήγαινε στην Οικογένεια</button>';
+  }
+  const chats = f.msgs.filter((m) => m.type === 'chat');
+  const last = chats[chats.length - 1];
+  return '<div class="chat-head"><span class="fam-avatar big">👨‍👩‍👦‍👦</span><span class="grow"><strong>Η οικογένειά μας</strong>' +
+    '<br><span class="muted small">' + famMembers().join(' · ') + '</span></span>' +
+    '<button class="btn small-btn" data-nav-go="family">ℹ️ Κωδικός</button></div>' +
+    '<div class="chat-list-row"><span class="fam-avatar">👨‍👩‍👦‍👦</span><span class="grow"><strong>Οικογενειακή ομάδα</strong>' +
+    '<br><span class="muted small">' + (last ? esc((last.from || '') + ': ' + (last.text || '📎 συνημμένο')).slice(0, 60) : 'Γράψε το πρώτο μήνυμα!') + '</span></span>' +
+    (famUnread() ? '<span class="badge">' + famUnread() + '</span>' : '') + '</div>' +
+    famSOSHTML() +
+    (famStatus === 'error' ? '<div class="card" style="border-color:var(--error-line);background:var(--error-bg)"><p style="margin:0 0 8px">⚠️ Δεν συνδέθηκε τώρα. Τα μηνύματά σου κρατιούνται και ξαναστέλνονται.</p><button class="btn" data-act="fam-retry">Δοκίμασε ξανά</button></div>' : '') +
+    famChatHTML() +
+    '<div class="fam-composer chat-composer"><button class="btn fam-attach" data-act="fam-attach" aria-label="Φωτογραφία, βίντεο ή αρχείο">' + (famUploading ? '⏳' : '📎') + '</button>' +
+    '<input id="famChatText" placeholder="Μήνυμα…" autocomplete="off">' +
+    '<button class="btn fam-attach" id="famVoiceBtn" data-act="fam-voice" aria-label="Φωνητικό μήνυμα">🎙️</button>' +
+    '<button class="btn primary fam-send" data-act="fam-send">➤</button></div>' +
+    '<input type="file" id="famFileInput" class="hidden">';
+};
+AFTER.chat = () => {
+  const f = fam();
+  if (f.code && f.name) {
+    f.lastSeen = Date.now(); save(); famConnect(); famRetryPending();
+    const input = document.getElementById('famFileInput');
+    if (input) input.onchange = () => { if (input.files && input.files[0]) famSendFile(input.files[0]); input.value = ''; };
+    const txt = document.getElementById('famChatText');
+    if (txt) txt.addEventListener('keydown', (e) => { if (e.key === 'Enter') famSendChat(); });
+    window.scrollTo(0, document.body.scrollHeight);
+  }
+};
+async function famRetryPending() {
+  const f = fam();
+  const pending = f.msgs.filter((m) => m._status === 'pending' || m._status === 'failed');
+  for (const m of pending) {
+    try { const clean = Object.assign({}, m); delete clean._status;
+      await famPublish(clean); delete m._status; save(); if (route === 'chat' || route === 'family') render();
+    } catch (e) { m._status = 'failed'; save(); }
+  }
+}
 function famHomeEntryHTML() {
   const f = fam();
   const unread = f.code ? famUnread() : 0;
@@ -2556,12 +2727,18 @@ async function famSendChat() {
   if (!text) return;
   const input = document.getElementById('famChatText');
   if (input) input.value = '';
+  const msg = { type: 'chat', id: uid(), from: fam().name, text, ts: Date.now(), _status: 'pending' };
+  famMerge([msg]); render(); window.scrollTo(0, document.body.scrollHeight);
   try {
-    await famPublish({ type: 'chat', id: uid(), from: fam().name, text, ts: Date.now() });
-    window.scrollTo(0, document.body.scrollHeight);
+    await famPublish(msg);
+    const stored = fam().msgs.find((m) => m.id === msg.id);
+    if (stored) { delete stored._status; save(); }
+    render(); window.scrollTo(0, document.body.scrollHeight);
   } catch (e) {
-    toast('⚠️ Το μήνυμα δεν στάλθηκε. Έλεγξε το ίντερνετ και δοκίμασε ξανά.');
-    if (input) input.value = text;
+    const stored = fam().msgs.find((m) => m.id === msg.id);
+    if (stored) { stored._status = 'failed'; save(); }
+    render();
+    toast('⚠️ Δεν στάλθηκε ακόμα — έλεγξε το ίντερνετ και πάτα «↻ Ξαναστείλε» στο μήνυμα.');
   }
 }
 
@@ -3661,7 +3838,7 @@ document.addEventListener('click', async (ev) => {
     case 'fam-create': {
       const f = fam();
       f.code = famGenCode(); f.msgs = []; f.lastSeen = 0; save();
-      famDisconnect(); famTab = 'chat'; render(); famConnect();
+      famDisconnect(); famTab = 'common'; render(); famConnect();
       toast('🏠 Η οικογένεια δημιουργήθηκε! Κωδικός: ' + f.code);
       break;
     }
@@ -3670,7 +3847,7 @@ document.addEventListener('click', async (ev) => {
       if (code.length < 6) { toast('Γράψε τον κωδικό οικογένειας, π.χ. AB3D-EF5G.'); break; }
       const f = fam();
       f.code = code.slice(0, 4) + '-' + code.slice(4); f.msgs = []; f.lastSeen = 0; save();
-      famDisconnect(); famTab = 'chat'; render(); famConnect();
+      famDisconnect(); famTab = 'common'; render(); famConnect();
       break;
     }
     case 'fam-profile': {
@@ -3688,6 +3865,30 @@ document.addEventListener('click', async (ev) => {
     case 'fam-change-name': fam().name = ''; save(); render(); break;
     case 'fam-tab': famTab = id; render(); break;
     case 'fam-send': await famSendChat(); break;
+    case 'fam-sos': await famSendSOS(); break;
+    case 'fam-voice': await famToggleVoice(); break;
+    case 'fam-resend': {
+      const m = fam().msgs.find((x) => x.id === id);
+      if (m) { m._status = 'pending'; save(); render();
+        try { const c = Object.assign({}, m); delete c._status; await famPublish(c); delete m._status; save(); toast('✅ Στάλθηκε!'); }
+        catch (e) { m._status = 'failed'; save(); toast('⚠️ Ακόμα δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+        render(); }
+      break;
+    }
+    case 'fam-copy-code': {
+      try { await navigator.clipboard.writeText(fam().code); toast('📋 Ο κωδικός αντιγράφηκε: ' + fam().code); }
+      catch (e) { prompt('Κωδικός οικογένειας:', fam().code); }
+      break;
+    }
+    case 'fam-save-phone': {
+      const ph = val('famMyPhone');
+      if (!ph) { toast('Γράψε το τηλέφωνό σου.'); break; }
+      fam().phones = fam().phones || {}; fam().phones[fam().name] = ph; save(); render();
+      try { await famPublish({ type: 'profile', id: uid(), from: fam().name, phone: ph, ts: Date.now() });
+        toast('📞 Το τηλέφωνό σου μοιράστηκε με την οικογένεια!'); }
+      catch (e) { toast('⚠️ Αποθηκεύτηκε εδώ, αλλά δεν μοιράστηκε ακόμα. Δοκίμασε ξανά.'); }
+      break;
+    }
     case 'fam-attach': {
       const input = document.getElementById('famFileInput');
       if (input) input.click();
@@ -3800,7 +4001,7 @@ document.addEventListener('keydown', (ev) => {
    Only from the very top (scrollY = 0) on home/feed/matches/news/weather.
    Normal scrolling is untouched: we engage only on a downward drag that
    starts at the top, with damping, an indicator and a release threshold. */
-const PTR_ROUTES = ['home', 'feed', 'matches', 'news', 'weather', 'family'];
+const PTR_ROUTES = ['home', 'feed', 'matches', 'news', 'weather', 'family', 'chat'];
 const PTR_THRESHOLD = 64;
 let ptrRefreshing = false;
 async function ptrRefresh() {
@@ -3815,7 +4016,7 @@ async function ptrRefresh() {
   } else if (route === 'matches') jobs.push(fetchMatches(true));
   else if (route === 'news') jobs.push(fetchNews(newsTopic, true));
   else if (route === 'weather') jobs.push(fetchWeather(true), fetchMarine(true));
-  else if (route === 'family') jobs.push(famPoll(true));
+  else if (route === 'family' || route === 'chat') jobs.push(famPoll(true));
   await Promise.allSettled(jobs);
   render();
   window.scrollTo(0, 0);
@@ -4219,7 +4420,7 @@ function startApp() {
   setInterval(dueCheck, 30 * 60000);
 }
 $$('#tabbar button').forEach((b) => b.onclick = () => go(b.dataset.nav));
-$('#backBtn').onclick = () => go(['reminder','journal','money','search','weather','news','instagram','family'].includes(route) ? 'home' : 'more');
+$('#backBtn').onclick = () => go(['reminder','journal','money','search','weather','news','instagram','family','chat'].includes(route) ? 'home' : 'more');
 $('#searchBtn').onclick = () => go('search');
 
 /* ---------- Floating + button & bottom sheet ---------- */
@@ -4249,7 +4450,12 @@ window.addEventListener('hashchange', () => {
   if (!$('#view').classList.contains('hidden')) { if (!processFamilyHash()) processJarvisHash(); }
 });
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then((reg) => { reg.update().catch(() => {});
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+      }).catch(() => {});
+  });
   let swReloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (swReloaded) return; swReloaded = true; window.location.reload();
