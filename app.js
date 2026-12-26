@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 40;
+const APP_VERSION = 41;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -660,9 +660,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 40</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 41</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">👥 <strong>Μέλη & ειδοποιήσεις διορθωμένα</strong> — κουμπί «🔄 Ανανέωση μελών», σωστή εγγραφή push στον server και SOS με κλειστή εφαρμογή χωρίς άλλη εφαρμογή.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🔔 <strong>Ειδοποιήσεις χωρίς κάρτα ενεργοποίησης</strong> — εγγραφή αυτόματα/σιωπηλά, μέλη με «🔄 Ανανέωση μελών», SOS κλειστής εφαρμογής χωρίς άλλη εφαρμογή.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2384,12 +2384,7 @@ async function famRefreshMembers(manual) {
 }
 const DEFAULT_PUSH_SERVER = 'https://ta-panta-ola-push.55jt89wjj4.workers.dev';
 const pushServer = () => (S.settings.pushServer || DEFAULT_PUSH_SERVER).replace(/\/$/, '');
-function pushPromptHTML() {
-  if (S.settings.pushSub) return '';
-  return '<div class="card" style="border-color:var(--accent,#0b6e2f)"><h3>🔔 Ειδοποιήσεις με κλειστή εφαρμογή</h3>' +
-    '<p class="small" style="margin:4px 0 8px">Πάτα μία φορά για να χτυπάνε μηνύματα και <strong>SOS</strong> ακόμα και κλειστή η εφαρμογή — χωρίς άλλη εφαρμογή.</p>' +
-    '<button class="btn big primary" data-act="push-enable">🔔 Ενεργοποίηση ειδοποιήσεων κλειστής εφαρμογής</button></div>';
-}
+function pushPromptHTML() { return ''; } // v41: no activation card for anyone
 const VAPID_PUBLIC = 'BPJIYSwhKfKidmmR5Mr5_eOMxz-FPMNhpIGSFS8mxWZoi_dMYN-mtTrCiXtOwnnDOQ1JnD-2U2ZalyaUQnlOeTQ';
 async function pushRegisterSubscription(sub, silent) {
   const server = pushServer();
@@ -2437,7 +2432,9 @@ async function pushAutoReregister() {
   _pushReregAt = Date.now();
   try {
     const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) { const key = Uint8Array.from(atob(VAPID_PUBLIC.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); }
     if (sub) await pushRegisterSubscription(sub, true);
   } catch (e) {}
 }
@@ -2938,24 +2935,12 @@ VIEWS.family = () => {
     statusLine +
     '<div class="chips">' + tabs.map((t) =>
       '<button class="chip' + (famTab === t[0] ? ' on' : '') + '" data-act="fam-tab" data-id="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
-    pushPromptHTML() + body +
+    body +
     '<div class="card"><h3>🔔 Ειδοποιήσεις</h3>' +
-    '<button class="btn big primary" data-act="fam-notif-test">🔔 Δοκίμασε ειδοποίηση</button>' +
-    '<button class="btn big primary" data-act="push-enable" style="margin-top:8px">🔔 Ενεργοποίηση ειδοποιήσεων κλειστής εφαρμογής</button>' +
-    '<label>Διεύθυνση push server (έτοιμη — άλλαξέ την μόνο αν χρειαστεί)</label>' +
-    '<input id="pushServerInput" placeholder="https://...workers.dev" value="' + esc(S.settings.pushServer || DEFAULT_PUSH_SERVER) + '">' +
-    '<button class="btn big" data-act="push-server-save" style="margin-top:8px">💾 Αποθήκευση διεύθυνσης</button>' +
-    '<p class="muted small">Με την εφαρμογή ανοιχτή ή στο παρασκήνιο, τα μηνύματα και το SOS χτυπάνε εδώ. ' +
-    'Με <strong>κλειστή</strong> εφαρμογή, το κινητό δεν αφήνει ιστοσελίδα να χτυπήσει μόνη της. ' +
-    'Η δωρεάν λύση: βάλε την εφαρμογή <strong>ntfy</strong> (App Store / Play Store), άνοιξέ την, πάτα <strong>+</strong> και επικόλλησε το μυστικό κανάλι της οικογένειας. ' +
-    'Τότε μηνύματα και SOS θα χτυπάνε και με κλειστή εφαρμογή.</p>' +
-    '<div class="row wrap"><a class="btn" href="https://apps.apple.com/app/ntfy/id1625396347" target="_blank" rel="noopener">🍎 ntfy για iPhone</a>' +
-    '<a class="btn" href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">🤖 ntfy για Android</a></div>' +
-    '<button class="btn big" data-act="fam-ntfy-topic" style="margin-top:8px">📋 1) Αντιγραφή μυστικού καναλιού</button>' +
-    '<p class="muted small">2) Άνοιξε το ntfy → πάτα <strong>+</strong> → επικόλλησε το κανάλι → <strong>Subscribe</strong>. ' +
-    '3) Πάτα τη δοκιμή παρακάτω και κλείσε την εφαρμογή για να δεις ότι χτυπάει.</p>' +
-    '<button class="btn big primary" data-act="fam-test-push">📨 Δοκιμή ειδοποίησης κλειστής εφαρμογής</button>' +
-    '<p class="muted small">⚠️ Το κανάλι είναι μυστικό σαν κωδικός — μόνο στην οικογένεια.</p></div>' +
+    (typeof Notification !== 'undefined' && Notification.permission === 'granted'
+      ? '<p class="small">✅ Ενεργές — μηνύματα και SOS χτυπάνε και με κλειστή εφαρμογή, χωρίς άλλη εφαρμογή.</p>'
+      : '<p class="muted small">Για να χτυπάνε μηνύματα και SOS με κλειστή εφαρμογή, δώσε άδεια μία φορά.</p><button class="btn" data-act="push-enable">🔔 Ενεργοποίηση ειδοποιήσεων</button>') +
+    '<button class="btn" data-act="fam-notif-test" style="margin-top:8px">Δοκίμασε ειδοποίηση</button></div>' +
     '<div class="card"><h3>⚙️ Οικογένεια</h3>' +
     '<button class="btn big" data-act="fam-invite">↗ Στείλε πρόσκληση στην οικογένεια</button>' +
     '<button class="btn big" data-act="fam-change-name" style="margin-top:8px">✎ Άλλαξε το όνομά μου</button>' +
@@ -3114,7 +3099,6 @@ VIEWS.chat = () => {
       '<button class="btn small-btn" data-act="fam-refresh-members">🔄 Ανανέωση μελών</button>' +
       '<button class="btn small-btn primary" data-act="fam-invite">↗ Πρόσκληση</button>' +
       '<button class="btn small-btn sos-mini" data-act="fam-sos">🆘 SOS</button></div>' +
-      pushPromptHTML() +
       convRow('group', '👨‍👩‍👦‍👦', 'Η οικογένειά μας', famMembers().join(' · ')) +
       famMembers().filter((n) => n !== f.name).map((n) => convRow(n, esc(n.slice(0, 1)), n, 'Προσωπικό μήνυμα')).join('') +
       '<div class="card"><h3>➕ Πρόσθεσε μέλος με όνομα</h3><p class="muted small">Αν κάποιος δεν εμφανίζεται, γράψε το όνομά του ακριβώς όπως το έβαλε στην εφαρμογή και πάτα Προσθήκη.</p><div class="fam-composer"><input id="famAddMemberName" placeholder="Όνομα μέλους…"><button class="btn primary" data-act="fam-add-member">Προσθήκη</button></div></div>';
@@ -3882,7 +3866,9 @@ VIEWS.settings = () => {
   const toggle = (key, label) => '<label><input type="checkbox" style="width:auto" data-notif="' + key + '"' + (n[key] ? ' checked' : '') + '> ' + label + '</label>';
   return '<div class="card"><h3>Ειδοποιήσεις</h3>' +
     '<p class="muted small">Η εφαρμογή ελέγχει όταν ανοίγει και ενώ είναι ανοιχτή. Για ειδοποιήσεις στο iPhone, πρόσθεσέ την πρώτα στην αρχική οθόνη και δώσε άδεια.</p>' +
-    '<button class="btn primary big" data-act="notif-permission">Άδεια ειδοποιήσεων</button>' +
+    (typeof Notification !== 'undefined' && Notification.permission === 'granted'
+      ? '<p class="small">✅ Ειδοποιήσεις ενεργές — εγγραφή αυτόματα.</p>'
+      : '<button class="btn" data-act="push-enable">🔔 Ενεργοποίηση ειδοποιήσεων</button>') +
     '<p class="muted small">Κατάσταση: ' + ('Notification' in window ? esc(Notification.permission) : 'δεν υποστηρίζεται εδώ') + '</p>' +
     toggle('tasks', 'Εκκρεμότητες και απαντήσεις') + toggle('birthdays', 'Γενέθλια') + toggle('nameDays', 'Γιορτές (ποιοι γιορτάζουν)') +
     toggle('bills', 'Λογαριασμοί που λήγουν') + toggle('matches', 'Αλλαγή σκορ Παναθηναϊκού') +
