@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -125,7 +125,7 @@ const DEFAULT_STATE = {
   items: [], habits: [], habitLogs: {}, goals: [], expenses: [], shopping: [],
   birthdays: [], journal: {}, photos: {}, countdowns: [], bills: [], docs: [],
   tickets: [], customPhrases: [], savedPhrases: [], phraseIndex: null,
-  newsTopics: [], usage: {}, instagram: [], feed: { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {} },
+  newsTopics: [], usage: {}, instagram: [], family: { code: '', name: '', msgs: [], lastSeen: 0 }, feed: { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {} },
   settings: {
     pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
@@ -145,6 +145,8 @@ function loadState() {
     merged.cache = Object.assign({ weather: null, marine: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
     if (!merged.usage || typeof merged.usage !== 'object') merged.usage = {};
     if (!Array.isArray(merged.instagram)) merged.instagram = [];
+    if (!merged.family || typeof merged.family !== 'object') merged.family = { code: '', name: '', msgs: [], lastSeen: 0 };
+    if (!Array.isArray(merged.family.msgs)) merged.family.msgs = [];
     if (!merged.feed || typeof merged.feed !== 'object') merged.feed = { liked: {}, catScore: {}, hidden: [] };
     if (!merged.feed.liked || typeof merged.feed.liked !== 'object') merged.feed.liked = {};
     if (!merged.feed.catScore || typeof merged.feed.catScore !== 'object') merged.feed.catScore = {};
@@ -364,9 +366,11 @@ const TITLES = {
   review: ['Ανασκόπηση', 'Μήνας και χρονιά σε αριθμούς'], search: ['Αναζήτηση', 'Σε όλα όσα έχεις γράψει'],
   settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], sync: ['Συγχρονισμός με τον Μπάντι', 'Αντιγραφή και εισαγωγή δεδομένων'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή'],
   instagram: ['📸 Instagram', '@geo_.bour · followers και stories'],
-  feed: ['✨ Για σένα', 'Το προσωπικό σου feed'] 
+  feed: ['✨ Για σένα', 'Το προσωπικό σου feed'],
+  family: ['👨‍👩‍👦‍👦 Οικογένεια', 'Τσατ και κοινή πτέρυγα']
 };
 const SECTIONS = {
+  family: ['👨‍👩‍👦‍👦','Οικογένεια','Τσατ, κοινό ημερολόγιο, κοινά ψώνια με γονείς και αδερφό','c-pink'],
   feed: ['✨','Για σένα','Fun facts, φράσεις βιβλίων, νέα και ό,τι αγαπάς','c-purple'],
   reminder: ['🔔','Υπενθύμιση','Γράψε τι και πότε, και θα σου το θυμίσω','c-teal'],
   briefing: ['☀','Πρωινή σύνοψη','Η μέρα σου με μια ματιά','c-amber'],
@@ -620,11 +624,11 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 13</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 14</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">📰 <strong>Το feed έγινε κανονικό</strong>: ειδήσεις με περίληψη, φωτογραφία, πηγή και ώρα — όχι μόνο τίτλοι.<br>' +
-    '🌍 <strong>Πολιτική, Κόσμος, Οικονομία, Τεχνολογία, Αθλητικά</strong> μαζί με Παναθηναϊκό και πόλο, με φίλτρα κατηγοριών στην κορυφή.<br>' +
-    '🎨 Χρωματιστές κάρτες fun facts & φράσεων, ❓ κουίζ με σκορ, 🗳️ δημοσκοπήσεις και ▶️ βίντεο με highlights.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">👨‍👩‍👦‍👦 <strong>Οικογένεια!</strong> Φέρε τους γονείς σου και τον αδερφό σου στην εφαρμογή: ' +
+    'οικογενειακό <strong>τσατ</strong> με φωτογραφίες, βίντεο και αρχεία, <strong>κοινή πτέρυγα</strong> με ανακοινώσεις, κοινό ημερολόγιο, γενέθλια και κοινά ψώνια. ' +
+    'Τα προσωπικά του καθενός μένουν μόνο στο κινητό του. Πάτα <strong>Οικογένεια</strong> στην αρχική και στείλε την πρόσκληση!</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -643,6 +647,7 @@ VIEWS.home = () => {
     '<span class="grow" style="text-align:left"><strong>Για σένα</strong>' +
     '<br><span class="muted small">Fun facts · φράσεις βιβλίων · νέα · ό,τι αγαπάς</span></span>' +
     '<span class="chev">›</span></button>' +
+  famHomeEntryHTML() +
   backupCardHTML() +
   '<button class="weather-strip" data-nav-go="weather"><span class="weather-ic">☀</span><span class="grow">' + weatherSummaryHTML() + '</span><span class="chev">›</span></button>' +
   '<div class="card next-match"><div class="row"><h3 class="grow">Επόμενος αγώνας Παναθηναϊκού ' + countdownChip(nm) + '</h3>' +
@@ -1892,6 +1897,7 @@ async function fetchNews(topic, silent) {
 /* ---------- More hub: everything else, grouped with descriptions ---------- */
 VIEWS.more = () => {
   const groups = [
+    ['Οικογένεια', ['family']],
     ['Η μέρα μου', ['feed','briefing','journal','instagram','habits','people','countdowns','weather','reminder']],
     ['Χρήματα & ψώνια', ['money','shopping']],
     ['Αγώνες & έξοδος', ['tickets','docs']],
@@ -2040,6 +2046,405 @@ VIEWS.sync = () => {
     '"goals":[{"title":"Αποταμίευση","target":5000,"unit":"€"}],"birthdays":[{"name":"Γιάννης","date":"2005-05-17"}],' +
     '"instagram":[{"date":"2026-12-26","followers":931,"views":5373,"likes":54}]}</code></p></div>';
 };
+
+
+
+/* ---------- Οικογένεια: κοινότητα με τσατ + κοινή πτέρυγα (v14) ----------
+   Free realtime backend: ntfy.sh public pub/sub, no account.
+   Topic = unguessable hash of the family code, so only people with the
+   code/link can read or post. Personal data stays in localStorage on
+   each phone; only chat + shared-wing messages travel.
+   Messages: {type:'chat',from,text,ts,id,attachment?}
+             {type:'shared',kind:'announcement|shopping|shopping-done|event|birthday',...}
+   Attachments upload to a free anonymous host (catbox -> tmpfiles ->
+   litterbox) and the chat message carries the unguessable link. */
+const FAM_PROFILES = ['George', 'Μαμά', 'Μπαμπάς', 'Αδερφός'];
+let famTab = 'chat';
+let famTopic = '';
+let famSSE = null;
+let famStatus = ''; // '', 'loading', 'ok', 'error'
+let famUploading = false;
+function fam() {
+  if (!S.family || typeof S.family !== 'object') S.family = { code: '', name: '', msgs: [], lastSeen: 0 };
+  if (!Array.isArray(S.family.msgs)) S.family.msgs = [];
+  return S.family;
+}
+const famNormCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function famGenCode() {
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no confusing 0/O/1/I/L
+  const bytes = new Uint8Array(8);
+  (window.crypto || {}).getRandomValues ? crypto.getRandomValues(bytes)
+    : bytes.forEach((_, i) => { bytes[i] = Math.floor(Math.random() * 256); });
+  const chars = Array.from(bytes).map((b) => alphabet[b % alphabet.length]).join('');
+  return chars.slice(0, 4) + '-' + chars.slice(4);
+}
+async function famTopicFor(code) {
+  const hex = await sha256('family:' + famNormCode(code));
+  return 'tapantaola-' + hex.slice(0, 32);
+}
+const famInviteLink = () => location.origin + location.pathname + '#family=' + fam().code;
+function famMerge(list) {
+  const f = fam();
+  const seen = new Set(f.msgs.map((m) => m.id));
+  let added = 0;
+  (list || []).forEach((m) => {
+    if (!m || !m.id || seen.has(m.id)) return;
+    if (m.type !== 'chat' && m.type !== 'shared') return;
+    seen.add(m.id); f.msgs.push(m); added++;
+    if (m.type === 'chat' && m.from && m.from !== f.name && route !== 'family') {
+      toast('💬 ' + m.from + ': ' + String(m.text || '📎 συνημμένο').slice(0, 60));
+    }
+  });
+  if (added) {
+    f.msgs.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    if (f.msgs.length > 600) f.msgs = f.msgs.slice(-600);
+    save();
+    if (route === 'family') { f.lastSeen = Date.now(); save(); }
+    if (route === 'family' || route === 'home') render();
+  }
+  return added;
+}
+async function famPublish(obj) {
+  if (!famTopic) famTopic = await famTopicFor(fam().code);
+  const res = await fetch('https://ntfy.sh/' + famTopic, { method: 'POST', body: JSON.stringify(obj) });
+  if (!res.ok) throw new Error('ntfy ' + res.status);
+  famMerge([obj]);
+}
+async function famPoll(silent) {
+  const f = fam();
+  if (!f.code) return false;
+  if (!famTopic) famTopic = await famTopicFor(f.code);
+  if (!silent) { famStatus = 'loading'; if (route === 'family') render(); }
+  try {
+    const res = await fetch('https://ntfy.sh/' + famTopic + '/json?poll=1&since=all');
+    if (!res.ok) throw new Error('ntfy ' + res.status);
+    const text = await res.text();
+    const msgs = text.split('\n').filter(Boolean).map((line) => {
+      try {
+        const env = JSON.parse(line);
+        return env && env.event === 'message' && env.message ? JSON.parse(env.message) : null;
+      } catch (e) { return null; }
+    }).filter(Boolean);
+    famStatus = 'ok';
+    famMerge(msgs);
+    if (route === 'family') render();
+    return true;
+  } catch (e) {
+    famStatus = 'error';
+    if (route === 'family') render();
+    if (!silent) toast('⚠️ Δεν συνδέθηκε η οικογένεια. Έλεγξε το ίντερνετ και πάτα «Δοκίμασε ξανά».');
+    return false;
+  }
+}
+async function famConnect() {
+  const f = fam();
+  if (!f.code) return;
+  if (!famTopic) famTopic = await famTopicFor(f.code);
+  famPoll(true);
+  if (famSSE || typeof EventSource === 'undefined') return;
+  try {
+    famSSE = new EventSource('https://ntfy.sh/' + famTopic + '/sse?since=none');
+    famSSE.onmessage = (ev) => {
+      try {
+        const env = JSON.parse(ev.data);
+        if (env && env.event === 'message' && env.message) famMerge([JSON.parse(env.message)]);
+      } catch (e) {}
+    };
+    famSSE.onerror = () => { /* browser auto-reconnects; poll on open covers gaps */ };
+  } catch (e) { famSSE = null; }
+}
+function famDisconnect() {
+  if (famSSE) { try { famSSE.close(); } catch (e) {} famSSE = null; }
+  famTopic = ''; famStatus = '';
+}
+function processFamilyHash() {
+  const m = String(location.hash || '').match(/family=([A-Za-z0-9-]+)/);
+  if (!m) return false;
+  const code = famNormCode(m[1]);
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  if (code.length < 6) { toast('⚠️ Ο σύνδεσμος πρόσκλησης δεν είναι σωστός.'); return false; }
+  const f = fam();
+  const pretty = code.slice(0, 4) + '-' + code.slice(4);
+  if (famNormCode(f.code) !== code) {
+    f.code = pretty; f.msgs = []; f.lastSeen = 0; save();
+    famDisconnect();
+    toast('👨‍👩‍👦‍👦 Μπήκες στην οικογένεια! Διάλεξε ποιος είσαι.');
+  }
+  go('family');
+  famConnect();
+  return true;
+}
+const famUnread = () => fam().msgs.filter((m) =>
+  m.type === 'chat' && m.from !== fam().name && (m.ts || 0) > (fam().lastSeen || 0)).length;
+const famTime = (ts) => {
+  const d = new Date(ts || 0);
+  const day = dstr(d) === todayStr() ? 'σήμερα' : fmtDateShort(dstr(d));
+  return day + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+};
+const famSize = (n) => {
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return Math.round(n / 1024) + ' KB';
+  return (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
+};
+function famAttachmentHTML(a) {
+  if (!a || !a.url || !/^https:\/\//.test(a.url)) return '';
+  if (a.kind === 'image') {
+    return '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' +
+      '<img class="fam-img" src="' + esc(a.url) + '" alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy"></a>';
+  }
+  if (a.kind === 'video') {
+    return '<video class="fam-video" src="' + esc(a.url) + '" controls playsinline preload="metadata"></video>';
+  }
+  return '<a class="fam-file" href="' + esc(a.url) + '" target="_blank" rel="noopener" download>' +
+    '<span class="fam-file-ic">📄</span><span class="grow"><strong>' + esc(a.name || 'Αρχείο') + '</strong>' +
+    '<br><span class="muted small">' + famSize(a.size) + ' · πάτα για κατέβασμα</span></span><span class="chev">›</span></a>';
+}
+function famChatHTML() {
+  const f = fam();
+  const chats = f.msgs.filter((m) => m.type === 'chat');
+  if (!chats.length) {
+    return '<div class="card"><p class="muted" style="margin:0">Δεν υπάρχουν μηνύματα ακόμα. Γράψε το πρώτο! 💬<br>' +
+      'Με το 📎 στέλνεις φωτογραφίες, βίντεο και αρχεία.</p></div>';
+  }
+  return '<div class="fam-chat">' + chats.map((m) => {
+    const mine = m.from === f.name;
+    return '<div class="fam-row' + (mine ? ' mine' : '') + '"><div class="fam-bubble' + (mine ? ' mine' : '') + '">' +
+      (mine ? '' : '<div class="fam-from">' + esc(m.from || '') + '</div>') +
+      famAttachmentHTML(m.attachment) +
+      (m.text ? '<div class="fam-text">' + esc(m.text) + '</div>' : '') +
+      '<div class="fam-when">' + famTime(m.ts) + '</div>' +
+      '</div></div>';
+  }).join('') + '</div>';
+}
+function famSharedItems(kind) {
+  return fam().msgs.filter((m) => m.type === 'shared' && m.kind === kind);
+}
+function famShoppingState() {
+  const items = famSharedItems('shopping');
+  const doneMap = {};
+  famSharedItems('shopping-done').forEach((m) => { doneMap[m.refId] = !!m.done; });
+  return items.map((i) => Object.assign({}, i, { done: !!doneMap[i.id] }));
+}
+function famCommonHTML() {
+  const ann = famSharedItems('announcement').slice().reverse();
+  const events = famSharedItems('event').filter((e) => !e.date || e.date >= todayStr())
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const bdays = famSharedItems('birthday')
+    .sort((a, b) => String(a.date).slice(5).localeCompare(String(b.date).slice(5)));
+  return '<div class="card"><h3>📣 Ανακοίνωση για όλους</h3>' +
+    '<textarea id="famAnnText" placeholder="π.χ. Κυριακή τρώμε όλοι μαζί στις 14:00"></textarea>' +
+    '<button class="btn primary big" data-act="fam-ann-add" style="margin-top:8px">📣 Βάλε ανακοίνωση</button>' +
+    (ann.length ? ann.map((a) => '<div class="item"><div class="grow"><strong>' + esc(a.text) + '</strong>' +
+      '<br><span class="muted small">' + esc(a.from || '') + ' · ' + famTime(a.ts) + '</span></div></div>').join('')
+      : '<p class="muted small">Καμία ανακοίνωση ακόμα.</p>') + '</div>' +
+    '<div class="card"><h3>📅 Κοινό ημερολόγιο</h3>' +
+    '<label>Τι;</label><input id="famEventTitle" placeholder="π.χ. Οικογενειακό τραπέζι">' +
+    '<label>Πότε;</label><input id="famEventDate" type="date">' +
+    '<button class="btn primary big" data-act="fam-event-add" style="margin-top:8px">📅 Πρόσθεσε στο κοινό ημερολόγιο</button>' +
+    (events.length ? events.map((e) => '<div class="item"><div class="grow"><strong>' + esc(e.title) + '</strong>' +
+      '<br><span class="muted small">' + (e.date ? fmtDate(e.date) + ' · ' + relDay(e.date) : '') +
+      ' · από ' + esc(e.from || '') + '</span></div></div>').join('')
+      : '<p class="muted small">Κανένα κοινό γεγονός ακόμα.</p>') + '</div>' +
+    '<div class="card"><h3>🎂 Κοινά γενέθλια</h3>' +
+    '<label>Όνομα</label><input id="famBdayName" placeholder="π.χ. Μαμά">' +
+    '<div class="row" style="gap:8px"><div class="grow"><label>Μέρα</label><select id="famBdayDay">' + bdayDayOptions(1) + '</select></div>' +
+    '<div class="grow"><label>Μήνας</label><select id="famBdayMonth">' + bdayMonthOptions(1) + '</select></div></div>' +
+    '<button class="btn primary big" data-act="fam-bday-add" style="margin-top:8px">🎂 Πρόσθεσε κοινά γενέθλια</button>' +
+    (bdays.length ? bdays.map((b) => '<div class="item"><div class="grow"><strong>🎂 ' + esc(b.name) + '</strong>' +
+      '<br><span class="muted small">' + fmtDate(b.date) + ' · από ' + esc(b.from || '') + '</span></div></div>').join('')
+      : '<p class="muted small">Κανένα κοινό γενέθλιο ακόμα.</p>') + '</div>';
+}
+function famShoppingHTML() {
+  const items = famShoppingState();
+  const open = items.filter((i) => !i.done);
+  const done = items.filter((i) => i.done);
+  const row = (i) => '<div class="item' + (i.done ? ' done' : '') + '">' +
+    '<button class="check' + (i.done ? ' done' : '') + '" data-act="fam-shop-toggle" data-id="' + i.id +
+    '" aria-label="Αγοράστηκε: ' + esc(i.title) + '">' + (i.done ? '✓' : '') + '</button>' +
+    '<div class="grow"><strong>' + esc(i.title) + '</strong>' +
+    '<br><span class="muted small">από ' + esc(i.from || '') + ' · ' + famTime(i.ts) + '</span></div></div>';
+  return '<div class="card"><h3>🛒 Κοινά ψώνια σπιτιού</h3>' +
+    '<p class="muted small">Ό,τι βάζει ο ένας, το βλέπουν όλοι. Όποιος το αγοράσει, πατάει το ✓.</p>' +
+    '<input id="famShopTitle" placeholder="π.χ. Γάλα, ψωμί, αυγά…">' +
+    '<button class="btn primary big" data-act="fam-shop-add" style="margin-top:8px">🛒 Πρόσθεσε στα κοινά ψώνια</button>' +
+    (open.length ? open.map(row).join('') : '<p class="muted small">Η κοινή λίστα είναι άδεια. 🎉</p>') +
+    (done.length ? '<h3 style="margin-top:14px">Αγορασμένα</h3>' + done.map(row).join('') : '') + '</div>';
+}
+function famProfilePickerHTML() {
+  const f = fam();
+  return '<div class="card"><h3>👋 Ποιος είσαι;</h3>' +
+    '<p class="muted small">Διάλεξε το όνομά σου για να ξέρει η οικογένεια ποιος γράφει. ' +
+    'Τα προσωπικά σου (υπενθυμίσεις, στόχοι, σημειώσεις) μένουν μόνο στο δικό σου κινητό.</p>' +
+    '<div class="chips">' + FAM_PROFILES.map((p) =>
+      '<button class="chip' + (f.name === p ? ' on' : '') + '" data-act="fam-profile" data-id="' + esc(p) + '">' + esc(p) + '</button>').join('') + '</div>' +
+    '<input id="famCustomName" placeholder="Ή γράψε άλλο όνομα…">' +
+    '<button class="btn primary big" data-act="fam-profile-custom" style="margin-top:8px">Αυτό είναι το όνομά μου</button></div>';
+}
+VIEWS.family = () => {
+  const f = fam();
+  if (!f.code) {
+    return '<div class="card hero"><div class="hero-label">ΟΙΚΟΓΕΝΕΙΑΚΗ ΚΟΙΝΟΤΗΤΑ</div>' +
+      '<div class="phrase">👨‍👩‍👦‍👦 Όλη η οικογένεια, σε μία εφαρμογή</div>' +
+      '<p style="margin:8px 0 0">Τσατ, κοινό ημερολόγιο, κοινά ψώνια και ανακοινώσεις — ' +
+      'και ο καθένας τα προσωπικά του, μόνο στο δικό του κινητό.</p></div>' +
+      '<div class="card"><h3>🏠 Φτιάξε την οικογένειά σου</h3>' +
+      '<p class="muted small">Θα δημιουργηθεί ένας μυστικός κωδικός οικογένειας. ' +
+      'Στείλε τον σύνδεσμο πρόσκλησης στους γονείς σου και στον αδερφό σου και μπαίνουν αμέσως — χωρίς λογαριασμό, χωρίς κόστος.</p>' +
+      '<button class="btn primary big" data-act="fam-create">👨‍👩‍👦‍👦 Δημιουργία οικογένειας</button></div>' +
+      '<div class="card"><h3>🔑 Έχεις κωδικό οικογένειας;</h3>' +
+      '<input id="famJoinCode" placeholder="π.χ. AB3D-EF5G" autocapitalize="characters">' +
+      '<button class="btn big" data-act="fam-join" style="margin-top:8px">Μπες στην οικογένεια</button></div>' +
+      '<p class="muted small">🔒 Ο κωδικός είναι το κλειδί: μόνο όποιος τον έχει βλέπει το τσατ και τα κοινά. ' +
+      'Μην τον δίνεις έξω από την οικογένεια.</p>';
+  }
+  if (!f.name) return famProfilePickerHTML();
+  const tabs = [['chat', '💬 Τσατ'], ['common', '🏠 Κοινή πτέρυγα'], ['shopping', '🛒 Ψώνια']];
+  const statusLine = famStatus === 'loading' ? '<p class="muted small">⏳ Συνδέεται…</p>'
+    : famStatus === 'error'
+      ? '<div class="card" style="border-color:var(--error-line);background:var(--error-bg)">' +
+        '<p style="margin:0 0 8px">⚠️ Δεν συνδέθηκε τώρα. Βλέπεις ό,τι έχει αποθηκευτεί στο κινητό σου.</p>' +
+        '<button class="btn" data-act="fam-retry">Δοκίμασε ξανά</button></div>'
+      : '';
+  let body = '';
+  if (famTab === 'chat') {
+    body = famChatHTML() +
+      '<div class="fam-composer"><button class="btn fam-attach" data-act="fam-attach" aria-label="Στείλε φωτογραφία, βίντεο ή αρχείο" ' +
+      (famUploading ? 'disabled' : '') + '>' + (famUploading ? '⏳' : '📎') + '</button>' +
+      '<input id="famChatText" placeholder="Γράψε μήνυμα στην οικογένεια…">' +
+      '<button class="btn primary fam-send" data-act="fam-send">➤</button></div>' +
+      '<input type="file" id="famFileInput" class="hidden">' +
+      '<p class="muted small">📎 Φωτογραφίες, βίντεο και αρχεία μέχρι 100 MB. ' +
+      'Ανεβαίνουν σε δωρεάν χώρο με μυστικό σύνδεσμο — τον βλέπει μόνο η οικογένεια.</p>';
+  } else if (famTab === 'common') body = famCommonHTML();
+  else body = famShoppingHTML();
+  return '<div class="card fam-head"><div class="row"><span class="fam-head-ic">👨‍👩‍👦‍👦</span>' +
+    '<span class="grow"><strong>Η οικογένειά μας</strong><br><span class="muted small">Είσαι: ' + esc(f.name) +
+    ' · κωδικός <strong>' + esc(f.code) + '</strong></span></span>' +
+    '<button class="btn small-btn" data-act="fam-invite">↗ Πρόσκληση</button></div></div>' +
+    statusLine +
+    '<div class="chips">' + tabs.map((t) =>
+      '<button class="chip' + (famTab === t[0] ? ' on' : '') + '" data-act="fam-tab" data-id="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
+    body +
+    '<div class="card"><h3>⚙️ Οικογένεια</h3>' +
+    '<button class="btn big" data-act="fam-invite">↗ Στείλε πρόσκληση στην οικογένεια</button>' +
+    '<button class="btn big" data-act="fam-change-name" style="margin-top:8px">✎ Άλλαξε το όνομά μου</button>' +
+    '<button class="btn big danger" data-act="fam-leave" style="margin-top:8px">🚪 Φύγε από την οικογένεια</button>' +
+    '<p class="muted small">🔒 Μόνο όποιος έχει τον κωδικό βλέπει το τσατ και τα κοινά. ' +
+    'Τα προσωπικά σου δεδομένα δεν φεύγουν ποτέ από το κινητό σου. ' +
+    'Τα μηνύματα κρατιούνται σε κάθε κινητό· ο διακομιστής κρατάει τα πρόσφατα για να τα πάρει όποιος μπει αργότερα.</p></div>';
+};
+AFTER.family = () => {
+  const f = fam();
+  if (f.code && f.name) {
+    f.lastSeen = Date.now(); save();
+    famConnect();
+    const input = document.getElementById('famFileInput');
+    if (input) input.onchange = () => { if (input.files && input.files[0]) famSendFile(input.files[0]); input.value = ''; };
+    if (famTab === 'chat') window.scrollTo(0, document.body.scrollHeight);
+  }
+};
+function famHomeEntryHTML() {
+  const f = fam();
+  const unread = f.code ? famUnread() : 0;
+  return '<button class="card feed-entry fam-entry" data-nav-go="family"><span class="feed-entry-ic">👨‍👩‍👦‍👦</span>' +
+    '<span class="grow" style="text-align:left"><strong>Οικογένεια</strong>' +
+    (unread ? ' <span class="badge">' + unread + '</span>' : '') +
+    '<br><span class="muted small">' + (f.code
+      ? 'Τσατ · κοινό ημερολόγιο · κοινά ψώνια'
+      : 'Φέρε γονείς και αδερφό στην εφαρμογή') + '</span></span>' +
+    '<span class="chev">›</span></button>';
+}
+/* Attachments: downscale images, upload free host with fallbacks. */
+async function famDownscaleImage(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const max = 1600;
+    const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    if (scale >= 1 && file.size < 1500000) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bmp.width * scale);
+    canvas.height = Math.round(bmp.height * scale);
+    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.82));
+    return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+  } catch (e) { return file; }
+}
+async function famUpload(file) {
+  const hosts = [
+    async () => { // catbox.moe — permanent, 200 MB
+      const fd = new FormData();
+      fd.append('reqtype', 'fileupload');
+      fd.append('fileToUpload', file);
+      const res = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: fd });
+      const text = (await res.text()).trim();
+      if (!res.ok || !/^https:\/\//.test(text)) throw new Error('catbox');
+      return text;
+    },
+    async () => { // tmpfiles.org — CORS *, 100 MB, short retention
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('https://tmpfiles.org/api/v1/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      const url = data && data.data && data.data.url;
+      if (!res.ok || !url) throw new Error('tmpfiles');
+      return url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+    },
+    async () => { // litterbox — 72h
+      const fd = new FormData();
+      fd.append('reqtype', 'fileupload');
+      fd.append('time', '72h');
+      fd.append('fileToUpload', file);
+      const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', { method: 'POST', body: fd });
+      const text = (await res.text()).trim();
+      if (!res.ok || !/^https:\/\//.test(text)) throw new Error('litterbox');
+      return text;
+    }
+  ];
+  let lastErr = null;
+  for (const host of hosts) {
+    try { return await host(); } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('upload');
+}
+async function famSendFile(file) {
+  const f = fam();
+  if (!file || famUploading) return;
+  const kind = file.type.startsWith('image/') ? 'image'
+    : file.type.startsWith('video/') ? 'video' : 'file';
+  if (file.size > 100 * 1048576) {
+    toast('⚠️ Το αρχείο είναι πολύ μεγάλο (' + famSize(file.size) + '). Το όριο είναι 100 MB — στείλε μικρότερο βίντεο/αρχείο.');
+    return;
+  }
+  famUploading = true; render();
+  toast('📎 Ανεβαίνει…');
+  try {
+    const toSend = kind === 'image' ? await famDownscaleImage(file) : file;
+    const url = await famUpload(toSend);
+    await famPublish({
+      type: 'chat', id: uid(), from: f.name, text: '', ts: Date.now(),
+      attachment: { url, kind, name: file.name || (kind === 'image' ? 'φωτογραφία.jpg' : 'αρχείο'), size: toSend.size }
+    });
+    toast('✅ Στάλθηκε στην οικογένεια!');
+  } catch (e) {
+    toast('⚠️ Δεν ανέβηκε το αρχείο. Έλεγξε το ίντερνετ και δοκίμασε ξανά με μικρότερο αρχείο.');
+  }
+  famUploading = false; render();
+  window.scrollTo(0, document.body.scrollHeight);
+}
+async function famSendChat() {
+  const text = val('famChatText');
+  if (!text) return;
+  const input = document.getElementById('famChatText');
+  if (input) input.value = '';
+  try {
+    await famPublish({ type: 'chat', id: uid(), from: fam().name, text, ts: Date.now() });
+    window.scrollTo(0, document.body.scrollHeight);
+  } catch (e) {
+    toast('⚠️ Το μήνυμα δεν στάλθηκε. Έλεγξε το ίντερνετ και δοκίμασε ξανά.');
+    if (input) input.value = text;
+  }
+}
 
 
 /* ---------- Instagram tracker (@geo_.bour) ---------- */
@@ -3117,6 +3522,98 @@ document.addEventListener('click', async (ev) => {
       break;
     }
     case 'jarvis-result-close': lastJarvisImport = null; render(); break;
+    case 'fam-create': {
+      const f = fam();
+      f.code = famGenCode(); f.msgs = []; f.lastSeen = 0; save();
+      famDisconnect(); famTab = 'chat'; render(); famConnect();
+      toast('🏠 Η οικογένεια δημιουργήθηκε! Κωδικός: ' + f.code);
+      break;
+    }
+    case 'fam-join': {
+      const code = famNormCode(val('famJoinCode'));
+      if (code.length < 6) { toast('Γράψε τον κωδικό οικογένειας, π.χ. AB3D-EF5G.'); break; }
+      const f = fam();
+      f.code = code.slice(0, 4) + '-' + code.slice(4); f.msgs = []; f.lastSeen = 0; save();
+      famDisconnect(); famTab = 'chat'; render(); famConnect();
+      break;
+    }
+    case 'fam-profile': {
+      fam().name = id; save(); render(); famConnect();
+      toast('👋 Καλώς ήρθες, ' + id + '!');
+      break;
+    }
+    case 'fam-profile-custom': {
+      const name = val('famCustomName');
+      if (!name) { toast('Γράψε το όνομά σου.'); break; }
+      fam().name = name; save(); render(); famConnect();
+      break;
+    }
+    case 'fam-change-name': fam().name = ''; save(); render(); break;
+    case 'fam-tab': famTab = id; render(); break;
+    case 'fam-send': await famSendChat(); break;
+    case 'fam-attach': {
+      const input = document.getElementById('famFileInput');
+      if (input) input.click();
+      break;
+    }
+    case 'fam-retry': famPoll(false); break;
+    case 'fam-invite': {
+      const link = famInviteLink();
+      const text = '👨‍👩‍👦‍👦 Μπες στην οικογενειακή μας εφαρμογή «Τα Πάντα Όλα»!\n' +
+        'Πάτα τον σύνδεσμο, διάλεξε ποιος είσαι και είσαι μέσα:\n' + link +
+        '\nΚωδικός οικογένειας: ' + fam().code;
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Οικογένεια — Τα Πάντα Όλα', text, url: link }); break; }
+        catch (e) { if (e && e.name === 'AbortError') break; }
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try { await navigator.clipboard.writeText(text); toast('📋 Η πρόσκληση αντιγράφηκε! Στείλ’ την στην οικογένεια.'); break; }
+        catch (e) {}
+      }
+      prompt('Αντίγραψε την πρόσκληση:', text);
+      break;
+    }
+    case 'fam-leave': {
+      if (!confirm('Να φύγεις από την οικογένεια σε αυτό το κινητό; Το τσατ θα σβηστεί από εδώ.')) break;
+      famDisconnect();
+      S.family = { code: '', name: '', msgs: [], lastSeen: 0 }; save(); render();
+      break;
+    }
+    case 'fam-ann-add': {
+      const text = val('famAnnText');
+      if (!text) { toast('Γράψε την ανακοίνωση.'); break; }
+      try { await famPublish({ type: 'shared', kind: 'announcement', id: uid(), from: fam().name, text, ts: Date.now() }); toast('📣 Η ανακοίνωση μπήκε!'); }
+      catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+      break;
+    }
+    case 'fam-event-add': {
+      const title = val('famEventTitle'); const date = val('famEventDate');
+      if (!title || !date) { toast('Βάλε τι και πότε.'); break; }
+      try { await famPublish({ type: 'shared', kind: 'event', id: uid(), from: fam().name, title, date, ts: Date.now() }); toast('📅 Μπήκε στο κοινό ημερολόγιο!'); }
+      catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+      break;
+    }
+    case 'fam-bday-add': {
+      const name = val('famBdayName');
+      const date = birthdayDate(val('famBdayDay'), val('famBdayMonth'), '');
+      if (!name || !date) { toast('Βάλε όνομα και ημερομηνία.'); break; }
+      try { await famPublish({ type: 'shared', kind: 'birthday', id: uid(), from: fam().name, name, date, ts: Date.now() }); toast('🎂 Τα κοινά γενέθλια μπήκαν!'); }
+      catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+      break;
+    }
+    case 'fam-shop-add': {
+      const title = val('famShopTitle');
+      if (!title) { toast('Γράψε τι χρειάζεται το σπίτι.'); break; }
+      try { await famPublish({ type: 'shared', kind: 'shopping', id: uid(), from: fam().name, title, ts: Date.now() }); }
+      catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+      break;
+    }
+    case 'fam-shop-toggle': {
+      const cur = famShoppingState().find((i) => i.id === id);
+      try { await famPublish({ type: 'shared', kind: 'shopping-done', id: uid(), refId: id, done: !(cur && cur.done), from: fam().name, ts: Date.now() }); }
+      catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+      break;
+    }
     case 'backup-export': {
       S.settings.lastBackup = Date.now(); save();
       const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
@@ -3151,6 +3648,10 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'remTitle') {
     const b = document.querySelector('[data-act="rem-add"]'); if (b) b.click();
   }
+  if (ev.key === 'Enter' && ev.target && ev.target.id === 'famChatText') famSendChat();
+  if (ev.key === 'Enter' && ev.target && ev.target.id === 'famShopTitle') {
+    const b = document.querySelector('[data-act="fam-shop-add"]'); if (b) b.click();
+  }
   if (ev.key === 'Escape') closeFabSheet();
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'shopTitle') {
     const b = document.querySelector('[data-act="shop-add"]'); if (b) b.click();
@@ -3162,7 +3663,7 @@ document.addEventListener('keydown', (ev) => {
    Only from the very top (scrollY = 0) on home/feed/matches/news/weather.
    Normal scrolling is untouched: we engage only on a downward drag that
    starts at the top, with damping, an indicator and a release threshold. */
-const PTR_ROUTES = ['home', 'feed', 'matches', 'news', 'weather'];
+const PTR_ROUTES = ['home', 'feed', 'matches', 'news', 'weather', 'family'];
 const PTR_THRESHOLD = 64;
 let ptrRefreshing = false;
 async function ptrRefresh() {
@@ -3177,6 +3678,7 @@ async function ptrRefresh() {
   } else if (route === 'matches') jobs.push(fetchMatches(true));
   else if (route === 'news') jobs.push(fetchNews(newsTopic, true));
   else if (route === 'weather') jobs.push(fetchWeather(true), fetchMarine(true));
+  else if (route === 'family') jobs.push(famPoll(true));
   await Promise.allSettled(jobs);
   render();
   window.scrollTo(0, 0);
@@ -3251,7 +3753,8 @@ function startApp() {
   $('#view').classList.remove('hidden');
   $('#tabbar').classList.remove('hidden');
   const fab = $('#fab'); if (fab) fab.classList.remove('hidden');
-  if (!processJarvisHash()) go('home');
+  if (!processFamilyHash() && !processJarvisHash()) go('home');
+  famConnect();
   fetchWeather(true);
   fetchMarine(true);
   fetchMatches(true);
@@ -3264,7 +3767,7 @@ function startApp() {
   setInterval(dueCheck, 30 * 60000);
 }
 $$('#tabbar button').forEach((b) => b.onclick = () => go(b.dataset.nav));
-$('#backBtn').onclick = () => go(['reminder','journal','money','search','weather','news','instagram'].includes(route) ? 'home' : 'more');
+$('#backBtn').onclick = () => go(['reminder','journal','money','search','weather','news','instagram','family'].includes(route) ? 'home' : 'more');
 $('#searchBtn').onclick = () => go('search');
 
 /* ---------- Floating + button & bottom sheet ---------- */
@@ -3291,7 +3794,7 @@ function closeFabSheet() {
 })();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) reminderCheck(); });
 window.addEventListener('hashchange', () => {
-  if (!$('#view').classList.contains('hidden')) processJarvisHash();
+  if (!$('#view').classList.contains('hidden')) { if (!processFamilyHash()) processJarvisHash(); }
 });
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
