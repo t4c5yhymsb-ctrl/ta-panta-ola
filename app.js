@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -95,13 +95,13 @@ const DEFAULT_STATE = {
   items: [], habits: [], habitLogs: {}, goals: [], expenses: [], shopping: [],
   birthdays: [], journal: {}, photos: {}, countdowns: [], bills: [], docs: [],
   tickets: [], customPhrases: [], savedPhrases: [], phraseIndex: null,
-  newsTopics: [], usage: {},
+  newsTopics: [], usage: {}, instagram: [],
   settings: {
     pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
     birthdayLeadDays: 3, changelogSeen: 0
   },
-  cache: { weather: null, matches: null, standings: null, news: {}, ts: {} }
+  cache: { weather: null, marine: null, matches: null, standings: null, news: {}, ts: {} }
 };
 let S = loadState();
 function loadState() {
@@ -112,8 +112,9 @@ function loadState() {
     const merged = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
     merged.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings)), parsed.settings || {});
     merged.settings.notif = Object.assign({}, DEFAULT_STATE.settings.notif, (parsed.settings || {}).notif || {});
-    merged.cache = Object.assign({ weather: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
+    merged.cache = Object.assign({ weather: null, marine: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
     if (!merged.usage || typeof merged.usage !== 'object') merged.usage = {};
+    if (!Array.isArray(merged.instagram)) merged.instagram = [];
     // Migration: old default was Athens; George asked for Vouliagmeni.
     // Only migrate the untouched old default, respect a user-changed location.
     if (merged.settings.place === 'Αθήνα' &&
@@ -121,7 +122,7 @@ function loadState() {
         Math.abs(Number(merged.settings.lon) - 23.7275) < 0.001) {
       merged.settings.lat = 37.8086; merged.settings.lon = 23.7838;
       merged.settings.place = 'Βουλιαγμένη';
-      merged.cache.weather = null; // force fresh Vouliagmeni weather
+      merged.cache.weather = null; merged.cache.marine = null; // force fresh Vouliagmeni weather
     }
     return merged;
   } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_STATE)); }
@@ -324,12 +325,14 @@ const TITLES = {
   countdowns: ['Αντίστροφες μετρήσεις', 'Πόσες μέρες μένουν'], docs: ['Έγγραφα', 'Λήξεις σημαντικών εγγράφων'],
   tickets: ['Εισιτήρια και εκδρομές', 'Υπενθυμίσεις για αγώνες και ταξίδια'],
   review: ['Ανασκόπηση', 'Μήνας και χρονιά σε αριθμούς'], search: ['Αναζήτηση', 'Σε όλα όσα έχεις γράψει'],
-  settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], sync: ['Συγχρονισμός με τον Jarvis', 'Αντιγραφή και εισαγωγή δεδομένων'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή']
+  settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], sync: ['Συγχρονισμός με τον Μπάντι', 'Αντιγραφή και εισαγωγή δεδομένων'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή'],
+  instagram: ['📸 Instagram', '@geo_.bour · followers και stories']
 };
 const SECTIONS = {
   reminder: ['🔔','Υπενθύμιση','Γράψε τι και πότε, και θα σου το θυμίσω','c-teal'],
   briefing: ['☀','Πρωινή σύνοψη','Η μέρα σου με μια ματιά','c-amber'],
-  weather: ['🌦','Καιρός','Βουλιαγμένη: σήμερα, αύριο, άνεμος, δύση','c-sky'],
+  weather: ['🌦','Καιρός','Βουλιαγμένη: σήμερα, αύριο, άνεμος, δύση, θάλασσα','c-sky'],
+  instagram: ['📸','Instagram','Followers και views των stories σου, με γράφημα','c-pink'],
   news: ['▤','Ειδήσεις','Παναθηναϊκός, Ελλάδα και θέματα σου','c-purple'],
   goals: ['◎','Στόχοι','Πρόοδος με αριθμούς, για κάθε μονάδα','c-coral'],
   money: ['€','Χρήματα','Έξοδα, προϋπολογισμός και λογαριασμοί','c-amber'],
@@ -342,7 +345,7 @@ const SECTIONS = {
   tickets: ['🎟','Εισιτήρια & εκδρομές','Υπενθυμίσεις για αγώνες και ταξίδια','c-green'],
   review: ['▥','Ανασκόπηση','Μήνας και χρονιά σε αριθμούς','c-teal'],
   search: ['⌕','Αναζήτηση','Σε όλα όσα έχεις γράψει','c-slate'],
-  sync: ['🤖','Συγχρονισμός με τον Jarvis','Στείλε τα δεδομένα σου στον Jarvis ή φέρε ό,τι σου ετοιμάσει','c-blue'],
+  sync: ['🤖','Συγχρονισμός με τον Μπάντι','Στείλε τα δεδομένα σου στον Μπάντι ή φέρε ό,τι σου ετοιμάσει','c-blue'],
   settings: ['⚙','Ρυθμίσεις','Ειδοποιήσεις, PIN και αντίγραφο ασφαλείας','c-slate'],
   install: ['📱','Εγκατάσταση στο iPhone','Σαν κανονική εφαρμογή, χωρίς App Store','c-blue'],
   calendar: ['▦','Ημερολόγιο','Μήνας, εβδομάδα, χρονιά, αργίες','c-blue'],
@@ -413,16 +416,39 @@ function nextBirthday(b) {
   if (cand < t) cand = (y + 1) + '-' + b.date.slice(5);
   return cand;
 }
+/* Sea conditions (Open-Meteo Marine): water temperature + waves for the
+   current hour. Returns null when there is no usable cached data. */
+let marineState = { loading: false, error: '' };
+function seaNow() {
+  const m = S.cache.marine;
+  if (!m || !m.hourly || !Array.isArray(m.hourly.time)) return null;
+  const now = new Date();
+  const nowKey = dstr(now) + 'T' + pad(now.getHours()) + ':00';
+  let idx = -1;
+  m.hourly.time.forEach((t, i) => { if (String(t) <= nowKey) idx = i; });
+  if (idx < 0) idx = 0;
+  const temp = (m.hourly.sea_surface_temperature || [])[idx];
+  const wave = (m.hourly.wave_height || [])[idx];
+  if (temp == null && wave == null) return null;
+  return { temp: temp != null ? Number(temp) : null, wave: wave != null ? Number(wave) : null, time: m.hourly.time[idx] };
+}
+const seaText = (sea) => sea
+  ? '🌊 Θάλασσα ' + (sea.temp != null ? numFmt(Math.round(sea.temp * 10) / 10) + '°C' : '—') +
+    (sea.wave != null ? ' · κύματα ' + numFmt(Math.round(sea.wave * 100) / 100) + ' μ.' : '')
+  : '';
 function weatherSummaryHTML() {
   const w = S.cache.weather;
-  if (!w || !w.current) return '<span class="muted">Ο καιρός δεν φορτώθηκε ακόμα.</span>';
+  const sea = seaNow();
+  if (!w || !w.current) return '<span class="muted">Ο καιρός δεν φορτώθηκε ακόμα.</span>' +
+    (sea ? '<br><span class="small">' + seaText(sea) + ' · ' + esc(S.settings.place) + '</span>' : '');
   const c = w.current;
   const sunset = w.daily && w.daily.sunset && w.daily.sunset[0] ? String(w.daily.sunset[0]).slice(11, 16) : '';
   return '<strong>' + Math.round(c.temperature_2m) + '°C</strong> ' + esc(weatherText(c.weather_code)) +
     ' · ' + esc(S.settings.place) +
     (w.daily && w.daily.temperature_2m_max ? ' · έως ' + Math.round(w.daily.temperature_2m_max[0]) + '°C' : '') +
     (c.wind_speed_10m != null ? '<br><span class="small">💨 Άνεμος ' + Math.round(c.wind_speed_10m) + ' km/h ' + compassText(c.wind_direction_10m) +
-      (sunset ? ' · 🌅 Δύση ' + sunset : '') + '</span>' : '');
+      (sunset ? ' · 🌅 Δύση ' + sunset : '') + '</span>' : '') +
+    (sea ? '<br><span class="small">' + seaText(sea) + '</span>' : '');
 }
 function weatherText(code) {
   const map = {0:'Αίθριος',1:'Σχεδόν αίθριος',2:'Λίγα σύννεφα',3:'Συννεφιά',45:'Ομίχλη',48:'Ομίχλη',51:'Ψιχάλα',53:'Ψιχάλα',55:'Ψιχάλα',61:'Βροχή',63:'Βροχή',65:'Δυνατή βροχή',66:'Παγωμένη βροχή',67:'Παγωμένη βροχή',71:'Χιόνι',73:'Χιόνι',75:'Πυκνό χιόνι',77:'Χιονόκοκκοι',80:'Μπόρες',81:'Μπόρες',82:'Δυνατές μπόρες',85:'Χιονομπόρες',86:'Χιονομπόρες',95:'Καταιγίδα',96:'Καταιγίδα με χαλάζι',99:'Καταιγίδα με χαλάζι'};
@@ -532,11 +558,13 @@ VIEWS.home = () => {
     '<br><span class="muted small">' + goalFmt(activeGoal, activeGoal.current) + ' από ' + goalFmt(activeGoal, activeGoal.target) +
     (activeGoal.date ? ' · ' + relDay(activeGoal.date) : '') + '</span></span><span class="chev">›</span></button>' : '';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 7</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 8</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🧹 Πιο καθαρή αρχική: μόνο τα καθημερινά μπροστά, όλα τα υπόλοιπα στα «Περισσότερα» με περιγραφές, και σειρά «Πρόσφατα».<br>' +
-    '📅 Κάθε υπενθύμιση μπαίνει πλέον στο ημερολόγιο του iPhone με ένα κουμπί — έτσι σε ειδοποιεί το iPhone ακόμα κι αν η εφαρμογή είναι κλειστή.<br>' +
-    '🤖 Νέος «Συγχρονισμός με τον Jarvis» στα Περισσότερα: αντίγραψε τα δεδομένα σου για τον Jarvis ή φέρε ό,τι σου ετοιμάσει.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">📸 Νέα ενότητα <strong>Instagram</strong> στα Περισσότερα: followers και views των stories σου με γράφημα πορείας.<br>' +
+    '🕰️ <strong>«Σαν σήμερα»</strong> στην αρχική: η φωτογραφία και η σημείωσή σου από πέρσι τέτοια μέρα.<br>' +
+    '🌊 <strong>Θάλασσα Βουλιαγμένης</strong>: θερμοκρασία νερού και κύματα στον καιρό.<br>' +
+    '🎙️ <strong>Φωνητική σημείωση</strong>: πάτα το μικρόφωνο στη σημείωση ημέρας και μίλα.<br>' +
+    '🤖 Και ο συγχρονισμός λέγεται πλέον «Συγχρονισμός με τον Μπάντι».</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -561,6 +589,8 @@ VIEWS.home = () => {
     '<button class="essential" data-nav-go="people"><strong class="essential-names">' + esc(names ? names.split(',')[0] : '—') + '</strong><span>γιορτάζουν<br>σήμερα</span></button>' +
   '</div>' +
   goalCard +
+  igHomeCardHTML() +
+  sameDayCardHTML() +
   todayChipsHTML() +
   '<div class="refresh-row"><button class="btn refresh-btn' + (homeRefreshing ? ' spinning' : '') + '" data-act="home-refresh" aria-label="Ανανέωση καιρού, αγώνων και ειδήσεων"><span class="refresh-ic">↻</span> Ανανέωση όλων</button></div>' +
   recentHTML +
@@ -758,6 +788,7 @@ VIEWS.lists = () => {
       '<button class="chip' + (idx === 0 ? ' on' : '') + '" data-qtype="' + k + '">' + TYPE_LABEL[k] + '</button>').join('') + '</div>' +
     '<input id="quickTitle" placeholder="Τίτλος" autocomplete="off">' +
     '<textarea id="quickNote" placeholder="Σημείωση (προαιρετικά)" style="margin-top:8px"></textarea>' +
+    voiceBtnHTML('quickNote') +
     '<div class="row" style="margin-top:8px"><input type="date" id="quickDate" class="grow"><input type="time" id="quickTime" style="width:130px"></div>' +
     '<label><input type="checkbox" id="quickImportant" style="width:auto"> Σημαντικό</label>' +
     '<button class="btn primary big" data-act="quick-add">Προσθήκη</button></div>' +
@@ -872,22 +903,39 @@ VIEWS.weather = () => {
       '<div class="n">' + Math.round(d.temperature_2m_max[idx]) + '°</div>' +
       '<div class="small">' + esc(weatherText(d.weather_code[idx])) + '<br>Ελάχ. ' + Math.round(d.temperature_2m_min[idx]) + '°C' +
       '<br>Πιθανότητα βροχής: ' + (d.precipitation_probability_max[idx] != null ? d.precipitation_probability_max[idx] + '%' : '—') + '</div></div>';
+    const sea = seaNow();
+    const seaCard = '<div class="sea-card"><h3>🌊 Θάλασσα · ' + esc(S.settings.place) + '</h3>' +
+      (sea
+        ? '<div class="sea-row">' +
+          (sea.temp != null ? '<div class="stat"><div class="n">' + numFmt(Math.round(sea.temp * 10) / 10) + '°C</div><div class="muted small">Θερμοκρασία νερού</div></div>' : '') +
+          (sea.wave != null ? '<div class="stat"><div class="n">' + numFmt(Math.round(sea.wave * 100) / 100) + ' μ.</div><div class="muted small">Ύψος κυμάτων</div></div>' : '') +
+          '</div><p class="muted small">' + (sea.wave != null && sea.wave < 0.3 ? 'Ήρεμη θάλασσα — ωραία για μπάνιο και προπόνηση. 🤽' :
+              sea.wave != null && sea.wave < 0.8 ? 'Λίγο κύμα σήμερα.' : 'Έχει κύμα — πρόσεχε.') + '</p>'
+        : marineState.loading ? '<p class="muted">Φορτώνεται η θάλασσα…</p>'
+        : '<p class="muted">Η θάλασσα δεν φορτώθηκε' + (marineState.error ? ' (' + esc(marineState.error) + ')' : '') +
+          '. Δεν θα σου δείξω ψεύτικα νούμερα — δοκίμασε ξανά.</p>' +
+          '<div class="actions"><button class="btn small-btn" data-act="marine-refresh">Δοκίμασε ξανά</button></div>') +
+      updatedLine(S.cache.ts.marine) + '</div>';
     body = '<div class="big-num">' + Math.round(c.temperature_2m) + '°C</div>' +
       '<p>' + esc(weatherText(c.weather_code)) + ' · ' + esc(S.settings.place) +
       '<br><span class="muted small">Αίσθηση ' + Math.round(c.apparent_temperature) + '°C · Υγρασία ' + c.relative_humidity_2m + '% · Άνεμος ' + Math.round(c.wind_speed_10m) + ' km/h ' + compassText(c.wind_direction_10m) + '</span></p>' +
       (d.sunrise && d.sunrise[0] ? '<div class="sun-row"><span>🌄 Ανατολή <strong>' + String(d.sunrise[0]).slice(11, 16) + '</strong></span>' +
         '<span>🌅 Δύση <strong>' + String(d.sunset[0]).slice(11, 16) + '</strong></span>' +
         (d.wind_speed_10m_max && d.wind_speed_10m_max[0] != null ? '<span>💨 Μέγ. άνεμος <strong>' + Math.round(d.wind_speed_10m_max[0]) + ' km/h</strong></span>' : '') + '</div>' : '') +
+      seaCard +
       '<div class="stat-grid">' + dayCard(0, 'Σήμερα') + dayCard(1, 'Αύριο') + '</div>' +
       (d.time[2] ? '<h3 style="margin-top:14px">Επόμενες μέρες</h3>' + d.time.slice(2, 7).map((t, i) =>
         '<div class="item"><div class="grow">' + DAYS[parseD(t).getDay()] + ' ' + fmtDateShort(t) + ' · ' + esc(weatherText(d.weather_code[i + 2])) + '</div>' +
         '<strong>' + Math.round(d.temperature_2m_min[i + 2]) + '° – ' + Math.round(d.temperature_2m_max[i + 2]) + '°</strong></div>').join('') : '');
   }
-  return '<div class="card">' + body +
+  const seaOnly = !(w && w.current) && seaNow()
+    ? '<div class="sea-card"><h3>🌊 Θάλασσα · ' + esc(S.settings.place) + '</h3><p>' + seaText(seaNow()) + '</p>' +
+      updatedLine(S.cache.ts.marine) + '</div>' : '';
+  return '<div class="card">' + body + seaOnly +
     '<div class="actions" style="margin-top:12px"><button class="btn primary" data-act="weather-refresh">Ανανέωση</button>' +
     '<button class="btn" data-act="weather-geo">Η τοποθεσία μου</button></div>' +
     updatedLine(S.cache.ts.weather) +
-    '<p class="muted small">Πηγή: Open-Meteo. Προεπιλογή: Βουλιαγμένη.</p></div>';
+    '<p class="muted small">Πηγή: Open-Meteo (καιρός και θάλασσα). Προεπιλογή: Βουλιαγμένη.</p></div>';
 };
 
 /* ---------- Matches / standings ---------- */
@@ -1043,6 +1091,26 @@ async function fetchWeather(silent) {
     if (['home','weather','briefing'].includes(route)) render();
     return true;
   } catch (e) { weatherLoading = false; if (route === 'weather') render(); if (!silent) toast('Ο καιρός δεν φορτώθηκε.'); return false; }
+}
+async function fetchMarine(silent) {
+  marineState.loading = true;
+  if (route === 'weather' && !S.cache.marine) render();
+  try {
+    const url = 'https://marine-api.open-meteo.com/v1/marine?latitude=' + S.settings.lat + '&longitude=' + S.settings.lon +
+      '&hourly=sea_surface_temperature,wave_height&timezone=Europe%2FAthens&forecast_days=2';
+    const data = await fetchJSON(url);
+    if (!data || !data.hourly || !Array.isArray(data.hourly.time)) throw new Error('marine');
+    S.cache.marine = data;
+    marineState = { loading: false, error: '' };
+    S.cache.ts.marine = Date.now(); save();
+    if (['home','weather','briefing'].includes(route)) render();
+    return true;
+  } catch (e) {
+    marineState = { loading: false, error: 'δεν απάντησε η υπηρεσία θάλασσας' };
+    if (route === 'weather') render();
+    if (!silent) toast('Η θάλασσα δεν φορτώθηκε.');
+    return false;
+  }
 }
 const TSDB = 'https://www.thesportsdb.com/api/v1/json/123/'; // free key changed 3 -> 123
 async function teamEvents(teamId) {
@@ -1215,7 +1283,7 @@ async function fetchNews(topic, silent) {
 /* ---------- More hub: everything else, grouped with descriptions ---------- */
 VIEWS.more = () => {
   const groups = [
-    ['Η μέρα μου', ['briefing','journal','habits','people','countdowns','weather','reminder']],
+    ['Η μέρα μου', ['briefing','journal','instagram','habits','people','countdowns','weather','reminder']],
     ['Χρήματα & ψώνια', ['money','shopping']],
     ['Αγώνες & έξοδος', ['tickets','docs']],
     ['Εργαλεία', ['search','review','sync','settings','install']]
@@ -1230,13 +1298,16 @@ VIEWS.more = () => {
     '<p class="muted small" style="text-align:center">Στην αρχική μένουν μόνο τα καθημερινά: Αγώνες, Ημερολόγιο, Στόχοι, Υπενθυμίσεις & λίστες, Ειδήσεις.</p>';
 };
 
-/* ---------- Sync with Jarvis (free: clipboard / share / #jarvis= link) ----------
+/* ---------- Sync with Μπάντι (free: clipboard / share / #mpanti= link) ----------
    Export: compact JSON summary (NO photos, NO PIN hash) to paste to Muse.
-   Import: link  .../#jarvis=<base64url JSON>  or paste JSON / link below.
+   Import: link  .../#mpanti=<base64url JSON> (legacy #jarvis= also accepted)
+           or paste JSON / link below.
    Format: {"items":[{"title":"...","date":"2026-12-27","time":"09:00","important":true}],
             "goals":[{"title":"...","target":5000,"current":0,"unit":"€","date":"2027-06-01"}],
-            "birthdays":[{"name":"...","date":"2005-05-17"}]}
-   Merging never duplicates: items by title+date, goals by title, birthdays by name+date. */
+            "birthdays":[{"name":"...","date":"2005-05-17"}],
+            "instagram":[{"date":"2026-12-26","followers":931,"views":5373,"likes":54}]}
+   Merging never duplicates: items by title+date, goals by title,
+   birthdays by name+date, instagram by date+followers. */
 let lastJarvisImport = null;
 function jarvisExportData() {
   return {
@@ -1253,6 +1324,9 @@ function jarvisExportData() {
     habits: S.habits.map((h) => ({
       title: h.title, streak: habitStreak(h.id),
       doneToday: (S.habitLogs[h.id] || []).includes(todayStr())
+    })),
+    instagram: igEntries().map((e) => ({
+      date: e.date, followers: e.followers, views: e.views || 0, likes: e.likes || 0
     }))
   };
 }
@@ -1290,11 +1364,23 @@ function jarvisImport(data) {
     S.birthdays.push({ id: uid(), name: String(b.name), date: b.date });
     added.push('🎂 Γενέθλια: ' + b.name);
   });
+  (Array.isArray(data.instagram) ? data.instagram : []).forEach((e) => {
+    if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.date || '') || !(Number(e.followers) > 0)) { skipped++; return; }
+    const followers = Math.round(Number(e.followers));
+    if (!Array.isArray(S.instagram)) S.instagram = [];
+    if (S.instagram.some((x) => x.date === e.date && Number(x.followers) === followers)) { skipped++; return; }
+    S.instagram.push({
+      id: uid(), date: e.date, followers,
+      views: Number(e.views) > 0 ? Math.round(Number(e.views)) : 0,
+      likes: Number(e.likes) > 0 ? Math.round(Number(e.likes)) : 0
+    });
+    added.push('📸 Instagram: ' + numFmt(followers) + ' followers · ' + fmtDateShort(e.date));
+  });
   if (added.length) save();
   return { added, skipped };
 }
 function jarvisDecodeHash(hash) {
-  const m = String(hash || '').match(/jarvis=([A-Za-z0-9\-_]+)/);
+  const m = String(hash || '').match(/(?:jarvis|mpanti)=([A-Za-z0-9\-_]+)/);
   if (!m) return null;
   let b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
   while (b64.length % 4) b64 += '=';
@@ -1305,11 +1391,11 @@ function jarvisDecodeHash(hash) {
 function jarvisParsePasted(text) {
   const t = String(text || '').trim();
   if (!t) return null;
-  if (t.includes('jarvis=')) return jarvisDecodeHash(t);
+  if (t.includes('jarvis=') || t.includes('mpanti=')) return jarvisDecodeHash(t);
   return JSON.parse(t);
 }
 function processJarvisHash() {
-  if (!location.hash || !location.hash.includes('jarvis=')) return false;
+  if (!location.hash || !(location.hash.includes('jarvis=') || location.hash.includes('mpanti='))) return false;
   let result = null;
   try { result = jarvisImport(jarvisDecodeHash(location.hash)); }
   catch (e) { result = { added: [], skipped: 0, error: true }; }
@@ -1323,27 +1409,176 @@ VIEWS.sync = () => {
   const resultCard = res ?
     '<div class="card saved-reminder-card"><h3>' +
     (res.error ? '⚠️ Δεν διαβάστηκε η εισαγωγή'
-      : res.added.length ? '✅ Προστέθηκαν από τον Jarvis (' + res.added.length + ')'
+      : res.added.length ? '✅ Προστέθηκαν από τον Μπάντι (' + res.added.length + ')'
       : 'ℹ️ Τίποτα καινούργιο') + '</h3>' +
-    (res.error ? '<p class="muted small">Ο σύνδεσμος ή το κείμενο δεν ήταν σωστό. Ζήτα από τον Jarvis να το ξαναστείλει.</p>'
+    (res.error ? '<p class="muted small">Ο σύνδεσμος ή το κείμενο δεν ήταν σωστό. Ζήτα από τον Μπάντι να το ξαναστείλει.</p>'
       : (res.added.length ? res.added.map((a) => '<div class="item"><div class="grow">' + esc(a) + '</div></div>').join('') : '') +
         (res.skipped ? '<p class="muted small">' + res.skipped + ' υπήρχαν ήδη και παραλείφθηκαν — τίποτα δεν διπλασιάστηκε.</p>' : '')) +
     '<button class="btn" data-act="jarvis-result-close">Εντάξει</button></div>' : '';
   return resultCard +
-    '<div class="card"><h3>🤖 Στείλε τα δεδομένα σου στον Jarvis</h3>' +
-    '<p class="muted small">Αντίγραψε μια σύνοψη (υπενθυμίσεις, στόχοι, γενέθλια, σερί συνηθειών — <strong>χωρίς φωτογραφίες και χωρίς PIN</strong>) ' +
-    'και επικόλλησέ την στη συνομιλία με τον Jarvis. Έτσι θα ξέρει τι έχεις στην εφαρμογή και θα σε βοηθάει με βάση αυτά.</p>' +
-    '<button class="btn primary big" data-act="jarvis-copy">📋 Αντιγραφή δεδομένων για τον Jarvis</button>' +
+    '<div class="card"><h3>🤖 Στείλε τα δεδομένα σου στον Μπάντι</h3>' +
+    '<p class="muted small">Αντίγραψε μια σύνοψη (υπενθυμίσεις, στόχοι, γενέθλια, σερί συνηθειών, Instagram — <strong>χωρίς φωτογραφίες και χωρίς PIN</strong>) ' +
+    'και επικόλλησέ την στη συνομιλία με τον Μπάντι. Έτσι θα ξέρει τι έχεις στην εφαρμογή και θα σε βοηθάει με βάση αυτά.</p>' +
+    '<button class="btn primary big" data-act="jarvis-copy">📋 Αντιγραφή δεδομένων για τον Μπάντι</button>' +
     '<button class="btn big" data-act="jarvis-share" style="margin-top:8px">↗ Κοινοποίηση δεδομένων</button></div>' +
-    '<div class="card"><h3>📥 Φέρε ό,τι σου ετοιμάσει ο Jarvis</h3>' +
-    '<p class="muted small">Ο Jarvis μπορεί να σου στείλει σύνδεσμο της εφαρμογής που τελειώνει σε <code>#jarvis=…</code> — ' +
-    'μόλις τον ανοίξεις, ό,τι περιέχει (υπενθυμίσεις, στόχοι, γενέθλια) μπαίνει μόνο του, χωρίς διπλότυπα. ' +
+    '<div class="card"><h3>📥 Φέρε ό,τι σου ετοιμάσει ο Μπάντι</h3>' +
+    '<p class="muted small">Ο Μπάντι μπορεί να σου στείλει σύνδεσμο της εφαρμογής που τελειώνει σε <code>#mpanti=…</code> (δουλεύει και το παλιό <code>#jarvis=…</code>) — ' +
+    'μόλις τον ανοίξεις, ό,τι περιέχει (υπενθυμίσεις, στόχοι, γενέθλια, Instagram) μπαίνει μόνο του, χωρίς διπλότυπα. ' +
     'Ή επικόλλησε εδώ τον σύνδεσμο / το κείμενο που σου έστειλε:</p>' +
-    '<textarea id="jarvisPaste" placeholder="Επικόλλησε εδώ σύνδεσμο ή κείμενο από τον Jarvis…" style="min-height:90px"></textarea>' +
+    '<textarea id="jarvisPaste" placeholder="Επικόλλησε εδώ σύνδεσμο ή κείμενο από τον Μπάντι…" style="min-height:90px"></textarea>' +
     '<button class="btn primary big" data-act="jarvis-import" style="margin-top:8px">📥 Εισαγωγή</button>' +
     '<p class="muted small">Μορφή: <code>{"items":[{"title":"Προπόνηση","date":"2026-12-27","time":"09:00","important":true}],' +
-    '"goals":[{"title":"Αποταμίευση","target":5000,"unit":"€"}],"birthdays":[{"name":"Γιάννης","date":"2005-05-17"}]}</code></p></div>';
+    '"goals":[{"title":"Αποταμίευση","target":5000,"unit":"€"}],"birthdays":[{"name":"Γιάννης","date":"2005-05-17"}],' +
+    '"instagram":[{"date":"2026-12-26","followers":931,"views":5373,"likes":54}]}</code></p></div>';
 };
+
+
+/* ---------- Instagram tracker (@geo_.bour) ---------- */
+const igEntries = () => (Array.isArray(S.instagram) ? S.instagram : [])
+  .filter((e) => e && /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') && Number(e.followers) > 0)
+  .slice().sort((a, b) => a.date.localeCompare(b.date));
+function igLineChartSVG(entries) {
+  if (entries.length < 2) return '';
+  const W = 320, H = 130, P = 14;
+  const vals = entries.map((e) => Number(e.followers));
+  let min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+  if (max === min) { max += 1; min = Math.max(0, min - 1); }
+  const span = max - min;
+  min -= span * 0.15; max += span * 0.15;
+  const x = (i) => P + (W - 2 * P) * (entries.length === 1 ? 0.5 : i / (entries.length - 1));
+  const y = (v) => H - P - (H - 2 * P) * ((v - min) / (max - min));
+  const pts = entries.map((e, i) => x(i).toFixed(1) + ',' + y(Number(e.followers)).toFixed(1)).join(' ');
+  const dots = entries.map((e, i) =>
+    '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(Number(e.followers)).toFixed(1) + '" r="4" fill="#db2777"/>' +
+    '<text x="' + x(i).toFixed(1) + '" y="' + (y(Number(e.followers)) - 9).toFixed(1) +
+    '" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">' + numFmt(e.followers) + '</text>').join('');
+  return '<svg class="ig-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Γράφημα followers">' +
+    '<polyline points="' + pts + '" fill="none" stroke="#db2777" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>' +
+    dots + '</svg>' +
+    '<div class="row muted small"><span class="grow">' + fmtDateShort(entries[0].date) + '</span>' +
+    '<span>' + fmtDateShort(entries[entries.length - 1].date) + '</span></div>';
+}
+function igViewsBarsHTML(entries) {
+  const withViews = entries.filter((e) => Number(e.views) > 0);
+  if (!withViews.length) return '';
+  const max = Math.max.apply(null, withViews.map((e) => Number(e.views)));
+  return '<h3 style="margin-top:16px">👀 Views story ανά καταχώρηση</h3><div class="ig-bars">' +
+    withViews.slice(-8).map((e) =>
+      '<div class="ig-bar-col"><div class="ig-bar-val">' + numFmt(e.views) + '</div>' +
+      '<div class="ig-bar" style="height:' + Math.max(8, Math.round(Number(e.views) / max * 84)) + 'px"></div>' +
+      '<div class="muted small">' + fmtDateShort(e.date) + '</div></div>').join('') + '</div>';
+}
+function igHomeCardHTML() {
+  const entries = igEntries();
+  if (!entries.length) return '';
+  const first = entries[0], last = entries[entries.length - 1];
+  const growth = Number(last.followers) - Number(first.followers);
+  const best = entries.reduce((mx, e) => Math.max(mx, Number(e.views) || 0), 0);
+  return '<button class="card ig-home-card" data-nav-go="instagram">' +
+    '<span class="ig-home-ic">📸</span>' +
+    '<span class="grow" style="text-align:left"><strong>Instagram @geo_.bour</strong>' +
+    '<br><span class="muted small">' + numFmt(last.followers) + ' followers' +
+    (growth !== 0 ? ' · ' + (growth > 0 ? '+' : '−') + numFmt(Math.abs(growth)) + ' από ' + fmtDateShort(first.date) : '') +
+    (best ? ' · καλύτερο story ' + numFmt(best) + ' views' : '') +
+    '</span></span><span class="chev">›</span></button>';
+}
+VIEWS.instagram = () => {
+  const entries = igEntries();
+  const first = entries[0], last = entries[entries.length - 1];
+  const prev = entries.length > 1 ? entries[entries.length - 2] : null;
+  const growthFirst = last && first ? Number(last.followers) - Number(first.followers) : 0;
+  const growthPrev = last && prev ? Number(last.followers) - Number(prev.followers) : 0;
+  const best = entries.reduce((b, e) => (Number(e.views) || 0) > (b ? Number(b.views) || 0 : 0) ? e : b, null);
+  const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + numFmt(Math.abs(n));
+  const head = '<div class="card ig-card"><div class="ig-eyebrow">📸 INSTAGRAM</div>' +
+    '<div class="ig-handle">@geo_.bour</div>' +
+    (last
+      ? '<div class="ig-big">' + numFmt(last.followers) + ' <span>followers</span></div>' +
+        '<div class="muted small">Τελευταία καταχώρηση: ' + fmtDate(last.date) +
+        (prev ? ' · ' + signed(growthPrev) + ' από την προηγούμενη' : '') +
+        (entries.length > 1 ? ' · ' + signed(growthFirst) + ' συνολικά από ' + fmtDateShort(first.date) +
+          (Number(first.followers) ? ' (' + signed(Math.round(growthFirst / Number(first.followers) * 1000) / 10) + '%)' : '') : '') +
+        '</div>' +
+        (best && Number(best.views) > 0
+          ? '<div class="ig-best">🏆 Καλύτερο story: <strong>' + numFmt(best.views) + ' views</strong>' +
+            (Number(best.likes) > 0 ? ' · ' + numFmt(best.likes) + ' likes' : '') + ' · ' + fmtDateShort(best.date) + '</div>' : '')
+      : '<p>Εδώ θα βλέπεις πώς μεγαλώνει το προφίλ σου. 📈</p>' +
+        '<p class="muted small">Βάλε την πρώτη καταχώρηση από κάτω — πόσους followers έχεις σήμερα και, αν θες, τα views/likes του τελευταίου σου story. ' +
+        'Μετά θα σου δείχνω γράφημα και πόσο ανέβηκες. Ο Μπάντι μπορεί επίσης να σου τα στέλνει έτοιμα με τον συγχρονισμό.</p>') +
+    '<div class="actions" style="margin-top:12px"><a class="btn ig-open" target="_blank" rel="noopener" ' +
+    'href="https://www.instagram.com/geo_.bour/">Άνοιξε το Instagram μου ↗</a></div></div>';
+  const chart = entries.length >= 2
+    ? '<div class="card"><h3>📈 Πορεία followers</h3>' + igLineChartSVG(entries) + igViewsBarsHTML(entries) + '</div>'
+    : entries.length === 1
+      ? '<div class="card"><p class="muted">Μία καταχώρηση ακόμα και θα εμφανιστεί το γράφημα πορείας σου. 📈</p>' +
+        igViewsBarsHTML(entries) + '</div>' : '';
+  const form = '<div class="card"><h3>➕ Νέα καταχώρηση</h3>' +
+    '<label>Ημερομηνία</label><input type="date" id="igDate" value="' + todayStr() + '">' +
+    '<label>Followers</label><input id="igFollowers" inputmode="numeric" autocomplete="off" placeholder="π.χ. 931">' +
+    '<div class="row" style="gap:10px"><div class="grow"><label>Views story (προαιρετικά)</label>' +
+    '<input id="igViews" inputmode="numeric" autocomplete="off" placeholder="π.χ. 5.373"></div>' +
+    '<div class="grow"><label>Likes story (προαιρετικά)</label>' +
+    '<input id="igLikes" inputmode="numeric" autocomplete="off" placeholder="π.χ. 54"></div></div>' +
+    '<button class="btn primary big" data-act="ig-add" style="margin-top:12px">📸 Καταγραφή</button></div>';
+  const history = entries.length
+    ? '<div class="card"><h3>Ιστορικό (' + entries.length + ')</h3>' +
+      entries.slice().reverse().map((e, i, arr) => {
+        const older = arr[i + 1];
+        const diff = older ? Number(e.followers) - Number(older.followers) : 0;
+        return '<div class="item"><div class="grow"><div class="title">' + numFmt(e.followers) + ' followers' +
+          (older && diff !== 0 ? ' <span class="pill' + (diff < 0 ? ' red' : '') + '">' + signed(diff) + '</span>' : '') + '</div>' +
+          '<div class="muted small">' + fmtDate(e.date) +
+          (Number(e.views) > 0 ? ' · 👀 ' + numFmt(e.views) + ' views' : '') +
+          (Number(e.likes) > 0 ? ' · ❤️ ' + numFmt(e.likes) + ' likes' : '') + '</div></div>' +
+          '<button class="btn small-btn danger" data-act="ig-del" data-id="' + e.id + '" aria-label="Διαγραφή καταχώρησης">✕</button></div>';
+      }).join('') + '</div>'
+    : '';
+  return head + chart + form + history;
+};
+
+/* ---------- «Σαν σήμερα»: photo + note from a year ago ---------- */
+function sameDayCardHTML() {
+  const now = new Date();
+  const has = (ds) => {
+    const j = S.journal[ds], ph = S.photos[ds];
+    return (j && (j.text || j.mood)) || ph ? { ds, j, ph } : null;
+  };
+  let found = null, label = '';
+  for (let y = 1; y <= 5 && !found; y++) {
+    const d = new Date(now.getFullYear() - y, now.getMonth(), now.getDate());
+    if (d.getMonth() !== now.getMonth()) continue; // 29 Φεβρουαρίου
+    found = has(dstr(d));
+    if (found) label = y === 1 ? 'Σαν σήμερα, πριν από έναν χρόνο' : 'Σαν σήμερα, πριν από ' + y + ' χρόνια';
+  }
+  if (!found) {
+    const d = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
+    if (d.getDate() === now.getDate()) {
+      found = has(dstr(d));
+      if (found) label = 'Πριν από έναν μήνα, σαν σήμερα';
+    }
+  }
+  if (!found) return '';
+  const text = found.j && found.j.text ? String(found.j.text) : '';
+  const mood = found.j && found.j.mood ? MOODS[found.j.mood - 1] : '';
+  return '<button class="card memory-card" data-act="open-memory" data-date="' + found.ds + '">' +
+    (found.ph ? '<img class="memory-img" src="' + found.ph.data + '" alt="">' : '<span class="memory-ic">🕰️</span>') +
+    '<span class="grow" style="text-align:left"><strong>🕰️ ' + label + '</strong>' +
+    '<br><span class="muted small">' + fmtDate(found.ds) + (mood ? ' · ' + mood : '') + '</span>' +
+    (text ? '<br><span class="small">«' + esc(text.length > 180 ? text.slice(0, 180) + '…' : text) + '»</span>' : '') +
+    (found.ph && found.ph.caption ? '<br><span class="muted small">' + esc(found.ph.caption) + '</span>' : '') +
+    '</span><span class="chev">›</span></button>';
+}
+
+/* ---------- Voice note (speech recognition, el-GR) ---------- */
+const voiceSupported = () => typeof window !== 'undefined' &&
+  !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+function voiceBtnHTML(targetId) {
+  return '<div class="voice-row"><button class="btn voice-btn" data-act="voice-note" data-target="' + targetId + '">' +
+    '🎙️ Μίλα αντί να γράψεις</button>' +
+    (voiceSupported() ? ''
+      : '<span class="muted small">Αν δεν δουλέψει εδώ, πάτα το μικρόφωνο στο πληκτρολόγιο του iPhone.</span>') +
+    '</div>';
+}
 
 /* ---------- Goals ---------- */
 let goalForm = { id: null, mode: null }; // mode: 'add' | 'set'
@@ -1540,6 +1775,7 @@ VIEWS.journal = () => {
     '<label>Πώς νιώθεις;</label><div class="mood-row">' + MOODS.map((m, i) =>
       '<button class="mood-btn' + (journalMood === i + 1 ? ' on' : '') + '" data-mood="' + (i + 1) + '">' + m + '</button>').join('') + '</div>' +
     '<label>Γράψε τη σημείωση της ημέρας</label><textarea id="journalText" placeholder="Τι έγινε σήμερα; Τι έμαθες; Τι σε έκανε χαρούμενο;">' + esc(entry.text || '') + '</textarea>' +
+    voiceBtnHTML('journalText') +
     '<button class="btn primary big" data-act="journal-save" style="margin-top:8px">💾 Αποθήκευση σημείωσης</button>' +
     '<h3 style="margin-top:16px">Διάθεση τελευταίων 7 ημερών</h3><div class="mood-bars">' +
     last7.map((ds) => { const m = (S.journal[ds] || {}).mood || 0;
@@ -1721,14 +1957,14 @@ VIEWS.settings = () => {
     '<label>Επαναφορά από αντίγραφο</label><input type="file" id="backupInput" accept="application/json,.json">' +
     '<button class="btn big" data-act="backup-import" style="margin-top:8px">Επαναφορά</button></div>' +
 
-    '<div class="card"><h3>Συγχρονισμός με τον Jarvis</h3>' +
-    '<p class="muted small">Στείλε σύνοψη των δεδομένων σου στον Jarvis ή φέρε ό,τι σου ετοιμάσει — δωρεάν, χωρίς λογαριασμό.</p>' +
+    '<div class="card"><h3>Συγχρονισμός με τον Μπάντι</h3>' +
+    '<p class="muted small">Στείλε σύνοψη των δεδομένων σου στον Μπάντι ή φέρε ό,τι σου ετοιμάσει — δωρεάν, χωρίς λογαριασμό.</p>' +
     '<button class="btn big" data-nav-go="sync">🤖 Άνοιγμα συγχρονισμού</button></div>' +
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>' +
     '<div class="card"><h3>Έκδοση ' + APP_VERSION + '</h3>' +
-    '<p class="muted small">Τι νέο: 🧹 καθαρή αρχική με μόνο τα καθημερινά και «Πρόσφατα», όλα τα υπόλοιπα στα «Περισσότερα» με περιγραφές. ' +
-    '📅 Κάθε υπενθύμιση μπαίνει στο ημερολόγιο του iPhone για ειδοποίηση ακόμα και με κλειστή εφαρμογή. ' +
-    '🤖 Συγχρονισμός με τον Jarvis με αντιγραφή/σύνδεσμο.</p></div>';
+    '<p class="muted small">Τι νέο: 📸 ενότητα Instagram με γράφημα followers/stories, 🕰️ «Σαν σήμερα» στην αρχική, ' +
+    '🌊 θερμοκρασία θάλασσας και κύματα για τη Βουλιαγμένη, 🎙️ φωνητική σημείωση με μικρόφωνο, ' +
+    '🤖 και ο συγχρονισμός μετονομάστηκε σε «Συγχρονισμός με τον Μπάντι».</p></div>';
 };
 AFTER.settings = () => {
   $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); toast('Αποθηκεύτηκε.'); });
@@ -1859,7 +2095,7 @@ document.addEventListener('click', async (ev) => {
     case 'home-refresh': {
       if (homeRefreshing) break;
       homeRefreshing = true; render();
-      await Promise.all([fetchWeather(true), fetchMatches(true), fetchNews('Παναθηναϊκός', true)]);
+      await Promise.all([fetchWeather(true), fetchMarine(true), fetchMatches(true), fetchNews('Παναθηναϊκός', true)]);
       homeRefreshing = false; render(); toast('Όλα ανανεώθηκαν!');
       break;
     }
@@ -1928,12 +2164,13 @@ document.addEventListener('click', async (ev) => {
       break;
     }
     case 'cal-add': go('lists'); setTimeout(() => { const d = $('#quickDate'); if (d) d.value = calSelected; const t = $('#quickTitle'); if (t) t.focus(); }, 50); break;
-    case 'weather-refresh': toast('Ανανέωση καιρού…'); await fetchWeather(); render(); break;
+    case 'weather-refresh': toast('Ανανέωση καιρού…'); await Promise.all([fetchWeather(), fetchMarine(true)]); render(); break;
+    case 'marine-refresh': toast('Ανανέωση θάλασσας…'); await fetchMarine(); render(); break;
     case 'weather-geo':
       if (!navigator.geolocation) { toast('Η τοποθεσία δεν υποστηρίζεται.'); break; }
       navigator.geolocation.getCurrentPosition(async (pos) => {
         S.settings.lat = pos.coords.latitude; S.settings.lon = pos.coords.longitude; S.settings.place = 'Η τοποθεσία μου';
-        save(); await fetchWeather(); render(); toast('Ο καιρός ενημερώθηκε για την τοποθεσία σου.');
+        S.cache.marine = null; save(); await Promise.all([fetchWeather(), fetchMarine(true)]); render(); toast('Ο καιρός ενημερώθηκε για την τοποθεσία σου.');
       }, () => toast('Δεν δόθηκε άδεια τοποθεσίας. Μένουμε: ' + S.settings.place + '.'));
       break;
     case 'matches-refresh': toast('Ανανέωση αγώνων…'); await fetchMatches(); render(); break;
@@ -2132,22 +2369,85 @@ document.addEventListener('click', async (ev) => {
       S.settings.pinHash = next ? await sha256(next) : '';
       save(); toast(next ? 'Το PIN άλλαξε.' : 'Το PIN απενεργοποιήθηκε.'); render(); break;
     }
+    case 'ig-add': {
+      const followers = parseAmount(val('igFollowers'));
+      const date = val('igDate') || todayStr();
+      if (!isFinite(followers) || followers <= 0) { toast('Βάλε πόσους followers έχεις, π.χ. 931.'); const f = $('#igFollowers'); if (f) f.focus(); break; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Βάλε σωστή ημερομηνία.'); break; }
+      const views = parseAmount(val('igViews'));
+      const likes = parseAmount(val('igLikes'));
+      if (!Array.isArray(S.instagram)) S.instagram = [];
+      const entry = {
+        id: uid(), date, followers: Math.round(followers),
+        views: isFinite(views) && views > 0 ? Math.round(views) : 0,
+        likes: isFinite(likes) && likes > 0 ? Math.round(likes) : 0
+      };
+      if (S.instagram.some((x) => x.date === entry.date && Number(x.followers) === entry.followers)) {
+        toast('Αυτή η καταχώρηση υπάρχει ήδη.'); break;
+      }
+      const prev = igEntries().filter((x) => x.date < entry.date).pop();
+      S.instagram.push(entry); save(); render();
+      if (prev && entry.followers > prev.followers) celebrate('📸 +' + numFmt(entry.followers - prev.followers) + ' followers! Τώρα ' + numFmt(entry.followers) + '.');
+      else toast('📸 Καταγράφηκε: ' + numFmt(entry.followers) + ' followers.');
+      break;
+    }
+    case 'ig-del': S.instagram = (S.instagram || []).filter((x) => x.id !== id); save(); render(); break;
+    case 'open-memory': {
+      journalDate = el.dataset.date || todayStr();
+      journalFocus = null;
+      go('journal');
+      break;
+    }
+    case 'voice-note': {
+      const target = document.getElementById(el.dataset.target || 'journalText');
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        toast('🎙️ Η φωνητική υπαγόρευση δεν υποστηρίζεται εδώ. Πάτα το μικρόφωνο στο πληκτρολόγιο του iPhone και μίλα — θα γραφτεί μόνο του.');
+        if (target) target.focus();
+        break;
+      }
+      try {
+        const rec = new SR();
+        rec.lang = 'el-GR'; rec.interimResults = false; rec.maxAlternatives = 1;
+        const oldLabel = el.textContent;
+        el.textContent = '🔴 Ακούω… μίλα τώρα';
+        rec.onresult = (e) => {
+          const text = e.results && e.results[0] && e.results[0][0] ? e.results[0][0].transcript : '';
+          if (target && text) {
+            target.value = (target.value ? target.value.replace(/\s+$/, '') + ' ' : '') + text.trim();
+            target.focus();
+            toast('🎙️ Γράφτηκε! Πάτα αποθήκευση όταν τελειώσεις.');
+          }
+        };
+        rec.onerror = (e) => {
+          el.textContent = oldLabel;
+          toast(e && e.error === 'not-allowed'
+            ? '🎙️ Δεν δόθηκε άδεια μικροφώνου. Δώσε άδεια ή χρησιμοποίησε το μικρόφωνο του πληκτρολογίου.'
+            : '🎙️ Δεν άκουσα καλά. Δοκίμασε ξανά ή χρησιμοποίησε το μικρόφωνο του πληκτρολογίου.');
+        };
+        rec.onend = () => { el.textContent = oldLabel; };
+        rec.start();
+      } catch (e) {
+        toast('🎙️ Η φωνητική υπαγόρευση δεν ξεκίνησε εδώ. Χρησιμοποίησε το μικρόφωνο του πληκτρολογίου του iPhone.');
+      }
+      break;
+    }
     case 'jarvis-copy': case 'jarvis-share': {
       const text = JSON.stringify(jarvisExportData());
       if (act === 'jarvis-share' && navigator.share) {
-        try { await navigator.share({ title: 'Τα δεδομένα μου για τον Jarvis', text }); break; }
+        try { await navigator.share({ title: 'Τα δεδομένα μου για τον Μπάντι', text }); break; }
         catch (e) { if (e && e.name === 'AbortError') break; }
       }
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        try { await navigator.clipboard.writeText(text); toast('📋 Αντιγράφηκαν! Επικόλλησέ τα στον Jarvis.'); break; }
+        try { await navigator.clipboard.writeText(text); toast('📋 Αντιγράφηκαν! Επικόλλησέ τα στον Μπάντι.'); break; }
         catch (e) { /* fall through to prompt */ }
       }
-      prompt('Αντίγραψε τα δεδομένα για τον Jarvis:', text);
+      prompt('Αντίγραψε τα δεδομένα για τον Μπάντι:', text);
       break;
     }
     case 'jarvis-import': {
       const text = val('jarvisPaste');
-      if (!text) { toast('Επικόλλησε πρώτα σύνδεσμο ή κείμενο από τον Jarvis.'); break; }
+      if (!text) { toast('Επικόλλησε πρώτα σύνδεσμο ή κείμενο από τον Μπάντι.'); break; }
       try { lastJarvisImport = jarvisImport(jarvisParsePasted(text)); }
       catch (e) { lastJarvisImport = { added: [], skipped: 0, error: true }; }
       render(); window.scrollTo(0, 0);
@@ -2201,6 +2501,7 @@ function startApp() {
   const fab = $('#fab'); if (fab) fab.classList.remove('hidden');
   if (!processJarvisHash()) go('home');
   fetchWeather(true);
+  fetchMarine(true);
   fetchMatches(true);
   fetchNews('Παναθηναϊκός', true);
   fetchNews('Ελλάδα', true);
@@ -2211,7 +2512,7 @@ function startApp() {
   setInterval(dueCheck, 30 * 60000);
 }
 $$('#tabbar button').forEach((b) => b.onclick = () => go(b.dataset.nav));
-$('#backBtn').onclick = () => go(['reminder','journal','money','search','weather','news'].includes(route) ? 'home' : 'more');
+$('#backBtn').onclick = () => go(['reminder','journal','money','search','weather','news','instagram'].includes(route) ? 'home' : 'more');
 $('#searchBtn').onclick = () => go('search');
 
 /* ---------- Floating + button & bottom sheet ---------- */

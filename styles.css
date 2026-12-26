@@ -301,3 +301,37 @@ button:active{transform:scale(.97)}
 .hub-text strong{font-size:16.5px}
 .saved-reminder-card{border:2px solid var(--green2);background:linear-gradient(145deg,var(--card),var(--green-soft))}
 .ics-btn{border-color:var(--green2);color:var(--green);font-weight:800}
+
+/* v8: Instagram tracker, «σαν σήμερα», sea weather, voice note */
+.ig-card{color:#fff;border:0;background:linear-gradient(135deg,#7e22ce 0%,#db2777 55%,#f59e0b 115%);
+  box-shadow:0 12px 30px rgba(190,24,93,.38)}
+.ig-card .muted{color:rgba(255,255,255,.9)}
+.ig-eyebrow{font-size:12.5px;font-weight:800;letter-spacing:.14em;color:#ffe4f1}
+.ig-handle{font-size:24px;font-weight:850;margin:4px 0 2px}
+.ig-big{font-size:34px;font-weight:850;line-height:1.15;margin-top:6px}
+.ig-big span{font-size:17px;font-weight:700;opacity:.92}
+.ig-best{margin-top:10px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);
+  border-radius:14px;padding:9px 12px;font-size:14.5px}
+.ig-open{background:#fff;color:#9d174d;border-radius:999px;padding:11px 20px;font-weight:850;display:inline-block}
+.ig-chart{width:100%;height:auto;display:block}
+.ig-bars{display:flex;align-items:flex-end;gap:8px;margin-top:8px}
+.ig-bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.ig-bar{width:100%;max-width:38px;border-radius:8px 8px 3px 3px;
+  background:linear-gradient(180deg,#ec4899,#a855f7)}
+.ig-bar-val{font-size:11.5px;font-weight:800;color:var(--pink)}
+.ig-home-card{display:flex;align-items:center;gap:13px;width:100%;text-align:left;color:var(--text);
+  border:1.5px solid var(--line);font-size:15px}
+.ig-home-ic{flex:0 0 46px;width:46px;height:46px;border-radius:15px;display:inline-flex;align-items:center;
+  justify-content:center;font-size:24px;color:#fff;background:linear-gradient(145deg,#db2777,#a855f7)}
+.memory-card{display:flex;align-items:center;gap:13px;width:100%;color:var(--text);font-size:15px;
+  border:1.5px solid var(--line);background:linear-gradient(145deg,var(--card),var(--surface2))}
+.memory-img{flex:0 0 64px;width:64px;height:64px;object-fit:cover;border-radius:16px}
+.memory-ic{flex:0 0 64px;height:64px;border-radius:16px;display:inline-flex;align-items:center;
+  justify-content:center;font-size:32px;background:var(--green-soft)}
+.sea-card{margin:14px 0;padding:13px 14px;border-radius:16px;border:1.5px solid var(--line);
+  background:linear-gradient(145deg,var(--surface2),var(--card))}
+.sea-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:8px}
+.voice-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:9px}
+.voice-btn{border-radius:999px;padding:11px 18px;font-weight:800;color:#fff;border:0;min-height:46px;
+  background:linear-gradient(145deg,#0f766e,#14b8a6);box-shadow:var(--shadow)}
+.voice-btn:active{transform:scale(.97)}
