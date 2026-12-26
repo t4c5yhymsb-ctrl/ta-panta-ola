@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 18;
+const APP_VERSION = 19;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -129,7 +129,7 @@ const DEFAULT_STATE = {
   newsTopics: [], usage: {}, instagram: [], games: { memoryBest: null, reflexBest: null, plays: 0 }, family: { code: '', name: '', msgs: [], lastSeen: 0 }, feed: { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {}, interests: [], interestsSet: false, interestSeed: {} },
   feedProfiles: {}, feedProfileKey: '',
   settings: {
-    pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
+    pinHash: '', budget: 0, lat: 37.9838, lon: 23.7275, place: 'Αθήνα', team: '', avatarColor: '', setupDone: false, songPref: 'όλα',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
     birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0, welcomeSeen: false, igHandle: ''
   },
@@ -163,14 +163,13 @@ function loadState() {
     // v18 privacy: Instagram handle is per-person/device. Only a device that
     // already has tracker entries (George's) keeps his handle; new members start empty.
     if (!merged.settings.igHandle && Array.isArray(merged.instagram) && merged.instagram.length) merged.settings.igHandle = 'geo_.bour';
-    // Migration: old default was Athens; George asked for Vouliagmeni.
-    // Only migrate the untouched old default, respect a user-changed location.
-    if (merged.settings.place === 'Αθήνα' &&
-        Math.abs(Number(merged.settings.lat) - 37.9838) < 0.001 &&
-        Math.abs(Number(merged.settings.lon) - 23.7275) < 0.001) {
-      merged.settings.lat = 37.8086; merged.settings.lon = 23.7838;
-      merged.settings.place = 'Βουλιαγμένη';
-      merged.cache.weather = null; merged.cache.marine = null; // force fresh Vouliagmeni weather
+    // v19 personalization: existing devices keep their settings/data;
+    // only brand-new installs get neutral defaults + setup wizard.
+    const hasExisting = (merged.items||[]).length || (merged.instagram||[]).length ||
+      (merged.family && merged.family.name) || merged.settings.welcomeSeen;
+    if (hasExisting && !merged.settings.setupDone) {
+      merged.settings.setupDone = true;
+      if (!merged.settings.team) merged.settings.team = 'Παναθηναϊκός';
     }
     return merged;
   } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_STATE)); }
@@ -364,9 +363,9 @@ let route = 'home';
 let routeArg = null;
 const TITLES = {
   home: ['Τα Πάντα Όλα', ''], calendar: ['Ημερολόγιο', 'Μήνας · Εβδομάδα · Χρονιά'],
-  lists: ['Υπενθυμίσεις & λίστες', 'Ό,τι δεν πρέπει να ξεχάσεις'], reminder: ['🔔 Υπενθύμιση', 'Γράψε το και θα σου το θυμίσω'], matches: ['Αγώνες', 'Παναθηναϊκός και πρωταθλήματα'],
+  lists: ['Υπενθυμίσεις & λίστες', 'Ό,τι δεν πρέπει να ξεχάσεις'], reminder: ['🔔 Υπενθύμιση', 'Γράψε το και θα σου το θυμίσω'], matches: ['Αγώνες', 'Αγώνες και πρωταθλήματα'],
   more: ['Περισσότερα', 'Όλες οι ενότητες'], briefing: ['Πρωινή σύνοψη', 'Η μέρα σου με μια ματιά'],
-  weather: ['Καιρός', 'Σήμερα και αύριο'], news: ['Ειδήσεις', 'Παναθηναϊκός · Ελλάδα · θέματα σου'],
+  weather: ['Καιρός', 'Σήμερα και αύριο'], news: ['Ειδήσεις', 'Ελλάδα · κόσμος · θέματα σου'],
   goals: ['Στόχοι', 'Πρόοδος και προθεσμίες'], money: ['Χρήματα', 'Έξοδα · προϋπολογισμός · λογαριασμοί'],
   shopping: ['Ψώνια', 'Λίστα αγορών'], people: ['Γενέθλια και γιορτές', 'Μην ξεχάσεις κανέναν'],
   habits: ['Συνήθειες', 'Σερί και καθημερινή πρόοδος'], journal: ['Σημείωση & φωτογραφία ημέρας', 'Η μέρα σου, με λόγια και εικόνα'],
@@ -390,9 +389,9 @@ const SECTIONS = {
   feed: ['✨','Για σένα','Fun facts, φράσεις βιβλίων, νέα και ό,τι αγαπάς','c-purple'],
   reminder: ['🔔','Υπενθύμιση','Γράψε τι και πότε, και θα σου το θυμίσω','c-teal'],
   briefing: ['☀','Πρωινή σύνοψη','Η μέρα σου με μια ματιά','c-amber'],
-  weather: ['🌦','Καιρός','Βουλιαγμένη: σήμερα, αύριο, άνεμος, δύση, θάλασσα','c-sky'],
+  weather: ['🌦','Καιρός','Καιρός και θάλασσα στην πόλη σου','c-sky'],
   instagram: ['📸','Instagram','Followers και views των stories σου, με γράφημα','c-pink'],
-  news: ['▤','Ειδήσεις','Παναθηναϊκός, Ελλάδα και θέματα σου','c-purple'],
+  news: ['▤','Ειδήσεις','Ελλάδα, κόσμος και θέματα σου','c-purple'],
   goals: ['◎','Στόχοι','Πρόοδος με αριθμούς, για κάθε μονάδα','c-coral'],
   money: ['€','Χρήματα','Έξοδα, προϋπολογισμός και λογαριασμοί','c-amber'],
   shopping: ['🛒','Ψώνια','Η λίστα αγορών σου','c-teal'],
@@ -409,7 +408,7 @@ const SECTIONS = {
   install: ['📱','Εγκατάσταση στο iPhone','Σαν κανονική εφαρμογή, χωρίς App Store','c-blue'],
   calendar: ['▦','Ημερολόγιο','Μήνας, εβδομάδα, χρονιά, αργίες','c-blue'],
   lists: ['🔔','Υπενθυμίσεις & λίστες','Ό,τι δεν πρέπει να ξεχάσεις','c-teal'],
-  matches: ['●','Αγώνες','Παναθηναϊκός, EuroLeague, πόλο, βαθμολογίες','c-green']
+  matches: ['●','Αγώνες','Αγώνες, EuroLeague, βαθμολογίες','c-green']
 };
 const HOME_ESSENTIALS = ['matches','calendar','goals','lists','news'];
 function trackUsage(r) {
@@ -601,7 +600,7 @@ function priorityCardHTML() {
       '<span class="grow"><strong>Γενέθλια: ' + esc(x.b.name) + '</strong><br><span class="muted small">' +
       relDay(x.next) + ' · ' + fmtDateShort(x.next) + '</span></span><span class="chev">›</span></button>'));
   const nm = nextMatch();
-  if (nm && nm.dateEvent === t) {
+  if (nm && nm.dateEvent === t && myTeam() === 'Παναθηναϊκός') {
     rows.push('<button class="prio-row prio-link" data-nav-go="matches"><span class="prio-ic">☘️</span>' +
       '<span class="grow"><strong>Αγώνας Παναθηναϊκού σήμερα!</strong><br><span class="muted small">' +
       esc(nm.strHomeTeam) + ' – ' + esc(nm.strAwayTeam) + (nm.strTime ? ' · ' + esc(String(nm.strTime).slice(0, 5)) : '') +
@@ -613,7 +612,7 @@ function priorityCardHTML() {
       '<span class="grow"><strong>' + esc(b.name || b.title || 'Λογαριασμός') + '</strong><br><span class="muted small">Λήγει ' +
       relDay(b.due) + (b.amount ? ' · ' + money(b.amount) : '') + '</span></span><span class="chev">›</span></button>'));
   if (!rows.length) return '';
-  return '<div class="card priority-card"><h3>⚡ Για σήμερα, George</h3>' + rows.join('') + '</div>';
+  return '<div class="card priority-card"><h3>⚡ Για σήμερα' + (myName() ? ', ' + esc(myName()) : '') + '</h3>' + rows.join('') + '</div>';
 }
 function backupCardHTML() {
   const hasData = S.items.length || S.birthdays.length || Object.keys(S.journal).length ||
@@ -640,9 +639,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 18</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 19</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🔒 <strong>Προσωπικό Instagram για τον καθένα:</strong> κάθε μέλος βάζει το δικό του username — κανείς δεν βλέπει του άλλου. Η εφαρμογή δεν ζητάει ποτέ κωδικό Instagram. Και: 💬 Τσατ σαν Instagram, 🎙️ φωνητικά, 📞 κλήσεις, 🆘 SOS.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">👤 <strong>Η εφαρμογή είναι προσωπική για τον καθένα:</strong> όνομα, πόλη καιρού, ομάδα, Instagram, ενδιαφέροντα και χρώμα προφίλ διαλέγει ο καθένας για τον εαυτό του. Τίποτα προσωπικό του ενός δεν φαίνεται στον άλλον.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -668,8 +667,8 @@ VIEWS.home = () => {
     '<span class="chev">›</span></button>' +
   backupCardHTML() +
   '<button class="weather-strip" data-nav-go="weather"><span class="weather-ic">☀</span><span class="grow">' + weatherSummaryHTML() + '</span><span class="chev">›</span></button>' +
-  '<div class="card next-match"><div class="row"><h3 class="grow">Επόμενος αγώνας Παναθηναϊκού ' + countdownChip(nm) + '</h3>' +
-    '<button class="btn small-btn" data-nav-go="matches">Όλοι</button></div><div>' + matchBody + '</div></div>' +
+  (myTeam() === 'Παναθηναϊκός' ? '<div class="card next-match"><div class="row"><h3 class="grow">Επόμενος αγώνας Παναθηναϊκού ' + countdownChip(nm) + '</h3>' +
+    '<button class="btn small-btn" data-nav-go="matches">Όλοι</button></div><div>' + matchBody + '</div></div>' : '') +
   '<div class="grid">' + menu.map((m) =>
     '<button class="menu-btn ' + m[3] + '" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] +
     (m[4] ? '<span class="badge">' + m[4] + '</span>' : '') + '</button>').join('') + '</div>' +
@@ -1045,7 +1044,7 @@ VIEWS.weather = () => {
     '<div class="actions" style="margin-top:12px"><button class="btn primary" data-act="weather-refresh">Ανανέωση</button>' +
     '<button class="btn" data-act="weather-geo">Η τοποθεσία μου</button></div>' +
     updatedLine(S.cache.ts.weather) +
-    '<p class="muted small">Πηγή: Open-Meteo (καιρός και θάλασσα). Προεπιλογή: Βουλιαγμένη.</p></div>';
+    '<p class="muted small">Πηγή: Open-Meteo (καιρός και θάλασσα). Η πόλη αλλάζει στις Ρυθμίσεις/προφίλ σου.</p></div>';
 };
 
 /* ---------- Matches / standings ---------- */
@@ -1346,6 +1345,13 @@ const FEED_FILTERS = [
   ['κουίζ','❓ Κουίζ'],['βίντεο','▶️ Βίντεο']
 ];
 let feedFilter = 'all';
+const myTeam = () => (S.settings && S.settings.team) || '';
+function catAllowed(c) {
+  if (c.cat === 'παναθηναϊκός') return myTeam() === 'Παναθηναϊκός';
+  if (c.cat === 'πόλο') return (S.feed && S.feed.interests || []).includes('πόλο') || myTeam() === 'Παναθηναϊκός';
+  return true;
+}
+const activeNewsCats = () => NEWS_CATS.filter(catAllowed);
 function timeAgo(pub) {
   const t = Date.parse(pub || ''); if (!t) return '';
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
@@ -1472,7 +1478,7 @@ function buildFeed() {
   const want = (cat) => only === 'all' || only === cat;
   // News: every category, rich cards (summary/photo/source/time).
   // Loved categories get more slots, disliked fewer — per person.
-  NEWS_CATS.forEach((c) => {
+  activeNewsCats().forEach((c) => {
     if (!want(c.cat)) return;
     const pref = Number(f.catScore[c.cat]) || 0;
     const take = only === 'all' ? Math.max(1, c.take + (pref >= 3 ? 2 : pref <= -2 ? -1 : 0)) : 12;
@@ -1625,7 +1631,7 @@ VIEWS.feed = () => {
   const chips = '<div class="chips feed-filters">' + FEED_FILTERS.map((x) =>
     '<button class="chip' + (feedFilter === x[0] ? ' on' : '') + '" data-act="feed-filter" data-id="' +
     esc(x[0]) + '">' + esc(x[1]) + '</button>').join('') + '</div>';
-  const loading = !cards.length && NEWS_CATS.some((c) => !(S.cache.news[c.topic] || []).length);
+  const loading = !cards.length && activeNewsCats().some((c) => !(S.cache.news[c.topic] || []).length);
   return '<div class="feed-head"><h2>✨ Για σένα, ' + esc(feedProfileName()) + '</h2>' +
     '<p class="muted small">Το προσωπικό σου feed — φτιαγμένο από τα ενδιαφέροντά σου και τα ❤️/✕ σου. ' +
     'Σύρε προς τα κάτω για φρέσκα ↻ · ↗ στείλε κάρτες στην οικογένεια.</p>' +
@@ -1640,7 +1646,7 @@ VIEWS.feed = () => {
 };
 AFTER.feed = () => {
   if (!feedState().interestsSet) setTimeout(showInterestPicker, 350);
-  NEWS_CATS.forEach((c) => {
+  activeNewsCats().forEach((c) => {
     const stale = Date.now() - (S.cache.ts['news:' + c.topic] || 0) > 30 * 60000;
     if (!(S.cache.news[c.topic] || []).length || stale) fetchNews(c.topic, true);
   });
@@ -1679,7 +1685,7 @@ function feedMoreCards() {
   if (only === 'all') feedPick(IG_TIPS, IG_TIPS.length, daySeed).forEach((x, i) => add({
     id: 'igtip-' + IG_TIPS.indexOf(x), cat: 'instagram', icon: '📸', label: 'INSTAGRAM TIP',
     title: x, nav: 'instagram', base: 40 - i * 0.1, reason: 'Για να μεγαλώσεις το Instagram σου' }));
-  NEWS_CATS.forEach((c) => {
+  activeNewsCats().forEach((c) => {
     if (!want(c.cat)) return;
     (S.cache.news[c.topic] || []).forEach((n, i) => add(newsCard(n, c, i)));
   });
@@ -1718,7 +1724,7 @@ function loadMoreFeed() {
 let newsTopic = 'Παναθηναϊκός';
 let newsLoading = false;
 VIEWS.news = () => {
-  const topics = NEWS_CATS.map((c) => c.topic).concat(S.newsTopics.filter((t) => !NEWS_CATS.some((c) => c.topic === t)));
+  const topics = NEWS_CATS.map((c) => c.topic).concat(S.newsTopics.filter((t) => !activeNewsCats().some((c) => c.topic === t)));
   if (!topics.includes(newsTopic)) newsTopic = topics[0];
   const items = S.cache.news[newsTopic] || [];
   return '<div class="chips">' + topics.map((t) =>
@@ -4027,7 +4033,7 @@ async function ptrRefresh() {
   const jobs = [];
   if (route === 'feed') {
     feedShuffle++; // new fun facts & quotes, re-ranked by the algorithm
-    NEWS_CATS.forEach((c) => jobs.push(fetchNews(c.topic, true)));
+    activeNewsCats().forEach((c) => jobs.push(fetchNews(c.topic, true)));
     jobs.push(fetchWeather(true), fetchMarine(true), fetchMatches(true));
   } else if (route === 'home') {
     jobs.push(fetchWeather(true), fetchMarine(true), fetchMatches(true),
@@ -4480,7 +4486,56 @@ if ('serviceWorker' in navigator) {
     if (swReloaded) return; swReloaded = true; window.location.reload();
   });
 }
+
+/* ---------- v19: first-open personal setup wizard ---------- */
+const SETUP_CITIES = [['Αθήνα',37.9838,23.7275],['Βουλιαγμένη',37.8086,23.7838],['Θεσσαλονίκη',40.6401,22.9444],['Πάτρα',38.2466,21.7346],['Ηράκλειο',35.3387,25.1442],['Λάρισα',39.639,22.4191],['Ιωάννινα',39.665,20.8537]];
+const SETUP_TEAMS = ['Παναθηναϊκός','Ολυμπιακός','ΑΕΚ','ΠΑΟΚ','Άρης','Καμία ομάδα'];
+const AVATAR_COLORS = ['#16a34a','#db2777','#2563eb','#f59e0b','#7c3aed','#0891b2','#dc2626'];
+function maybeSetupWizard() {
+  if (S.settings.setupDone || document.getElementById('setupOverlay')) return;
+  const ov = document.createElement('div'); ov.id = 'setupOverlay'; ov.className = 'setup-overlay';
+  ov.innerHTML = '<div class="setup-box"><h2>👋 Καλώς ήρθες!</h2>' +
+    '<p class="muted small">Φτιάξε την εφαρμογή δική σου σε 30 δευτερόλεπτα. Όλα μένουν μόνο στο κινητό σου.</p>' +
+    '<label>Το όνομά σου</label><input id="setupName" placeholder="π.χ. Μαρία">' +
+    '<label>Πόλη για τον καιρό</label><select id="setupCity">' + SETUP_CITIES.map((c) => '<option>' + c[0] + '</option>').join('') + '</select>' +
+    '<label>Αγαπημένη ομάδα (προαιρετικά)</label><select id="setupTeam">' + SETUP_TEAMS.map((t) => '<option>' + t + '</option>').join('') + '</select>' +
+    '<label>Instagram username (προαιρετικά, χωρίς κωδικό ποτέ)</label><input id="setupIg" placeholder="π.χ. maria.pap" autocapitalize="none">' +
+    '<label>Χρώμα προφίλ</label><div class="chips" id="setupColors">' + AVATAR_COLORS.map((c, i) =>
+      '<button type="button" class="color-dot' + (i === 0 ? ' on' : '') + '" data-color="' + c + '" style="background:' + c + '" aria-label="Χρώμα"></button>').join('') + '</div>' +
+    '<label>Τι σε ενδιαφέρει;</label><div class="chips" id="setupInterests">' +
+      [['πολιτική','🏛️ Πολιτική'],['κόσμος','🌍 Κόσμος'],['οικονομία','💶 Οικονομία'],['τεχνολογία','💻 Τεχνολογία'],['αθλητικά','🏆 Αθλητικά'],['fun facts','💡 Fun facts'],['βιβλία','📚 Φράσεις']].map((x) =>
+      '<button type="button" class="chip" data-interest="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
+    '<button class="btn primary big" id="setupDoneBtn" style="margin-top:14px">✨ Έτοιμο, ξεκινάμε!</button>' +
+    '<button class="btn big" id="setupSkipBtn" style="margin-top:8px">Παράλειψη</button></div>';
+  document.body.appendChild(ov);
+  let color = AVATAR_COLORS[0]; const interests = new Set();
+  ov.querySelectorAll('.color-dot').forEach((b) => b.onclick = () => { color = b.dataset.color;
+    ov.querySelectorAll('.color-dot').forEach((x) => x.classList.toggle('on', x === b)); });
+  ov.querySelectorAll('[data-interest]').forEach((b) => b.onclick = () => {
+    const k = b.dataset.interest; interests.has(k) ? interests.delete(k) : interests.add(k);
+    b.classList.toggle('on'); });
+  const finish = (apply) => {
+    if (apply) {
+      const name = (document.getElementById('setupName').value || '').trim();
+      const city = SETUP_CITIES.find((c) => c[0] === document.getElementById('setupCity').value) || SETUP_CITIES[0];
+      const team = document.getElementById('setupTeam').value;
+      const ig = (document.getElementById('setupIg').value || '').replace(/^@/, '').trim();
+      if (name && !fam().name) fam().name = name;
+      S.settings.place = city[0]; S.settings.lat = city[1]; S.settings.lon = city[2];
+      S.cache.weather = null; S.cache.marine = null;
+      S.settings.team = team === 'Καμία ομάδα' ? '' : team;
+      if (/^[A-Za-z0-9._]{1,30}$/.test(ig)) S.settings.igHandle = ig;
+      S.settings.avatarColor = color;
+      if (interests.size) { S.feed.interests = Array.from(interests); S.feed.interestsSet = true; }
+    }
+    S.settings.setupDone = true; save(); ov.remove(); render();
+    toast('👋 Η εφαρμογή είναι πλέον δική σου!');
+  };
+  document.getElementById('setupDoneBtn').onclick = () => finish(true);
+  document.getElementById('setupSkipBtn').onclick = () => finish(false);
+}
 hideSplash();
+setTimeout(maybeSetupWizard, 1600);
 if (S.settings.pinHash) {
   $('#lock').classList.remove('hidden');
   const tryUnlock = async () => {
