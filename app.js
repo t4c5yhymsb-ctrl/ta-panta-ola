@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 19;
+const APP_VERSION = 20;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -639,9 +639,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 19</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 20</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">👤 <strong>Η εφαρμογή είναι προσωπική για τον καθένα:</strong> όνομα, πόλη καιρού, ομάδα, Instagram, ενδιαφέροντα και χρώμα προφίλ διαλέγει ο καθένας για τον εαυτό του. Τίποτα προσωπικό του ενός δεν φαίνεται στον άλλον.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">✍️ <strong>Δικά σου ενδιαφέροντα στο feed:</strong> γράψε ό,τι θες — μόδα, αυτοκίνητα, μαγειρική, ταξίδια — και θα σου φέρνει ζωντανές ειδήσεις γι’ αυτό. Από «⚙️ Τα ενδιαφέροντά μου» στο feed.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -1351,7 +1351,14 @@ function catAllowed(c) {
   if (c.cat === 'πόλο') return (S.feed && S.feed.interests || []).includes('πόλο') || myTeam() === 'Παναθηναϊκός';
   return true;
 }
-const activeNewsCats = () => NEWS_CATS.filter(catAllowed);
+const CUSTOM_SUGGESTIONS = ['Μόδα','Ομορφιά','Μαγειρική','Ταξίδια','Αυτοκίνητα','Μουσική','Σινεμά','Υγεία'];
+const customInterestCats = () => {
+  try { return (feedState().customInterests || []).filter(Boolean).map((term) => ({
+    topic: term, cat: 'custom:' + term.toLowerCase(), icon: '✨',
+    label: term.toUpperCase(), base: 60, take: 3,
+    reason: 'Επειδή σε ενδιαφέρει: ' + term })); } catch (e) { return []; }
+};
+const activeNewsCats = () => NEWS_CATS.filter(catAllowed).concat(customInterestCats());
 function timeAgo(pub) {
   const t = Date.parse(pub || ''); if (!t) return '';
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
@@ -1384,7 +1391,7 @@ const myName = () => (S.family && S.family.name) || '';
 const igHandle = () => String((S.settings && S.settings.igHandle) || '').replace(/^@/, '').trim();
 function freshFeed() {
   return { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {},
-    interests: [], interestsSet: false, interestSeed: {} };
+    interests: [], interestsSet: false, interestSeed: {}, customInterests: [] };
 }
 function feedState() {
   if (!S.feedProfiles || typeof S.feedProfiles !== 'object') S.feedProfiles = {};
@@ -1407,6 +1414,7 @@ function feedState() {
   if (!S.feed.polls || typeof S.feed.polls !== 'object') S.feed.polls = {};
   if (!Array.isArray(S.feed.interests)) S.feed.interests = [];
   if (!S.feed.interestSeed || typeof S.feed.interestSeed !== 'object') S.feed.interestSeed = {};
+  if (!Array.isArray(S.feed.customInterests)) S.feed.customInterests = [];
   S.feedProfiles[key] = S.feed;
   return S.feed;
 }
@@ -1421,6 +1429,11 @@ function applyInterests(selected) {
     f.interestSeed[cat] = seed;
     f.catScore[cat] = (Number(f.catScore[cat]) || 0) + seed;
   });
+  (f.customInterests || []).forEach((term) => {
+    const cat = 'custom:' + term.toLowerCase();
+    f.interestSeed[cat] = 6;
+    f.catScore[cat] = (Number(f.catScore[cat]) || 0) + 6;
+  });
   f.interests = selected.slice();
   f.interestsSet = true;
   save();
@@ -1428,6 +1441,7 @@ function applyInterests(selected) {
 function showInterestPicker() {
   const f = feedState();
   const selected = new Set(f.interestsSet ? f.interests : []);
+  const custom = new Set(f.customInterests || []);
   let box = document.getElementById('interestBox');
   if (box) box.remove();
   box = document.createElement('div');
@@ -1441,7 +1455,15 @@ function showInterestPicker() {
       '<div class="chips interest-chips">' + INTERESTS.map(([cat, label]) =>
         '<button class="chip' + (selected.has(cat) ? ' on' : '') + '" data-interest="' + esc(cat) + '">' +
         esc(label) + '</button>').join('') + '</div>' +
-      '<button class="btn primary big" id="interestSave">✨ Φτιάξε το feed μου</button>' +
+      '<h3 style="margin:14px 0 6px">✍️ Δικά σου ενδιαφέροντα</h3>' +
+      '<p class="muted small">Γράψε ό,τι θες — π.χ. μόδα — και θα σου φέρνω ζωντανές ειδήσεις γι’ αυτό.</p>' +
+      '<div class="chips interest-chips">' + CUSTOM_SUGGESTIONS.map((t) =>
+        '<button class="chip' + (custom.has(t) ? ' on' : '') + '" data-custom="' + esc(t) + '">' + esc(t) + '</button>').join('') +
+      Array.from(custom).filter((t) => !CUSTOM_SUGGESTIONS.includes(t)).map((t) =>
+        '<button class="chip on" data-custom="' + esc(t) + '">' + esc(t) + ' ✕</button>').join('') + '</div>' +
+      '<div class="row" style="gap:8px"><input id="customInterestInput" class="grow" placeholder="π.χ. μόδα, αυτοκίνητα, μαγειρική…">' +
+      '<button class="btn primary" id="customInterestAdd">➕ Πρόσθεσε</button></div>' +
+      '<button class="btn primary big" id="interestSave" style="margin-top:12px">✨ Φτιάξε το feed μου</button>' +
       (f.interestsSet ? '<button class="fab-cancel" id="interestCancel">Άκυρο</button>' : '') +
       '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + '</p></div>';
     box.querySelectorAll('[data-interest]').forEach((b) => b.onclick = () => {
@@ -1449,8 +1471,23 @@ function showInterestPicker() {
       if (selected.has(cat)) selected.delete(cat); else selected.add(cat);
       draw();
     });
+    box.querySelectorAll('[data-custom]').forEach((b) => b.onclick = () => {
+      const t = b.dataset.custom;
+      if (custom.has(t)) custom.delete(t); else custom.add(t);
+      draw();
+    });
+    const addCustom = () => {
+      const inp = document.getElementById('customInterestInput');
+      const t = (inp.value || '').trim();
+      if (t.length < 2) { toast('Γράψε ένα ενδιαφέρον, π.χ. μόδα'); return; }
+      custom.add(t.charAt(0).toUpperCase() + t.slice(1)); draw();
+    };
+    document.getElementById('customInterestAdd').onclick = addCustom;
+    document.getElementById('customInterestInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addCustom(); });
     document.getElementById('interestSave').onclick = () => {
+      f.customInterests = Array.from(custom);
       applyInterests(Array.from(selected));
+      f.customInterests.forEach((t) => fetchNews(t, true));
       box.remove();
       toast('✨ Το feed σου είναι προσωπικό, ' + feedProfileName() + '!');
       if (route === 'feed') render();
@@ -1628,7 +1665,7 @@ VIEWS.feed = () => {
   const cards = buildFeed();
   feedShown = new Set(cards.map((c) => c.id));
   const memory = feedFilter === 'all' ? sameDayCardHTML() : '';
-  const chips = '<div class="chips feed-filters">' + FEED_FILTERS.map((x) =>
+  const chips = '<div class="chips feed-filters">' + FEED_FILTERS.concat(customInterestCats().map((c) => [c.cat, '✨ ' + c.topic])).map((x) =>
     '<button class="chip' + (feedFilter === x[0] ? ' on' : '') + '" data-act="feed-filter" data-id="' +
     esc(x[0]) + '">' + esc(x[1]) + '</button>').join('') + '</div>';
   const loading = !cards.length && activeNewsCats().some((c) => !(S.cache.news[c.topic] || []).length);
@@ -4505,10 +4542,15 @@ function maybeSetupWizard() {
     '<label>Τι σε ενδιαφέρει;</label><div class="chips" id="setupInterests">' +
       [['πολιτική','🏛️ Πολιτική'],['κόσμος','🌍 Κόσμος'],['οικονομία','💶 Οικονομία'],['τεχνολογία','💻 Τεχνολογία'],['αθλητικά','🏆 Αθλητικά'],['fun facts','💡 Fun facts'],['βιβλία','📚 Φράσεις']].map((x) =>
       '<button type="button" class="chip" data-interest="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
+    '<label>Δικό σου ενδιαφέρον (π.χ. μόδα)</label><input id="setupCustom" placeholder="μόδα, αυτοκίνητα, μαγειρική…">' +
+    '<div class="chips">' + CUSTOM_SUGGESTIONS.map((t) => '<button type="button" class="chip" data-setup-custom="' + t + '">' + t + '</button>').join('') + '</div>' +
     '<button class="btn primary big" id="setupDoneBtn" style="margin-top:14px">✨ Έτοιμο, ξεκινάμε!</button>' +
     '<button class="btn big" id="setupSkipBtn" style="margin-top:8px">Παράλειψη</button></div>';
   document.body.appendChild(ov);
-  let color = AVATAR_COLORS[0]; const interests = new Set();
+  let color = AVATAR_COLORS[0]; const interests = new Set(); const setupCustom = new Set();
+  ov.querySelectorAll('[data-setup-custom]').forEach((b) => b.onclick = () => {
+    const t = b.dataset.setupCustom;
+    setupCustom.has(t) ? setupCustom.delete(t) : setupCustom.add(t); b.classList.toggle('on'); });
   ov.querySelectorAll('.color-dot').forEach((b) => b.onclick = () => { color = b.dataset.color;
     ov.querySelectorAll('.color-dot').forEach((x) => x.classList.toggle('on', x === b)); });
   ov.querySelectorAll('[data-interest]').forEach((b) => b.onclick = () => {
@@ -4527,6 +4569,9 @@ function maybeSetupWizard() {
       if (/^[A-Za-z0-9._]{1,30}$/.test(ig)) S.settings.igHandle = ig;
       S.settings.avatarColor = color;
       if (interests.size) { S.feed.interests = Array.from(interests); S.feed.interestsSet = true; }
+      const typed = (document.getElementById('setupCustom').value || '').trim();
+      if (typed.length >= 2) setupCustom.add(typed.charAt(0).toUpperCase() + typed.slice(1));
+      if (setupCustom.size) { const fs = feedState(); fs.customInterests = Array.from(setupCustom); fs.interestsSet = true; }
     }
     S.settings.setupDone = true; save(); ov.remove(); render();
     toast('👋 Η εφαρμογή είναι πλέον δική σου!');
