@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 21;
+const APP_VERSION = 22;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -432,11 +432,23 @@ function go(r, arg) {
 function render(animate) {
   const v = $('#view');
   const fn = VIEWS[route] || VIEWS.home;
+  // v22: never lose keyboard focus/value when background updates re-render
+  const ae = document.activeElement;
+  const keep = (ae && ae.id && /INPUT|TEXTAREA/.test(ae.tagName) && v.contains(ae))
+    ? { id: ae.id, value: ae.value, start: ae.selectionStart, end: ae.selectionEnd } : null;
   v.innerHTML = fn();
   if (animate) {
     v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter');
   }
   if (AFTER[route]) AFTER[route]();
+  if (keep) {
+    const el = document.getElementById(keep.id);
+    if (el && document.activeElement !== el) {
+      if (el.value !== keep.value && keep.value) el.value = keep.value;
+      el.focus({ preventScroll: true });
+      try { el.setSelectionRange(keep.start, keep.end); } catch (e) {}
+    }
+  }
 }
 const VIEWS = {};
 const AFTER = {};
@@ -640,9 +652,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 21</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 22</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">💬 <strong>Το οικογενειακό τσατ διορθώθηκε</strong> με διπλό κανάλι αποστολής και ειδοποιήσεις — πάτα 🔔 στο Τσατ. 📱 Οδηγίες εγκατάστασης και για Android. 🌤️ Αναλυτικός καιρός ώρα-ώρα.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">⌨️ <strong>Το πληκτρολόγιο δεν κλείνει πια</strong> όταν γράφεις. 🔔 <strong>Ειδοποιήσεις</strong>: πάτα «Δοκίμασε ειδοποίηση» στο Τσατ· για κλειστή εφαρμογή δες τον οδηγό στην Οικογένεια.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2321,7 +2333,7 @@ function famMerge(list) {
     if (!m || !m.id || seen.has(m.id)) return;
     if (!['chat','shared','comment','sos','profile'].includes(m.type)) return;
     if (m.type === 'profile' && m.from && m.phone) { fam().phones = fam().phones || {}; fam().phones[m.from] = m.phone; }
-    if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) setTimeout(() => sosAlarm(m), 50);
+    if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) { setTimeout(() => sosAlarm(m), 50); notify('🆘 SOS από ' + (m.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', { tag: 'sos', vibrate: [500,200,500,200,500] }); }
     seen.add(m.id); f.msgs.push(m); added++;
     if (m.type === 'chat' && m.from && m.from !== f.name) {
       if (route !== 'family' && route !== 'chat') toast('💬 ' + m.from + ': ' + String(m.text || '📎 συνημμένο').slice(0, 60));
@@ -2334,6 +2346,7 @@ function famMerge(list) {
       const tagged = Array.isArray(m.tags) && m.tags.includes(f.name);
       toast((tagged ? '🏷️ ' + m.from + ' σε έκανε tag: ' : '💬 Σχόλιο από ' + m.from + ': ') +
         String(m.text || '').slice(0, 60));
+      if (document.hidden || tagged) notify(tagged ? '🏷️ Tag από ' + m.from : '💬 Σχόλιο από ' + m.from, String(m.text || '').slice(0, 120));
     }
   });
   if (added) {
@@ -2688,6 +2701,14 @@ VIEWS.family = () => {
     '<div class="chips">' + tabs.map((t) =>
       '<button class="chip' + (famTab === t[0] ? ' on' : '') + '" data-act="fam-tab" data-id="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
     body +
+    '<div class="card"><h3>🔔 Ειδοποιήσεις</h3>' +
+    '<button class="btn big primary" data-act="fam-notif-test">🔔 Δοκίμασε ειδοποίηση</button>' +
+    '<p class="muted small">Με την εφαρμογή ανοιχτή ή στο παρασκήνιο, τα μηνύματα και το SOS χτυπάνε εδώ. ' +
+    'Με <strong>κλειστή</strong> εφαρμογή, το κινητό δεν αφήνει ιστοσελίδα να χτυπήσει μόνη της. ' +
+    'Η δωρεάν λύση: βάλε την εφαρμογή <strong>ntfy</strong> (App Store / Play Store), άνοιξέ την, πάτα <strong>+</strong> και επικόλλησε το μυστικό κανάλι της οικογένειας. ' +
+    'Τότε μηνύματα και SOS θα χτυπάνε και με κλειστή εφαρμογή.</p>' +
+    '<button class="btn big" data-act="fam-ntfy-topic">📋 Αντιγραφή μυστικού καναλιού</button>' +
+    '<p class="muted small">⚠️ Το κανάλι είναι μυστικό σαν κωδικός — μόνο στην οικογένεια.</p></div>' +
     '<div class="card"><h3>⚙️ Οικογένεια</h3>' +
     '<button class="btn big" data-act="fam-invite">↗ Στείλε πρόσκληση στην οικογένεια</button>' +
     '<button class="btn big" data-act="fam-change-name" style="margin-top:8px">✎ Άλλαξε το όνομά μου</button>' +
@@ -2821,8 +2842,7 @@ VIEWS.chat = () => {
     '<br><span class="muted small">' + famMembers().join(' · ') + '</span></span>' +
     '<button class="btn small-btn" data-nav-go="family">ℹ️ Κωδικός</button></div>' +
     '<div class="chat-status-row">' + famStatusHTML() +
-    (typeof Notification !== 'undefined' && Notification.permission === 'default'
-      ? '<button class="btn small-btn" data-act="fam-notif">🔔 Ειδοποιήσεις</button>' : '') +
+    '<button class="btn small-btn" data-act="fam-notif-test">🔔 Δοκίμασε ειδοποίηση</button>' +
     '<button class="btn small-btn" data-act="fam-diag">🔍 Έλεγχος</button>' +
     '<button class="btn small-btn sos-mini" data-act="fam-sos">🆘 SOS</button></div>' +
     (famStatus === 'error' ? '<div class="card" style="border-color:var(--error-line);background:var(--error-bg)"><p style="margin:0 0 8px">⚠️ Δεν συνδέθηκε τώρα. Τα μηνύματά σου κρατιούνται και ξαναστέλνονται.</p><button class="btn" data-act="fam-retry">Δοκίμασε ξανά</button></div>' : '') +
@@ -3630,13 +3650,27 @@ VIEWS.install = () => {
 };
 
 /* ---------- Notifications & due checks ---------- */
-function notify(title, body) {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+async function notify(title, body, opts) {
+  if (!('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+  const o = Object.assign({ body, icon: 'icon.svg', badge: 'icon.svg', tag: 'tapantaola', renotify: true, vibrate: [200, 100, 200] }, opts || {});
   try {
-    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.ready.then((reg) => reg.showNotification(title, { body, icon: 'icon.svg' })).catch(() => new Notification(title, { body }));
-    } else new Notification(title, { body });
-  } catch (e) { /* ignore */ }
+    if (navigator.serviceWorker) {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification(title, o);
+      return true;
+    }
+  } catch (e) { /* fall through */ }
+  try { new Notification(title, o); return true; } catch (e) { return false; }
+}
+async function testNotification() {
+  if (!('Notification' in window)) { toast('🔕 Οι ειδοποιήσεις δεν υποστηρίζονται εδώ. Βάλε την εφαρμογή στην αρχική οθόνη πρώτα.'); return; }
+  let p = Notification.permission;
+  if (p === 'default') p = await Notification.requestPermission();
+  if (p !== 'granted') { toast('🔕 Δεν δόθηκε άδεια. Πήγαινε Ρυθμίσεις κινητού → Ειδοποιήσεις → Τα Πάντα Όλα → Ενεργοποίηση.'); render(); return; }
+  const ok = await notify('🔔 Δοκιμή ειδοποίησης', 'Αν βλέπεις αυτό, οι ειδοποιήσεις δουλεύουν! — Τα Πάντα Όλα', { tag: 'test-' + Date.now() });
+  toast(ok ? '✅ Στάλθηκε δοκιμαστική ειδοποίηση! Κοίτα πάνω στην οθόνη.' : '⚠️ Η ειδοποίηση δεν στάλθηκε. Έλεγξε τις ρυθμίσεις ειδοποιήσεων του κινητού.');
+  render();
 }
 function dueCheck() {
   const t = todayStr(); const msgs = [];
@@ -4237,10 +4271,11 @@ document.addEventListener('click', async (ev) => {
     case 'mpanti-send': mpantiAsk(val('mpantiText')); break;
     case 'fam-retry': famConnect(); famPoll(false); break;
     case 'fam-diag': await famDiagnostics(); render(); break;
-    case 'fam-notif':
-      if ('Notification' in window) { const p = await Notification.requestPermission();
-        toast(p === 'granted' ? '🔔 Οι ειδοποιήσεις ενεργοποιήθηκαν!' : '🔕 Δεν δόθηκε άδεια ειδοποιήσεων.'); }
-      render(); break;
+    case 'fam-notif': case 'fam-notif-test': await testNotification(); break;
+    case 'fam-ntfy-topic': {
+      if (!famTopic && fam().code) famTopic = await famTopicFor(fam().code);
+      if (navigator.clipboard && famTopic) { await navigator.clipboard.writeText(famTopic); toast('📋 Το μυστικό κανάλι αντιγράφηκε! Μην το μοιραστείς έξω από την οικογένεια.'); }
+      break; }
     case 'fam-invite': {
       const link = famInviteLink();
       const text = '👨‍👩‍👦‍👦 Μπες στην οικογενειακή μας εφαρμογή «Τα Πάντα Όλα»!\n' +
@@ -4393,6 +4428,7 @@ async function ptrRefresh() {
     if ($('#view').classList.contains('hidden')) return;
     const t = ev.target;
     if (t && t.closest && t.closest('input, textarea, select, .table-wrap')) return;
+    if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
     startY = ev.touches[0].clientY; startX = ev.touches[0].clientX;
     pull = 0; tracking = true; dragging = false;
   }, { passive: true });
