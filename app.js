@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 36;
+const APP_VERSION = 37;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -660,9 +660,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 36</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 37</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">⚡ <strong>Πιο γρήγορη εφαρμογή, καθαρά χρώματα</strong> — ομαλή κύλιση στο τσατ και ευανάγνωστα κείμενα μέρα και νύχτα.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">👥 <strong>Όλα τα μέλη φαίνονται σε όλους</strong> — η οικογένεια συγχρονίζεται αυτόματα σε κάθε άνοιγμα.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2316,10 +2316,27 @@ async function famTopicFor(code) {
   const hex = await sha256('family:' + famNormCode(code));
   return 'tapantaola-' + hex.slice(0, 32);
 }
-async function famAnnounceProfile() {
+let _announceAt = 0;
+async function famAnnounceProfile(force) {
   const f = fam(); if (!f.code || !f.name) return;
+  if (!force && Date.now() - _announceAt < 60000) return;
+  _announceAt = Date.now();
+  famRememberMember(f.name);
   try { await famPublish({ type: 'profile', id: uid(), from: f.name,
     phone: (f.phones && f.phones[f.name]) || '', birthday: f.myBirthday || '', ts: Date.now() }); } catch (e) {}
+}
+let _reqAt = 0;
+async function famRequestProfiles() {
+  const f = fam(); if (!f.code || !f.name) return;
+  if (Date.now() - _reqAt < 60000) return;
+  _reqAt = Date.now();
+  try { await famPublish({ type: 'profile-request', id: uid(), from: f.name, ts: Date.now() }); } catch (e) {}
+}
+function famRememberMember(name) {
+  if (!name) return false;
+  const f = fam(); f.members = Array.isArray(f.members) ? f.members : [];
+  if (!f.members.includes(name)) { f.members.push(name); return true; }
+  return false;
 }
 const DEFAULT_PUSH_SERVER = 'https://ta-panta-ola-push.55jt89wjj4.workers.dev';
 const pushServer = () => (S.settings.pushServer || DEFAULT_PUSH_SERVER).replace(/\/$/, '');
@@ -2398,7 +2415,9 @@ function famMerge(list) {
   let added = 0;
   (list || []).forEach((m) => {
     if (!m || !m.id || seen.has(m.id)) return;
-    if (!['chat','shared','comment','sos','profile'].includes(m.type)) return;
+    if (!['chat','shared','comment','sos','profile','profile-request'].includes(m.type)) return;
+    if (m.from) famRememberMember(m.from);
+    if (m.type === 'profile-request' && m.from !== f.name) { setTimeout(() => famAnnounceProfile(), 300); }
     if (m.type === 'profile' && m.from) { if (m.phone) { fam().phones = fam().phones || {}; fam().phones[m.from] = m.phone; } if (m.birthday) { fam().birthdays = fam().birthdays || {}; fam().birthdays[m.from] = m.birthday; } }
     if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) { setTimeout(() => sosAlarm(m), 50); notify('🆘 SOS από ' + (m.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', { tag: 'msg-' + m.id, msgId: m.id, vibrate: [500,200,500,200,500] }); }
     seen.add(m.id); f.msgs.push(m); added++;
@@ -2572,7 +2591,7 @@ async function famConnect() {
   if (!f.code) return;
   if (!famTopic) famTopic = await famTopicFor(f.code);
   famMqttConnect();
-  famPoll(true);
+  famPoll(true).then(() => { famAnnounceProfile(); famRequestProfiles(); });
   if (famSSE || typeof EventSource === 'undefined') { /* SSE below */ }
   if (!famSSE && typeof EventSource !== 'undefined') {
     try {
@@ -2882,7 +2901,10 @@ AFTER.family = () => {
 let famRecorder = null, famRecChunks = [], famRecStart = 0, sosAudio = null, sosTimer = null;
 function famMembers() {
   const f = fam(); const names = new Set();
+  (f.members || []).forEach((n) => n && names.add(n));
   f.msgs.forEach((m) => { if (m.from) names.add(m.from); });
+  Object.keys(f.phones || {}).forEach((n) => names.add(n));
+  Object.keys(f.birthdays || {}).forEach((n) => names.add(n));
   if (f.name) names.add(f.name);
   return Array.from(names);
 }
@@ -3042,7 +3064,7 @@ VIEWS.chat = () => {
 AFTER.chat = () => {
   const f = fam();
   if (f.code && f.name) {
-    f.lastSeen = Date.now(); save(); famConnect(); famRetryPending(); famPollDMs();
+    f.lastSeen = Date.now(); save(); famConnect(); famRetryPending(); famPollDMs(); famAnnounceProfile(); famRequestProfiles();
     const input = document.getElementById('famFileInput');
     if (input) input.onchange = () => { if (input.files && input.files[0]) famSendFile(input.files[0]); input.value = ''; };
     const txt = document.getElementById('famChatText');
@@ -4745,9 +4767,12 @@ const famComments = (targetId) => fam().msgs
   .filter((m) => m.type === 'comment' && m.targetId === targetId)
   .sort((x, y) => (x.ts || 0) - (y.ts || 0));
 function famMembers() {
-  const names = new Set();
-  fam().msgs.forEach((m) => { if (m.from) names.add(m.from); });
-  if (fam().name) names.add(fam().name);
+  const f = fam(); const names = new Set();
+  (f.members || []).forEach((n) => n && names.add(n));
+  f.msgs.forEach((m) => { if (m.from) names.add(m.from); });
+  Object.keys(f.phones || {}).forEach((n) => names.add(n));
+  Object.keys(f.birthdays || {}).forEach((n) => names.add(n));
+  if (f.name) names.add(f.name);
   return Array.from(names);
 }
 let threadTargetId = null;
