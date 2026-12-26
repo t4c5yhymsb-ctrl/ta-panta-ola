@@ -611,3 +611,17 @@ a{color:#0a5c28}
 .hero .muted,.song-card .muted{color:#eaf7ee}
 input,select,textarea{color:var(--text);background:var(--surface)}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
+
+/* v39: modal/sheet scroll fix — sheet scrolls, background locked */
+html.modal-open,body.modal-open{overflow:hidden;overscroll-behavior:none}
+body.modal-open{position:fixed;left:0;right:0;width:100%}
+.welcome-box,.setup-overlay,.participants-sheet,.fab-sheet{overscroll-behavior:contain}
+.welcome-card{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+.interest-box{padding:14px}
+.interest-card{position:relative;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);padding:24px 20px calc(14px + env(safe-area-inset-bottom))}
+.interest-close{position:sticky;top:0;float:right;z-index:3;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:18px;font-weight:800}
+.interest-actions{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));background:var(--card);padding:12px 0 calc(10px + env(safe-area-inset-bottom));margin-top:12px;border-top:1px solid var(--line);z-index:2}
+.interest-actions .btn{width:100%}
+.setup-box{max-height:92vh;max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+.participants-card{max-height:75vh;max-height:75dvh;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.fab-menu{max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}

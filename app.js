@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 38;
+const APP_VERSION = 39;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -660,9 +660,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 37</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 39</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">👥 <strong>Όλα τα μέλη φαίνονται σε όλους</strong> — η οικογένεια συγχρονίζεται αυτόματα σε κάθε άνοιγμα.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">✨ <strong>Οι προτιμήσεις του «Για σένα» κυλάνε σωστά</strong> — scroll μέσα στο παράθυρο, όχι στα άρθρα από πίσω, και το κουμπί αποθήκευσης μένει πάντα ορατό.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -1504,6 +1504,23 @@ function applyInterests(selected) {
   f.interestsSet = true;
   save();
 }
+/* v39: modal scroll lock (iOS-safe) — background must not scroll under a sheet */
+let modalLockCount = 0, modalLockY = 0;
+function lockBodyScroll() {
+  if (modalLockCount++ > 0) return;
+  modalLockY = window.scrollY || document.documentElement.scrollTop || 0;
+  document.documentElement.classList.add('modal-open');
+  document.body.classList.add('modal-open');
+  document.body.style.top = (-modalLockY) + 'px';
+}
+function unlockBodyScroll() {
+  if (modalLockCount > 0) modalLockCount--;
+  if (modalLockCount > 0) return;
+  document.documentElement.classList.remove('modal-open');
+  document.body.classList.remove('modal-open');
+  document.body.style.top = '';
+  window.scrollTo(0, modalLockY);
+}
 function showInterestPicker() {
   const f = feedState();
   const selected = new Set(f.interestsSet ? f.interests : []);
@@ -1511,10 +1528,17 @@ function showInterestPicker() {
   let box = document.getElementById('interestBox');
   if (box) box.remove();
   box = document.createElement('div');
-  box.id = 'interestBox'; box.className = 'welcome-box';
+  box.id = 'interestBox'; box.className = 'welcome-box interest-box';
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
   document.body.appendChild(box);
+  lockBodyScroll();
+  const closeBox = () => { box.remove(); unlockBodyScroll(); };
   const draw = () => {
-    box.innerHTML = '<div class="welcome-card interest-card"><div class="welcome-emoji">✨</div>' +
+    const prevCard = box.querySelector('.interest-card');
+    const prevScroll = prevCard ? prevCard.scrollTop : 0;
+    box.innerHTML = '<div class="welcome-card interest-card">' +
+      (f.interestsSet ? '<button class="interest-close" id="interestClose" aria-label="Κλείσιμο">✕</button>' : '') +
+      '<div class="welcome-emoji">✨</div>' +
       '<h2>Τι σε ενδιαφέρει, ' + esc(feedProfileName()) + ';</h2>' +
       '<p>Διάλεξε όσα θες — το feed σου θα φτιαχτεί στα μέτρα σου, διαφορετικό από των άλλων. ' +
       'Μετά μαθαίνει και από τα ❤️/✕ σου.</p>' +
@@ -1529,9 +1553,13 @@ function showInterestPicker() {
         '<button class="chip on" data-custom="' + esc(t) + '">' + esc(t) + ' ✕</button>').join('') + '</div>' +
       '<div class="row" style="gap:8px"><input id="customInterestInput" class="grow" placeholder="π.χ. μόδα, αυτοκίνητα, μαγειρική…">' +
       '<button class="btn primary" id="customInterestAdd">➕ Πρόσθεσε</button></div>' +
-      '<button class="btn primary big" id="interestSave" style="margin-top:12px">✨ Φτιάξε το feed μου</button>' +
-      (f.interestsSet ? '<button class="fab-cancel" id="interestCancel">Άκυρο</button>' : '') +
+      '<div class="interest-actions"><button class="btn primary big" id="interestSave">✨ Φτιάξε το feed μου</button>' +
+      (f.interestsSet ? '<button class="fab-cancel" id="interestCancel">Άκυρο</button>' : '') + '</div>' +
       '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + '</p></div>';
+    const cardEl = box.querySelector('.interest-card');
+    if (cardEl && prevScroll) cardEl.scrollTop = prevScroll;
+    const closeBtn = document.getElementById('interestClose');
+    if (closeBtn) closeBtn.onclick = closeBox;
     box.querySelectorAll('[data-interest]').forEach((b) => b.onclick = () => {
       const cat = b.dataset.interest;
       if (selected.has(cat)) selected.delete(cat); else selected.add(cat);
@@ -1554,12 +1582,12 @@ function showInterestPicker() {
       f.customInterests = Array.from(custom);
       applyInterests(Array.from(selected));
       f.customInterests.forEach((t) => fetchNews(t, true));
-      box.remove();
+      closeBox();
       toast('✨ Το feed σου είναι προσωπικό, ' + feedProfileName() + '!');
       if (route === 'feed') render();
     };
     const cancel = document.getElementById('interestCancel');
-    if (cancel) cancel.onclick = () => box.remove();
+    if (cancel) cancel.onclick = closeBox;
   };
   draw();
 }
