@@ -372,3 +372,15 @@ button.card:active,.menu-btn:active,.basic-btn:active{transform:scale(.985)}
 .feed-like,.feed-hide{flex:1;border-radius:999px;min-height:44px;font-weight:800}
 .feed-like.on{border-color:#f43f5e;color:#e11d48;background:rgba(244,63,94,.10)}
 .feed-memory{margin-bottom:14px}
+
+/* v12: pull-to-refresh + infinite feed */
+html,body{overscroll-behavior-y:none}
+.ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);z-index:30;
+  transform:translate(-50%,0);opacity:0;pointer-events:none;
+  display:flex;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;
+  background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);
+  font-size:13.5px;font-weight:800;color:var(--green)}
+.ptr-icon{display:inline-block;font-size:17px;line-height:1;transition:transform .12s ease}
+.ptr.refreshing .ptr-icon{animation:spin .8s linear infinite}
+.feed-sentinel{text-align:center;padding:8px 0 20px}
+@media(prefers-reduced-motion:reduce){.ptr.refreshing .ptr-icon{animation:none}}

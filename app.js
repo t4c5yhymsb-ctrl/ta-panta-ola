@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 11;
+const APP_VERSION = 12;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -617,10 +617,10 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 11</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 12</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">✨ <strong>«Για σένα» feed</strong>: fun facts, φράσεις από βιβλία, νέα Παναθηναϊκού και πόλο, καιρός, στόχοι και Instagram — με ❤️ και ✕ για να μαθαίνει τι σου αρέσει.<br>' +
-    '🧹 <strong>Αρχική αποσυμφορημένη</strong>: μόνο τα βασικά μπροστά. Στόχοι, Instagram και «Σαν σήμερα» μετακόμισαν στο feed.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">↻ <strong>Refresh με σύρσιμο προς τα κάτω</strong> σαν Instagram: στην αρχική, στο «Για σένα», στους αγώνες και στις ειδήσεις, σύρε από την κορυφή και άφησε για φρέσκα νέα, καιρό και αγώνες.<br>' +
+    '♾️ <strong>Το feed δεν τελειώνει</strong>: κύλα προς τα κάτω και φορτώνονται κι άλλες κάρτες — fun facts, φράσεις και νέα.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -1364,20 +1364,85 @@ function feedCardHTML(c) {
 }
 VIEWS.feed = () => {
   const cards = buildFeed();
+  feedShown = new Set(cards.map((c) => c.id));
   const memory = sameDayCardHTML();
   return '<div class="feed-head"><h2>✨ Για σένα, George</h2>' +
-    '<p class="muted small">Πάτα ❤️ σε ό,τι σου αρέσει και ✕ σε ό,τι δεν θες — το feed μαθαίνει.</p>' +
+    '<p class="muted small">Σύρε προς τα κάτω για φρέσκα ↻ · Πάτα ❤️ σε ό,τι σου αρέσει και ✕ σε ό,τι δεν θες — το feed μαθαίνει.</p>' +
     '<button class="btn" data-act="feed-shuffle">↻ Άλλα fun facts & φράσεις</button></div>' +
     (memory ? '<div class="feed-memory">' + memory + '</div>' : '') +
-    (cards.length ? cards.map(feedCardHTML).join('')
+    (cards.length ? '<div id="feedCards">' + cards.map(feedCardHTML).join('') + '</div>' +
+        '<div id="feedSentinel" class="feed-sentinel muted small">Φορτώνονται κι άλλα…</div>'
       : '<div class="card"><p>Το έκρυψες όλο! 😄 Πάτα ανανέωση για να ξαναρχίσουμε.</p>' +
-        '<button class="btn primary big" data-act="feed-reset">Επαναφορά feed</button></div>') +
-    '<p class="muted small" style="text-align:center">Τέλος για σήμερα — αύριο φρέσκα. ✨</p>';
+        '<button class="btn primary big" data-act="feed-reset">Επαναφορά feed</button></div>');
 };
 AFTER.feed = () => {
   if (!(S.cache.news['Παναθηναϊκός'] || []).length) fetchNews('Παναθηναϊκός', true);
   if (!(S.cache.news['Βουλιαγμένη πόλο'] || []).length) fetchNews('Βουλιαγμένη πόλο', true);
+  const sentinel = $('#feedSentinel');
+  if (!sentinel || !('IntersectionObserver' in window)) return;
+  if (feedObserver) feedObserver.disconnect();
+  feedObserver = new IntersectionObserver((entries) => {
+    if (entries.some((e) => e.isIntersecting)) loadMoreFeed();
+  }, { rootMargin: '600px' });
+  feedObserver.observe(sentinel);
 };
+/* Infinite-ish feed: append next unseen facts/quotes/tips/news, ranked
+   by the same algorithm, without re-rendering (scroll position kept). */
+let feedShown = new Set();
+let feedObserver = null;
+let feedLoadingMore = false;
+function feedMoreCards() {
+  const f = feedState(); const cards = [];
+  const add = (c) => { if (!f.hidden.includes(c.id) && !feedShown.has(c.id)) cards.push(c); };
+  const daySeed = dayOfYear(new Date()) + feedShuffle * 7;
+  const unseen = (arr, seed) => feedPick(arr, arr.length, seed);
+  unseen(FUN_FACTS, daySeed * 3).slice(0, 40).forEach((x, i) => add({
+    id: 'fact-' + FUN_FACTS.indexOf(x), cat: 'fun facts', icon: '💡', label: 'FUN FACT · ' + x[0].toUpperCase(),
+    title: x[1], base: 40 - i, reason: 'Για να μαθαίνεις κάτι νέο κάθε μέρα' }));
+  unseen(BOOK_QUOTES, daySeed * 5).slice(0, 30).forEach((x, i) => add({
+    id: 'quote-' + BOOK_QUOTES.indexOf(x), cat: 'βιβλία', icon: '📚', label: 'ΦΡΑΣΗ ΑΠΟ ΒΙΒΛΙΟ',
+    title: '«' + x[0] + '»', sub: x[1] + (x[2] ? ' · ' + x[2] : ''), base: 42 - i, reason: 'Επειδή σου αρέσουν οι φράσεις' }));
+  unseen(IG_TIPS, daySeed).forEach((x, i) => add({
+    id: 'igtip-' + IG_TIPS.indexOf(x), cat: 'instagram', icon: '📸', label: 'INSTAGRAM TIP',
+    title: x, nav: 'instagram', base: 38 - i, reason: 'Για να μεγαλώσεις το @geo_.bour' }));
+  (S.cache.news['Παναθηναϊκός'] || []).forEach((n, i) => add({
+    id: 'news-pao-' + (n.link || i), cat: 'παναθηναϊκός', icon: '☘️', label: 'ΠΑΝΑΘΗΝΑΪΚΟΣ',
+    title: n.title, sub: n.source || '', link: n.link, base: 44 - i, reason: 'Επειδή ακολουθείς τον Παναθηναϊκό' }));
+  (S.cache.news['Βουλιαγμένη πόλο'] || []).forEach((n, i) => add({
+    id: 'news-polo-' + (n.link || i), cat: 'πόλο', icon: '🤽', label: 'ΠΟΛΟ · ΒΟΥΛΙΑΓΜΕΝΗ',
+    title: n.title, sub: n.source || '', link: n.link, base: 43 - i, reason: 'Επειδή παίζεις πόλο στη Βουλιαγμένη' }));
+  (S.cache.news['Ελλάδα'] || []).forEach((n, i) => add({
+    id: 'news-gr-' + (n.link || i), cat: 'ειδήσεις', icon: '🇬🇷', label: 'ΕΛΛΑΔΑ',
+    title: n.title, sub: n.source || '', link: n.link, base: 36 - i, reason: 'Τα νέα της ημέρας' }));
+  cards.forEach((c) => {
+    c.score = c.base + (Number(f.catScore[c.cat]) || 0) * 6 + (f.liked[c.id] ? 15 : 0);
+    if ((Number(f.catScore[c.cat]) || 0) > 0) c.reason = 'Επειδή σου αρέσουν: ' + c.cat;
+  });
+  cards.sort((a, b) => b.score - a.score);
+  const mixed = []; const pool = cards.slice(0, 24);
+  while (pool.length && mixed.length < 8) {
+    let idx = pool.findIndex((c) => !mixed.length || mixed[mixed.length - 1].cat !== c.cat);
+    if (idx < 0) idx = 0;
+    mixed.push(pool.splice(idx, 1)[0]);
+  }
+  return mixed;
+}
+function loadMoreFeed() {
+  if (feedLoadingMore || route !== 'feed') return;
+  const box = $('#feedCards'); const sentinel = $('#feedSentinel');
+  if (!box || !sentinel) return;
+  feedLoadingMore = true;
+  const more = feedMoreCards();
+  if (!more.length) {
+    sentinel.textContent = 'Αυτά για τώρα — σύρε προς τα κάτω για φρέσκα ✨';
+    if (feedObserver) feedObserver.disconnect();
+    feedLoadingMore = false;
+    return;
+  }
+  more.forEach((c) => feedShown.add(c.id));
+  box.insertAdjacentHTML('beforeend', more.map(feedCardHTML).join(''));
+  feedLoadingMore = false;
+}
 
 
 /* ---------- News ---------- */
@@ -2486,13 +2551,19 @@ document.addEventListener('click', async (ev) => {
       const f = feedState(); const cat = el.dataset.cat;
       if (f.liked[id]) { delete f.liked[id]; f.catScore[cat] = (Number(f.catScore[cat]) || 0) - 1; }
       else { f.liked[id] = 1; f.catScore[cat] = (Number(f.catScore[cat]) || 0) + 1; toast('❤️ Σημειώθηκε — θα βλέπεις περισσότερα τέτοια.'); }
-      save(); render(); break;
+      save();
+      el.classList.toggle('on', !!f.liked[id]);
+      el.innerHTML = (f.liked[id] ? '❤️' : '🤍') + ' Μου αρέσει';
+      break;
     }
     case 'feed-hide': {
       const f = feedState(); const cat = el.dataset.cat;
       if (!f.hidden.includes(id)) f.hidden.push(id);
       f.catScore[cat] = (Number(f.catScore[cat]) || 0) - 1;
-      save(); toast('✕ Εντάξει, λιγότερα σαν αυτό.'); render(); break;
+      save(); toast('✕ Εντάξει, λιγότερα σαν αυτό.');
+      const card = el.closest('.feed-card');
+      if (card) card.remove(); else render();
+      break;
     }
     case 'feed-shuffle': feedShuffle++; render(); window.scrollTo(0,0); break;
     case 'feed-reset': S.feed = { liked: {}, catScore: {}, hidden: [] }; save(); render(); break;
@@ -2863,6 +2934,93 @@ document.addEventListener('keydown', (ev) => {
     const b = document.querySelector('[data-act="shop-add"]'); if (b) b.click();
   }
 });
+
+
+/* ---------- Pull-to-refresh (σύρσιμο προς τα κάτω, σαν Instagram) ----------
+   Only from the very top (scrollY = 0) on home/feed/matches/news/weather.
+   Normal scrolling is untouched: we engage only on a downward drag that
+   starts at the top, with damping, an indicator and a release threshold. */
+const PTR_ROUTES = ['home', 'feed', 'matches', 'news', 'weather'];
+const PTR_THRESHOLD = 64;
+let ptrRefreshing = false;
+async function ptrRefresh() {
+  const jobs = [];
+  if (route === 'feed') {
+    feedShuffle++; // new fun facts & quotes, re-ranked by the algorithm
+    jobs.push(fetchNews('Παναθηναϊκός', true), fetchNews('Βουλιαγμένη πόλο', true),
+      fetchWeather(true), fetchMarine(true), fetchMatches(true));
+  } else if (route === 'home') {
+    jobs.push(fetchWeather(true), fetchMarine(true), fetchMatches(true),
+      fetchNews('Παναθηναϊκός', true));
+  } else if (route === 'matches') jobs.push(fetchMatches(true));
+  else if (route === 'news') jobs.push(fetchNews(newsTopic, true));
+  else if (route === 'weather') jobs.push(fetchWeather(true), fetchMarine(true));
+  await Promise.allSettled(jobs);
+  render();
+  window.scrollTo(0, 0);
+}
+(function wirePullToRefresh() {
+  const view = $('#view'); const ptr = $('#ptr');
+  if (!view || !ptr) return;
+  const label = ptr.querySelector('.ptr-label');
+  const icon = ptr.querySelector('.ptr-icon');
+  let startY = 0, startX = 0, pull = 0, tracking = false, dragging = false;
+  const setPull = (px, animate) => {
+    view.style.transition = animate ? 'transform .28s ease' : 'none';
+    view.style.transform = px ? 'translateY(' + px + 'px)' : '';
+    ptr.style.transition = animate ? 'opacity .28s ease, transform .28s ease' : 'none';
+    ptr.style.opacity = px ? String(Math.min(1, px / PTR_THRESHOLD)) : '0';
+    ptr.style.transform = 'translate(-50%, ' + Math.max(0, px - 46) + 'px)';
+    if (!ptrRefreshing) {
+      const ready = px >= PTR_THRESHOLD;
+      label.textContent = ready ? 'Άφησε για ανανέωση' : 'Σύρε για ανανέωση';
+      icon.textContent = '↓';
+      icon.style.transform = 'rotate(' + (ready ? 180 : Math.min(180, px * 2.4)) + 'deg)';
+    }
+  };
+  const reset = () => { tracking = false; dragging = false; pull = 0; setPull(0, true); };
+  document.addEventListener('touchstart', (ev) => {
+    if (ptrRefreshing || ev.touches.length !== 1) return;
+    if (!PTR_ROUTES.includes(route) || window.scrollY > 0) return;
+    if ($('#view').classList.contains('hidden')) return;
+    const t = ev.target;
+    if (t && t.closest && t.closest('input, textarea, select, .table-wrap')) return;
+    startY = ev.touches[0].clientY; startX = ev.touches[0].clientX;
+    pull = 0; tracking = true; dragging = false;
+  }, { passive: true });
+  document.addEventListener('touchmove', (ev) => {
+    if (!tracking || ptrRefreshing || ev.touches.length !== 1) return;
+    const dy = ev.touches[0].clientY - startY;
+    const dx = ev.touches[0].clientX - startX;
+    if (!dragging) {
+      if (dy < -4 || Math.abs(dx) > Math.abs(dy) + 6 || window.scrollY > 0) { tracking = false; return; }
+      if (dy < 8) return;
+      dragging = true;
+    }
+    if (dy <= 0) { pull = 0; setPull(0, false); return; }
+    ev.preventDefault(); // we own this gesture now; stop rubber-band scroll
+    pull = Math.min(112, dy * 0.45); // damping, like Instagram
+    setPull(pull, false);
+  }, { passive: false });
+  const end = async () => {
+    if (!tracking) return;
+    const shouldRefresh = dragging && pull >= PTR_THRESHOLD && !ptrRefreshing;
+    tracking = false; dragging = false;
+    if (!shouldRefresh) { pull = 0; setPull(0, true); return; }
+    ptrRefreshing = true;
+    ptr.classList.add('refreshing');
+    label.textContent = 'Ανανέωση…';
+    icon.textContent = '↻'; icon.style.transform = '';
+    setPull(56, true);
+    try { await ptrRefresh(); toast('Ανανεώθηκε ✨'); }
+    catch (e) { render(); }
+    ptrRefreshing = false;
+    ptr.classList.remove('refreshing');
+    pull = 0; setPull(0, true);
+  };
+  document.addEventListener('touchend', end, { passive: true });
+  document.addEventListener('touchcancel', () => { if (!ptrRefreshing) reset(); }, { passive: true });
+})();
 
 /* ---------- Init ---------- */
 function startApp() {
