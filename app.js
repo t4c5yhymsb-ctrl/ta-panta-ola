@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 33;
+const APP_VERSION = 34;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -655,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 33</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 34</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">👥 Πάτα τον τίτλο της ομάδας στο τσατ και δες τα <strong>μέλη</strong> — με κουμπί προσωπικού μηνύματος και κλήσης για τον καθένα.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">⬇️ <strong>Κατέβασε φωτογραφίες και βίντεο</strong> από τσατ και άλμπουμ με ένα πάτημα — στο iPhone αποθήκευση στις Φωτογραφίες μέσω Share.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2637,19 +2637,45 @@ const famSize = (n) => {
   if (n < 1048576) return Math.round(n / 1024) + ' KB';
   return (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
 };
+const famDlBtn = (url, name, kind) => '<button class="btn small-btn fam-dl" data-act="fam-download" data-url="' + esc(url) +
+  '" data-name="' + esc(name || 'αρχείο') + '" data-kind="' + esc(kind || 'file') + '">⬇️ Κατέβασε</button>';
 function famAttachmentHTML(a) {
   if (!a || !a.url || !/^https:\/\//.test(a.url)) return '';
   if (a.kind === 'image') {
     return '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' +
-      '<img class="fam-img" src="' + esc(a.url) + '" alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy"></a>';
+      '<img class="fam-img" src="' + esc(a.url) + '" alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy"></a>' +
+      '<div>' + famDlBtn(a.url, a.name || 'φωτογραφία.jpg', 'image') + '</div>';
   }
-  if (a.kind === 'audio') return '<div class="fam-voice">🎙️<audio src="' + esc(a.url) + '" controls preload="metadata"></audio>' + (a.dur ? '<span class="muted small">' + a.dur + '″</span>' : '') + '</div>';
+  if (a.kind === 'audio') return '<div class="fam-voice">🎙️<audio src="' + esc(a.url) + '" controls preload="metadata"></audio>' + (a.dur ? '<span class="muted small">' + a.dur + '″</span>' : '') + '</div><div>' + famDlBtn(a.url, a.name || 'φωνητικό.m4a', 'audio') + '</div>';
   if (a.kind === 'video') {
-    return '<video class="fam-video" src="' + esc(a.url) + '" controls playsinline preload="metadata"></video>';
+    return '<video class="fam-video" src="' + esc(a.url) + '" controls playsinline preload="metadata"></video>' +
+      '<div>' + famDlBtn(a.url, a.name || 'βίντεο.mp4', 'video') + '</div>';
   }
   return '<a class="fam-file" href="' + esc(a.url) + '" target="_blank" rel="noopener" download>' +
     '<span class="fam-file-ic">📄</span><span class="grow"><strong>' + esc(a.name || 'Αρχείο') + '</strong>' +
-    '<br><span class="muted small">' + famSize(a.size) + ' · πάτα για κατέβασμα</span></span><span class="chev">›</span></a>';
+    '<br><span class="muted small">' + famSize(a.size) + ' · πάτα για κατέβασμα</span></span><span class="chev">›</span></a>' +
+    '<div>' + famDlBtn(a.url, a.name || 'αρχείο', 'file') + '</div>';
+}
+async function famDownload(url, name, kind) {
+  toast('⬇️ Κατεβαίνει…');
+  try {
+    const res = await fetch(url); if (!res.ok) throw new Error('dl');
+    const blob = await res.blob();
+    const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: name });
+      toast('✅ Διάλεξε «Αποθήκευση εικόνας/βίντεο» για να μπει στις Φωτογραφίες σου.');
+      return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('✅ Κατέβηκε!');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    window.open(url, '_blank');
+    toast('Άνοιξε το αρχείο — κράτα πατημένο και διάλεξε Αποθήκευση / Share → Save Image.');
+  }
 }
 function famChatHTML() {
   const f = fam();
@@ -2695,7 +2721,7 @@ function famAlbumPhotos(){ return fam().msgs.filter(m=>(m.type==='chat'&&m.attac
 function famAlbumHTML(){ const ph=famAlbumPhotos();
   return '<div class="card"><h3>📸 Οικογενειακό άλμπουμ</h3><p class="muted small">Φωτογραφίες από το τσατ και όσες ανεβάζετε εδώ. Πάτα για μεγάλη προβολή.</p>'+
   '<button class="btn primary big" data-act="fam-album-add">📸 Πρόσθεσε φωτογραφία στο άλμπουμ</button><input type="file" id="famAlbumInput" accept="image/*" class="hidden">'+
-  (ph.length?'<div class="album-grid">'+ph.map(m=>{const u=m.attachment?m.attachment.url:m.url;return '<a class="album-item" href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="" loading="lazy"><span>'+esc(m.from||'')+' · '+famTime(m.ts)+'</span></a>';}).join('')+'</div>':'<p class="muted small">Καμία φωτογραφία ακόμα. Στείλε μία στο τσατ ή πρόσθεσέ την εδώ!</p>')+'</div>'; }
+  (ph.length?'<div class="album-grid">'+ph.map(m=>{const u=m.attachment?m.attachment.url:m.url;return '<div class="album-item"><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="" loading="lazy"></a><span>'+esc(m.from||'')+' · '+famTime(m.ts)+'</span>'+famDlBtn(u,'φωτογραφία.jpg','image')+'</div>';}).join('')+'</div>':'<p class="muted small">Καμία φωτογραφία ακόμα. Στείλε μία στο τσατ ή πρόσθεσέ την εδώ!</p>')+'</div>'; }
 function famChallengeHTML(){ const wk=famWeekKey(); const games=[['memory','🧠 Μνήμη'],['reflex','⚡ Αντίδραση'],['quiz','❓ Κουίζ']];
   const chal=games[parseInt(wk.replace(/-/g,''),10)%3];
   const pts={}; famSharedItems('score').filter(x=>famWeekKey(x.ts)===wk).forEach(x=>{pts[x.from]=(pts[x.from]||0)+(Number(x.points)||10);});
@@ -4414,6 +4440,7 @@ document.addEventListener('click', async (ev) => {
     }
     case 'ig-handle-change': S.settings.igHandle = ''; save(); render(); break;
     case 'fam-send': await famSendChat(); break;
+    case 'fam-download': await famDownload(el.dataset.url, el.dataset.name, el.dataset.kind); break;
     case 'chat-open': chatConv = id; showParticipants = false; render(); window.scrollTo(0, document.body.scrollHeight); famPollDMs(); break;
     case 'chat-list': chatConv = 'list'; showParticipants = false; render(); break;
     case 'chat-participants': showParticipants = true; render(); break;
