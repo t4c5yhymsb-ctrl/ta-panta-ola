@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -441,6 +441,9 @@ function render(animate) {
     v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter');
   }
   if (AFTER[route]) AFTER[route]();
+  try { const cb = document.querySelector('#tabbar [data-nav="chat"] .tab-badge');
+    if (cb) { const u = (typeof famUnread === 'function' && fam().code) ? famUnread() : 0;
+      cb.textContent = u || ''; cb.style.display = u ? '' : 'none'; } } catch (e) {}
   if (keep) {
     const el = document.getElementById(keep.id);
     if (el && document.activeElement !== el) {
@@ -652,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 22</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 23</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">⌨️ <strong>Το πληκτρολόγιο δεν κλείνει πια</strong> όταν γράφεις. 🔔 <strong>Ειδοποιήσεις</strong>: πάτα «Δοκίμασε ειδοποίηση» στο Τσατ· για κλειστή εφαρμογή δες τον οδηγό στην Οικογένεια.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🧹 <strong>Αρχική πιο καθαρή</strong> — μόνο τα βασικά. ✨ Το <strong>Για σένα</strong> μπήκε στην κάτω μπάρα, οι Αγώνες στα Περισσότερα.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -669,24 +672,8 @@ VIEWS.home = () => {
   songCardHTML() +
   basicsHTML() +
   priorityCardHTML() +
-  '<button class="card feed-entry" data-nav-go="feed"><span class="feed-entry-ic">✨</span>' +
-    '<span class="grow" style="text-align:left"><strong>Για σένα</strong>' +
-    '<br><span class="muted small">Fun facts · φράσεις βιβλίων · νέα · ό,τι αγαπάς</span></span>' +
-    '<span class="chev">›</span></button>' +
-  famHomeEntryHTML() +
-  '<button class="card feed-entry" data-nav-go="mpanti"><span class="feed-entry-ic">🤖</span>' +
-    '<span class="grow" style="text-align:left"><strong>Ρώτα τον Μπάντι</strong><br><span class="muted small">Καιρός, αγώνες, γενέθλια, βοήθεια</span></span><span class="chev">›</span></button>' +
-    '<button class="card feed-entry games-entry" data-nav-go="games"><span class="feed-entry-ic games-ic">🎮</span>' +
-    '<span class="grow" style="text-align:left"><strong>Παιχνίδια</strong>' +
-    '<br><span class="muted small">Μνήμη · Αντίδραση · οικογενειακό σκορ</span></span>' +
-    '<span class="chev">›</span></button>' +
   backupCardHTML() +
   '<button class="weather-strip" data-nav-go="weather"><span class="weather-ic">☀</span><span class="grow">' + weatherSummaryHTML() + '</span><span class="chev">›</span></button>' +
-  (myTeam() === 'Παναθηναϊκός' ? '<div class="card next-match"><div class="row"><h3 class="grow">Επόμενος αγώνας Παναθηναϊκού ' + countdownChip(nm) + '</h3>' +
-    '<button class="btn small-btn" data-nav-go="matches">Όλοι</button></div><div>' + matchBody + '</div></div>' : '') +
-  '<div class="grid">' + menu.map((m) =>
-    '<button class="menu-btn ' + m[3] + '" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] +
-    (m[4] ? '<span class="badge">' + m[4] + '</span>' : '') + '</button>').join('') + '</div>' +
   '<p class="brand-footer">Τα Πάντα Όλα · made by George Bourneles · έκδοση ' + APP_VERSION + '</p>';
 };
 
@@ -2139,10 +2126,10 @@ async function fetchNews(topic, silent) {
 VIEWS.more = () => {
   const groups = [
     ['Οικογένεια', ['family']],
-    ['Η μέρα μου', ['feed','briefing','journal','instagram','habits','people','countdowns','weather','reminder']],
+    ['Η μέρα μου', ['calendar','lists','goals','news','feed','briefing','journal','instagram','habits','people','countdowns','weather','reminder']],
     ['Διασκέδαση', ['mpanti','games']],
     ['Χρήματα & ψώνια', ['money','shopping']],
-    ['Αγώνες & έξοδος', ['tickets','docs']],
+    ['Αγώνες & έξοδος', ['matches','tickets','docs']],
     ['Εργαλεία', ['search','review','sync','settings','install','about']]
   ];
   const hubBtn = (r) => '<button class="hub-item" data-nav-go="' + r + '">' +
