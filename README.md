@@ -294,3 +294,5 @@ Apple Calendar, το iPhone ειδοποιεί ακόμα κι αν η εφαρ�
 - 📅 Κοινό ημερολόγιο με ώρα και ειδοποίηση σε όλους
 
 - v31: DM dual channel (MQTT+ntfy), DM topic subscriptions, fire-and-forget alerts.
+
+- v32: notification dedupe (tag per message, renotify false, notified registry, sender excluded, subscription dedupe by name), sticky chat header/back + composer.

@@ -53,15 +53,15 @@ export default {
     if (path === '/subscribe') {
       const key = 'fam:' + data.family;
       const list = JSON.parse(await env.SUBS.get(key) || '[]');
-      if (!list.some(s => s.endpoint === data.sub.endpoint)) list.push(data.sub);
+      const entry = Object.assign({}, data.sub, { name: data.name || '' }); const ix = list.findIndex(s => s.endpoint === entry.endpoint || (entry.name && s.name === entry.name)); if (ix >= 0) list[ix] = entry; else list.push(entry);
       await env.SUBS.put(key, JSON.stringify(list.slice(-20)));
       return Response.json({ ok:true, count:list.length }, { headers: cors });
     }
     if (path === '/notify') {
       const list = JSON.parse(await env.SUBS.get('fam:' + data.family) || '[]');
-      const payload = JSON.stringify({ title: data.title, body: data.body, sos: !!data.sos, from: data.from || '' });
+      const payload = JSON.stringify({ title: data.title, body: data.body, sos: !!data.sos, from: data.from || '', id: data.id || '' });
       let sent = 0;
-      for (const sub of list) { try { const r = await sendPush(env, sub, payload); if (r.ok || r.status===201) sent++; } catch(e){} }
+      for (const sub of list) { if (data.from && sub.name && sub.name === data.from) continue; try { const r = await sendPush(env, sub, payload); if (r.ok || r.status===201) sent++; } catch(e){} }
       return Response.json({ ok:true, sent, total:list.length }, { headers: cors });
     }
     return new Response('Τα Πάντα Όλα push relay', { headers: cors });

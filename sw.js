@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'ta-panta-ola-v31';
+const CACHE = 'ta-panta-ola-v32';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -43,8 +43,14 @@ self.addEventListener('push', (event) => {
   let d = { title: 'Τα Πάντα Όλα', body: 'Νέο μήνυμα από την οικογένεια' };
   try { d = Object.assign(d, event.data.json()); } catch (e) {}
   const opts = { body: d.body, icon: 'icon.svg', badge: 'icon.svg',
-    tag: d.sos ? 'sos' : 'family', renotify: true,
+    tag: d.id ? 'msg-' + d.id : (d.sos ? 'sos' : 'family'), renotify: false,
     vibrate: d.sos ? [600,200,600,200,600,200,600] : [200,100,200],
     requireInteraction: !!d.sos, data: { sos: !!d.sos, from: d.from || '' } };
-  event.waitUntil(self.registration.showNotification(d.title, opts));
+  event.waitUntil((async () => {
+    const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (wins.some((w) => w.visibilityState === 'visible' && w.focused)) return; // app open: local notify handles it
+    const existing = await self.registration.getNotifications({ tag: opts.tag });
+    if (existing.length) return;
+    await self.registration.showNotification(d.title, opts);
+  })());
 });

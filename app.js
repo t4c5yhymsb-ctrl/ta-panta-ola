@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 31;
+const APP_VERSION = 32;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -655,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 31</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 32</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">💬 <strong>Διορθώθηκαν τα προσωπικά μηνύματα (DM)</strong> — πλέον στέλνονται με διπλό κανάλι όπως η ομάδα, με αυτόματη επανάληψη αν κολλήσει κάτι.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🔔 <strong>Μία ειδοποίηση ανά μήνυμα</strong> — τέλος οι διπλές. Και σταθερό κουμπί ← επιστροφής στο τσατ, χωρίς κύλιση προς τα πάνω.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2333,22 +2333,22 @@ async function enableWebPush() {
   try {
     const reg = await navigator.serviceWorker.ready;
     const key = Uint8Array.from(atob(VAPID_PUBLIC.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     S.settings.pushSub = sub.toJSON(); save();
     const server = pushServer();
     if (server && fam().code) {
       const r = await fetch(server + '/subscribe', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ family: await famTopicFor(fam().code), sub: sub.toJSON() }) });
+        body: JSON.stringify({ family: await famTopicFor(fam().code), name: fam().name, sub: sub.toJSON() }) });
       toast(r.ok ? '✅ Ειδοποιήσεις κλειστής εφαρμογής ενεργές!' : '⚠️ Η εγγραφή δεν έφτασε στον server. Έλεγξε τη διεύθυνση.');
     } else toast('✅ Εγγραφή push έγινε!');
   } catch (e) { toast('⚠️ Δεν ενεργοποιήθηκε το push: ' + e.message); }
   render();
 }
-async function pushNotifyFamily(title, body, sos) {
+async function pushNotifyFamily(title, body, sos, msgId) {
   const server = pushServer();
   if (!server || !fam().code) return;
   try { await fetch(server + '/notify', { method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ family: await famTopicFor(fam().code), title, body, sos: !!sos, from: fam().name }) }); } catch (e) {}
+    body: JSON.stringify({ family: await famTopicFor(fam().code), title, body, sos: !!sos, from: fam().name, id: msgId || '' }) }); } catch (e) {}
 }
 let chatConv = 'list'; // 'list' | 'group' | member name (DM)
 async function famDMTopic(peer) {
@@ -2395,12 +2395,12 @@ function famMerge(list) {
     if (!m || !m.id || seen.has(m.id)) return;
     if (!['chat','shared','comment','sos','profile'].includes(m.type)) return;
     if (m.type === 'profile' && m.from) { if (m.phone) { fam().phones = fam().phones || {}; fam().phones[m.from] = m.phone; } if (m.birthday) { fam().birthdays = fam().birthdays || {}; fam().birthdays[m.from] = m.birthday; } }
-    if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) { setTimeout(() => sosAlarm(m), 50); notify('🆘 SOS από ' + (m.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', { tag: 'sos', vibrate: [500,200,500,200,500] }); }
+    if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) { setTimeout(() => sosAlarm(m), 50); notify('🆘 SOS από ' + (m.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', { tag: 'msg-' + m.id, msgId: m.id, vibrate: [500,200,500,200,500] }); }
     seen.add(m.id); f.msgs.push(m); added++;
     if (m.type === 'chat' && m.from && m.from !== f.name) {
       if (route !== 'family' && route !== 'chat') toast('💬 ' + m.from + ': ' + String(m.text || '📎 συνημμένο').slice(0, 60));
       if ((document.hidden || route !== 'chat') && typeof notify === 'function') {
-        notify('💬 ' + m.from + ' · Οικογένεια', String(m.text || '📎 Σου έστειλε συνημμένο').slice(0, 120));
+        notify('💬 ' + m.from + ' · Οικογένεια', String(m.text || '📎 Σου έστειλε συνημμένο').slice(0, 120), { tag: 'msg-' + m.id, msgId: m.id });
       }
       try { if (navigator.setAppBadge) navigator.setAppBadge(famUnread() + 1); } catch (e) {}
     }
@@ -2408,7 +2408,7 @@ function famMerge(list) {
       const tagged = Array.isArray(m.tags) && m.tags.includes(f.name);
       toast((tagged ? '🏷️ ' + m.from + ' σε έκανε tag: ' : '💬 Σχόλιο από ' + m.from + ': ') +
         String(m.text || '').slice(0, 60));
-      if (document.hidden || tagged) notify(tagged ? '🏷️ Tag από ' + m.from : '💬 Σχόλιο από ' + m.from, String(m.text || '').slice(0, 120));
+      if (document.hidden || tagged) notify(tagged ? '🏷️ Tag από ' + m.from : '💬 Σχόλιο από ' + m.from, String(m.text || '').slice(0, 120), { tag: 'msg-' + m.id, msgId: m.id });
     }
   });
   if (added) {
@@ -2534,8 +2534,8 @@ async function famPublish(obj) {
   const results = await Promise.allSettled([famMqttPublish(clean), famNtfyPublish(clean)]);
   if (!results.some((r) => r.status === 'fulfilled')) throw new Error('send-failed');
   famAlertPublish(clean);
-  if (clean.type === 'sos') pushNotifyFamily('🆘 SOS από ' + (clean.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true);
-  else if (clean.type === 'chat' && !clean.dm) pushNotifyFamily('💬 ' + (clean.from || 'Οικογένεια'), String(clean.text || 'Συνημμένο').slice(0, 120), false);
+  if (clean.type === 'sos') pushNotifyFamily('🆘 SOS από ' + (clean.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true, clean.id);
+  else if (clean.type === 'chat' && !clean.dm) pushNotifyFamily('💬 ' + (clean.from || 'Οικογένεια'), String(clean.text || 'Συνημμένο').slice(0, 120), false, clean.id);
   famMerge([clean]);
 }
 async function famPoll(silent) {
@@ -2979,7 +2979,7 @@ VIEWS.chat = () => {
       famMembers().filter((n) => n !== f.name).map((n) => convRow(n, esc(n.slice(0, 1)), n, 'Προσωπικό μήνυμα')).join('');
   }
   const isDM = chatConv !== 'group';
-  return '<div class="chat-head"><button class="btn small-btn" data-act="chat-list">‹ Μηνύματα</button>' +
+  return '<div class="chat-head"><button class="btn chat-back" data-act="chat-list" aria-label="Πίσω στα μηνύματα">←</button>' +
     '<span class="fam-avatar big">' + (isDM ? esc(chatConv.slice(0, 1)) : '👨‍👩‍👦‍👦') + '</span><span class="grow"><strong>' +
     (isDM ? esc(chatConv) : 'Η οικογένειά μας') + '</strong>' +
     '<br><span class="muted small">' + (isDM ? '🔒 Προσωπική συνομιλία' : famMembers().join(' · ')) + '</span></span>' +
@@ -3797,7 +3797,10 @@ VIEWS.install = () => {
 async function notify(title, body, opts) {
   if (!('Notification' in window)) return false;
   if (Notification.permission !== 'granted') return false;
-  const o = Object.assign({ body, icon: 'icon.svg', badge: 'icon.svg', tag: 'tapantaola', renotify: true, vibrate: [200, 100, 200] }, opts || {});
+  const o = Object.assign({ body, icon: 'icon.svg', badge: 'icon.svg', tag: 'tapantaola', renotify: false, vibrate: [200, 100, 200] }, opts || {});
+  if (o.msgId) { try { const k='tpo-notified'; const arr=JSON.parse(localStorage.getItem(k)||'[]');
+    if (arr.includes(o.msgId)) return false; arr.push(o.msgId);
+    localStorage.setItem(k, JSON.stringify(arr.slice(-200))); } catch(e){} delete o.msgId; }
   try {
     if (navigator.serviceWorker) {
       const reg = await navigator.serviceWorker.ready;
