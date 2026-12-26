@@ -625,3 +625,17 @@ body.modal-open{position:fixed;left:0;right:0;width:100%}
 .setup-box{max-height:92vh;max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 .participants-card{max-height:75vh;max-height:75dvh;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
 .fab-menu{max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+
+/* v42: format/lag fix — sticky bars clear of topbar/tabbar/safe-area, no overlap */
+.chat-head{top:calc(60px + env(safe-area-inset-top));z-index:25;padding:10px 2px}
+.chat-composer{bottom:calc(72px + env(safe-area-inset-bottom));z-index:25;margin:8px 0}
+.view{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+body[data-route="chat"] .fab{display:none}
+.toast{bottom:calc(150px + env(safe-area-inset-bottom));z-index:80}
+.participants-sheet{padding-bottom:env(safe-area-inset-bottom)}
+.participants-card{max-height:80vh;max-height:80dvh}
+.sos-box{max-height:90vh;max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+.fam-bubble{max-width:86%;min-width:0;overflow-wrap:anywhere}
+.fam-row{min-width:0}
+.fam-img,.fam-video{max-width:100%}
+.chat-head .grow,.conv-row .grow{min-width:0;overflow-wrap:anywhere}

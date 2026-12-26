@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'ta-panta-ola-v41';
+const CACHE = 'ta-panta-ola-v42';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -48,7 +48,8 @@ self.addEventListener('push', (event) => {
     requireInteraction: !!d.sos, data: { sos: !!d.sos, from: d.from || '' } };
   event.waitUntil((async () => {
     const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (wins.some((w) => w.visibilityState === 'visible' && w.focused)) return; // app open: local notify handles it
+    const selfTest = String(d.id || '').startsWith('selftest-');
+    if (!d.sos && !selfTest && wins.some((w) => w.visibilityState === 'visible' && w.focused)) return; // app open: local notify handles it; SOS/self-test always show
     const existing = await self.registration.getNotifications({ tag: opts.tag });
     if (existing.length) return;
     await self.registration.showNotification(d.title, opts);

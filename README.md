@@ -306,3 +306,6 @@ Apple Calendar, το iPhone ειδοποιεί ακόμα κι αν η εφαρ�
 - v36: deep performance (no blur/shadows/animations, 30-message chat window, debounced save, identical-render skip, scroll-aware rerender, slower hidden-aware poll) + colour contrast audit light/dark (chat bubbles/header/composer, tab bar, buttons, muted text).
 
 - v37: member discovery (announce+profile-request on every connect/chat open, persisted members, union from msgs/phones/birthdays, DM list shows all).
+
+- v38-v41: member manual add, modal scroll fix, push flat subscribe payload + auto re-register, no activation card, member discovery from duplicates.
+- v42: 🔍 Έλεγχος οικογένειας diagnostics (code/topic/members/MQTT/ntfy/push permission/subscription host/last subscribe+notify), «Δοκίμασε ειδοποίηση σε εμένα», SOS sent-count toast, stale-topic guard, profile presence not stored, connect/poll render-loop guards, chat scroll preservation, sticky header/composer safe-area format fix, VAPID-key subscription refresh, SW SOS/self-test always show.
