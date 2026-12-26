@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -126,7 +126,8 @@ const DEFAULT_STATE = {
   items: [], habits: [], habitLogs: {}, goals: [], expenses: [], shopping: [],
   birthdays: [], journal: {}, photos: {}, countdowns: [], bills: [], docs: [],
   tickets: [], customPhrases: [], savedPhrases: [], phraseIndex: null,
-  newsTopics: [], usage: {}, instagram: [], games: { memoryBest: null, reflexBest: null, plays: 0 }, family: { code: '', name: '', msgs: [], lastSeen: 0 }, feed: { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {} },
+  newsTopics: [], usage: {}, instagram: [], games: { memoryBest: null, reflexBest: null, plays: 0 }, family: { code: '', name: '', msgs: [], lastSeen: 0 }, feed: { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {}, interests: [], interestsSet: false, interestSeed: {} },
+  feedProfiles: {}, feedProfileKey: '',
   settings: {
     pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
@@ -156,6 +157,9 @@ function loadState() {
     if (!merged.feed.quiz || typeof merged.feed.quiz !== 'object') merged.feed.quiz = { score: 0, answered: {} };
     if (!merged.feed.quiz.answered || typeof merged.feed.quiz.answered !== 'object') merged.feed.quiz.answered = {};
     if (!merged.feed.polls || typeof merged.feed.polls !== 'object') merged.feed.polls = {};
+    if (!Array.isArray(merged.feed.interests)) merged.feed.interests = [];
+    if (!merged.feed.interestSeed || typeof merged.feed.interestSeed !== 'object') merged.feed.interestSeed = {};
+    if (!merged.feedProfiles || typeof merged.feedProfiles !== 'object') merged.feedProfiles = {};
     // Migration: old default was Athens; George asked for Vouliagmeni.
     // Only migrate the untouched old default, respect a user-changed location.
     if (merged.settings.place === 'Αθήνα' &&
@@ -371,7 +375,8 @@ const TITLES = {
   feed: ['✨ Για σένα', 'Το προσωπικό σου feed'],
   family: ['👨‍👩‍👦‍👦 Οικογένεια', 'Τσατ και κοινή πτέρυγα'],
   games: ['🎮 Παιχνίδια', 'Μνήμη, αντίδραση και οικογενειακό σκορ'],
-  about: ['ℹ️ Σχετικά', 'Τα Πάντα Όλα · by Bourneles Industries']
+  about: ['ℹ️ Σχετικά', 'Τα Πάντα Όλα · by Bourneles Industries'],
+  thread: ['💬 Σχόλια', 'Συζήτηση οικογένειας']
 };
 const SECTIONS = {
   family: ['👨‍👩‍👦‍👦','Οικογένεια','Τσατ, κοινό ημερολόγιο, κοινά ψώνια με γονείς και αδερφό','c-pink'],
@@ -630,12 +635,12 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 15</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 16</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🎮 <strong>Παιχνίδια!</strong> Μνήμη και Αντίδραση, με οικογενειακό πίνακα σκορ. ' +
-    'Νέα <strong>επαγγελματική εμφάνιση</strong>, animation στο άνοιγμα και υπογραφή: ' +
-    '<strong>Τα Πάντα Όλα · by Bourneles Industries</strong>. ' +
-    'Πάτα <strong>🎮 Παιχνίδια</strong> στην αρχική και προκάλεσε την οικογένεια!</p></div>' : '';
+    '<p class="small" style="margin:4px 0">✨ <strong>Προσωπικό feed για τον καθένα!</strong> ' +
+    'Κάθε μέλος διαλέγει τα ενδιαφέροντά του και το feed μαθαίνει από τα ❤️/✕ του — ' +
+    'διαφορετικό για σένα, διαφορετικό για τη μαμά. ' +
+    'Και τώρα: <strong>↗ Στην οικογένεια</strong> σε κάθε κάρτα του feed, με <strong>σχόλια και tags</strong> (@Μαμά) στο τσατ!</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -1357,13 +1362,96 @@ function newsCard(n, c, i) {
 }
 
 let feedShuffle = 0;
+/* v16: personal feed per family member. Preferences live on each device,
+   keyed by profile name, so George's feed is not mum's feed: each person
+   picks interests once and the algorithm learns from their own ❤️/✕. */
+const INTERESTS = [
+  ['παναθηναϊκός','☘️ Παναθηναϊκός'],['πολιτική','🏛️ Πολιτική'],['κόσμος','🌍 Κόσμος'],
+  ['οικονομία','💶 Οικονομία'],['τεχνολογία','💻 Τεχνολογία'],['αθλητικά','🏆 Αθλητικά'],
+  ['πόλο','🤽 Πόλο'],['fun facts','💡 Fun facts'],['βιβλία','📚 Φράσεις'],
+  ['κουίζ','❓ Κουίζ'],['βίντεο','▶️ Βίντεο']
+];
+const feedProfileName = () => (S.family && S.family.name) || 'George';
+function freshFeed() {
+  return { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {},
+    interests: [], interestsSet: false, interestSeed: {} };
+}
 function feedState() {
-  if (!S.feed || typeof S.feed !== 'object') S.feed = { liked: {}, catScore: {}, hidden: [], quiz: { score: 0, answered: {} }, polls: {} };
+  if (!S.feedProfiles || typeof S.feedProfiles !== 'object') S.feedProfiles = {};
+  const key = feedProfileName();
+  if (S.feedProfileKey !== key) {
+    if (S.feedProfileKey && S.feed) S.feedProfiles[S.feedProfileKey] = S.feed;
+    if (S.feedProfiles[key]) S.feed = S.feedProfiles[key];
+    else if (!S.feedProfileKey && S.feed && (Object.keys(S.feed.liked || {}).length ||
+        Object.keys(S.feed.catScore || {}).length || S.feed.interestsSet)) {
+      // migrate the existing (George's) feed to his profile, untouched
+      S.feedProfiles[key] = S.feed;
+    } else {
+      S.feed = freshFeed(); S.feedProfiles[key] = S.feed;
+    }
+    S.feedProfileKey = key;
+  }
+  if (!S.feed || typeof S.feed !== 'object') S.feed = freshFeed();
   if (!S.feed.quiz || typeof S.feed.quiz !== 'object') S.feed.quiz = { score: 0, answered: {} };
   if (!S.feed.quiz.answered) S.feed.quiz.answered = {};
   if (!S.feed.polls || typeof S.feed.polls !== 'object') S.feed.polls = {};
+  if (!Array.isArray(S.feed.interests)) S.feed.interests = [];
+  if (!S.feed.interestSeed || typeof S.feed.interestSeed !== 'object') S.feed.interestSeed = {};
+  S.feedProfiles[key] = S.feed;
   return S.feed;
 }
+function applyInterests(selected) {
+  const f = feedState();
+  Object.entries(f.interestSeed).forEach(([cat, v]) => {
+    f.catScore[cat] = (Number(f.catScore[cat]) || 0) - v;
+  });
+  f.interestSeed = {};
+  INTERESTS.forEach(([cat]) => {
+    const seed = selected.includes(cat) ? 4 : -1;
+    f.interestSeed[cat] = seed;
+    f.catScore[cat] = (Number(f.catScore[cat]) || 0) + seed;
+  });
+  f.interests = selected.slice();
+  f.interestsSet = true;
+  save();
+}
+function showInterestPicker() {
+  const f = feedState();
+  const selected = new Set(f.interestsSet ? f.interests : []);
+  let box = document.getElementById('interestBox');
+  if (box) box.remove();
+  box = document.createElement('div');
+  box.id = 'interestBox'; box.className = 'welcome-box';
+  document.body.appendChild(box);
+  const draw = () => {
+    box.innerHTML = '<div class="welcome-card interest-card"><div class="welcome-emoji">✨</div>' +
+      '<h2>Τι σε ενδιαφέρει, ' + esc(feedProfileName()) + ';</h2>' +
+      '<p>Διάλεξε όσα θες — το feed σου θα φτιαχτεί στα μέτρα σου, διαφορετικό από των άλλων. ' +
+      'Μετά μαθαίνει και από τα ❤️/✕ σου.</p>' +
+      '<div class="chips interest-chips">' + INTERESTS.map(([cat, label]) =>
+        '<button class="chip' + (selected.has(cat) ? ' on' : '') + '" data-interest="' + esc(cat) + '">' +
+        esc(label) + '</button>').join('') + '</div>' +
+      '<button class="btn primary big" id="interestSave">✨ Φτιάξε το feed μου</button>' +
+      (f.interestsSet ? '<button class="fab-cancel" id="interestCancel">Άκυρο</button>' : '') +
+      '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + '</p></div>';
+    box.querySelectorAll('[data-interest]').forEach((b) => b.onclick = () => {
+      const cat = b.dataset.interest;
+      if (selected.has(cat)) selected.delete(cat); else selected.add(cat);
+      draw();
+    });
+    document.getElementById('interestSave').onclick = () => {
+      applyInterests(Array.from(selected));
+      box.remove();
+      toast('✨ Το feed σου είναι προσωπικό, ' + feedProfileName() + '!');
+      if (route === 'feed') render();
+    };
+    const cancel = document.getElementById('interestCancel');
+    if (cancel) cancel.onclick = () => box.remove();
+  };
+  draw();
+}
+const feedCardById = {};
+function rememberCards(cards) { cards.forEach((c) => { feedCardById[c.id] = c; }); return cards; }
 function feedPick(arr, n, seed) {
   const out = []; const len = arr.length;
   if (!len) return out;
@@ -1374,13 +1462,16 @@ function feedPick(arr, n, seed) {
 function buildFeed() {
   const f = feedState(); const cards = [];
   const add = (c) => { if (!f.hidden.includes(c.id)) cards.push(c); };
-  const daySeed = dayOfYear(new Date()) + feedShuffle * 7;
+  const nameSeed = feedProfileName().split('').reduce((s, ch) => s + ch.charCodeAt(0), 0);
+  const daySeed = dayOfYear(new Date()) + feedShuffle * 7 + nameSeed;
   const only = feedFilter;
   const want = (cat) => only === 'all' || only === cat;
-  // News: every category, rich cards (summary/photo/source/time)
+  // News: every category, rich cards (summary/photo/source/time).
+  // Loved categories get more slots, disliked fewer — per person.
   NEWS_CATS.forEach((c) => {
     if (!want(c.cat)) return;
-    const take = only === 'all' ? c.take : 12;
+    const pref = Number(f.catScore[c.cat]) || 0;
+    const take = only === 'all' ? Math.max(1, c.take + (pref >= 3 ? 2 : pref <= -2 ? -1 : 0)) : 12;
     (S.cache.news[c.topic] || []).slice(0, take).forEach((n, i) => add(newsCard(n, c, i)));
   });
   // Fun facts + book quotes + IG tips (rotating, shuffle-able)
@@ -1459,18 +1550,18 @@ function buildFeed() {
   }
   // Algorithm: category preference + like boost + freshness, then mix
   cards.forEach((c) => {
-    c.score = c.base + (Number(f.catScore[c.cat]) || 0) * 6 + (f.liked[c.id] ? 15 : 0);
+    c.score = c.base + (Number(f.catScore[c.cat]) || 0) * 8 + (f.liked[c.id] ? 15 : 0);
     if ((Number(f.catScore[c.cat]) || 0) > 0) c.reason = 'Επειδή σου αρέσουν: ' + c.cat;
   });
   cards.sort((a, b) => b.score - a.score);
-  if (only !== 'all') return cards;
+  if (only !== 'all') return rememberCards(cards);
   const mixed = []; const pool = cards.slice();
   while (pool.length) {
     let idx = pool.findIndex((c) => !mixed.length || mixed[mixed.length - 1].cat !== c.cat);
     if (idx < 0) idx = 0;
     mixed.push(pool.splice(idx, 1)[0]);
   }
-  return mixed;
+  return rememberCards(mixed);
 }
 function feedCardHTML(c) {
   const f = feedState(); const liked = !!f.liked[c.id];
@@ -1492,7 +1583,7 @@ function feedCardHTML(c) {
       '<button class="quiz-opt' + (voted === i ? ' right' : voted != null ? ' dim' : '') +
       '" data-act="feed-poll" data-id="' + esc(c.id) + '" data-choice="' + i + '">' +
       (voted === i ? '✓ ' : '') + esc(opt) + '</button>').join('') + '</div>' +
-      (voted != null ? '<div class="quiz-why">🗳️ Η ψήφος σου καταγράφηκε, George!</div>' : '');
+      (voted != null ? '<div class="quiz-why">🗳️ Η ψήφος σου καταγράφηκε!</div>' : '');
   }
   const img = c.img ? '<img class="feed-img" src="' + esc(c.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '';
   const art = c.kind === 'video' ? '<div class="feed-art video-art"><span class="play-btn">▶</span></div>' : '';
@@ -1519,6 +1610,8 @@ function feedCardHTML(c) {
       '" data-cat="' + esc(c.cat) + '" aria-label="Μου αρέσει">' + (liked ? '❤️' : '🤍') + ' Μου αρέσει</button>' +
     '<button class="btn feed-hide" data-act="feed-hide" data-id="' + esc(c.id) +
       '" data-cat="' + esc(c.cat) + '" aria-label="Λιγότερα σαν αυτό">✕ Λιγότερα</button>' +
+    '<button class="btn feed-share" data-act="feed-share" data-id="' + esc(c.id) +
+      '" aria-label="Στείλε στην οικογένεια">↗ Στην οικογένεια</button>' +
     '</div></div>';
 }
 VIEWS.feed = () => {
@@ -1529,8 +1622,10 @@ VIEWS.feed = () => {
     '<button class="chip' + (feedFilter === x[0] ? ' on' : '') + '" data-act="feed-filter" data-id="' +
     esc(x[0]) + '">' + esc(x[1]) + '</button>').join('') + '</div>';
   const loading = !cards.length && NEWS_CATS.some((c) => !(S.cache.news[c.topic] || []).length);
-  return '<div class="feed-head"><h2>✨ Για σένα, George</h2>' +
-    '<p class="muted small">Ειδήσεις με περίληψη, πολιτική, κόσμος, αθλητικά, fun facts, κουίζ — σύρε προς τα κάτω για φρέσκα ↻ · ❤️/✕ για να μαθαίνει το feed.</p></div>' +
+  return '<div class="feed-head"><h2>✨ Για σένα, ' + esc(feedProfileName()) + '</h2>' +
+    '<p class="muted small">Το προσωπικό σου feed — φτιαγμένο από τα ενδιαφέροντά σου και τα ❤️/✕ σου. ' +
+    'Σύρε προς τα κάτω για φρέσκα ↻ · ↗ στείλε κάρτες στην οικογένεια.</p>' +
+    '<button class="btn small-btn" data-act="feed-interests">⚙️ Τα ενδιαφέροντά μου</button></div>' +
     chips +
     (memory ? '<div class="feed-memory">' + memory + '</div>' : '') +
     (cards.length ? '<div id="feedCards">' + cards.map(feedCardHTML).join('') + '</div>' +
@@ -1540,6 +1635,7 @@ VIEWS.feed = () => {
         '<button class="btn primary big" data-act="feed-reset">Επαναφορά feed</button></div>');
 };
 AFTER.feed = () => {
+  if (!feedState().interestsSet) setTimeout(showInterestPicker, 350);
   NEWS_CATS.forEach((c) => {
     const stale = Date.now() - (S.cache.ts['news:' + c.topic] || 0) > 30 * 60000;
     if (!(S.cache.news[c.topic] || []).length || stale) fetchNews(c.topic, true);
@@ -1584,7 +1680,7 @@ function feedMoreCards() {
     (S.cache.news[c.topic] || []).forEach((n, i) => add(newsCard(n, c, i)));
   });
   cards.forEach((c) => {
-    c.score = c.base + (Number(f.catScore[c.cat]) || 0) * 6 + (f.liked[c.id] ? 15 : 0);
+    c.score = c.base + (Number(f.catScore[c.cat]) || 0) * 8 + (f.liked[c.id] ? 15 : 0);
     if ((Number(f.catScore[c.cat]) || 0) > 0) c.reason = 'Επειδή σου αρέσουν: ' + c.cat;
   });
   cards.sort((a, b) => b.score - a.score);
@@ -1608,7 +1704,7 @@ function loadMoreFeed() {
     feedLoadingMore = false;
     return;
   }
-  more.forEach((c) => feedShown.add(c.id));
+  more.forEach((c) => feedShown.add(c.id)); rememberCards(more);
   box.insertAdjacentHTML('beforeend', more.map(feedCardHTML).join(''));
   feedLoadingMore = false;
 }
@@ -2102,10 +2198,15 @@ function famMerge(list) {
   let added = 0;
   (list || []).forEach((m) => {
     if (!m || !m.id || seen.has(m.id)) return;
-    if (m.type !== 'chat' && m.type !== 'shared') return;
+    if (m.type !== 'chat' && m.type !== 'shared' && m.type !== 'comment') return;
     seen.add(m.id); f.msgs.push(m); added++;
     if (m.type === 'chat' && m.from && m.from !== f.name && route !== 'family') {
       toast('💬 ' + m.from + ': ' + String(m.text || '📎 συνημμένο').slice(0, 60));
+    }
+    if (m.type === 'comment' && m.from && m.from !== f.name && route !== 'thread') {
+      const tagged = Array.isArray(m.tags) && m.tags.includes(f.name);
+      toast((tagged ? '🏷️ ' + m.from + ' σε έκανε tag: ' : '💬 Σχόλιο από ' + m.from + ': ') +
+        String(m.text || '').slice(0, 60));
     }
   });
   if (added) {
@@ -2113,7 +2214,7 @@ function famMerge(list) {
     if (f.msgs.length > 600) f.msgs = f.msgs.slice(-600);
     save();
     if (route === 'family') { f.lastSeen = Date.now(); save(); }
-    if (route === 'family' || route === 'home') render();
+    if (route === 'family' || route === 'home' || route === 'thread') render();
   }
   return added;
 }
@@ -2188,7 +2289,8 @@ function processFamilyHash() {
   return true;
 }
 const famUnread = () => fam().msgs.filter((m) =>
-  m.type === 'chat' && m.from !== fam().name && (m.ts || 0) > (fam().lastSeen || 0)).length;
+  m.from !== fam().name && (m.ts || 0) > (fam().lastSeen || 0) &&
+  (m.type === 'chat' || (m.type === 'comment' && Array.isArray(m.tags) && m.tags.includes(fam().name)))).length;
 const famTime = (ts) => {
   const d = new Date(ts || 0);
   const day = dstr(d) === todayStr() ? 'σήμερα' : fmtDateShort(dstr(d));
@@ -2222,11 +2324,14 @@ function famChatHTML() {
   }
   return '<div class="fam-chat">' + chats.map((m) => {
     const mine = m.from === f.name;
+    const nComments = famComments(m.id).length;
     return '<div class="fam-row' + (mine ? ' mine' : '') + '"><div class="fam-bubble' + (mine ? ' mine' : '') + '">' +
       (mine ? '' : '<div class="fam-from">' + esc(m.from || '') + '</div>') +
       famAttachmentHTML(m.attachment) +
-      (m.text ? '<div class="fam-text">' + esc(m.text) + '</div>' : '') +
+      (m.shared ? famSharedCardHTML(m.shared) : (m.text ? '<div class="fam-text">' + esc(m.text) + '</div>' : '')) +
       '<div class="fam-when">' + famTime(m.ts) + '</div>' +
+      '<button class="btn small-btn fam-comments-btn" data-act="thread-open" data-id="' + esc(m.id) + '">' +
+      '💬 Σχόλια' + (nComments ? ' (' + nComments + ')' : '') + ' · 🏷️ tag</button>' +
       '</div></div>';
   }).join('') + '</div>';
 }
@@ -2997,8 +3102,8 @@ VIEWS.settings = () => {
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>' +
     '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
     '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
-    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 🎮 παιχνίδια Μνήμης και Αντίδρασης με οικογενειακό σκορ, ' +
-    'animation ανοίγματος και επαγγελματική εμφάνιση σε όλη την εφαρμογή.</p>' +
+    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: ✨ προσωπικό feed ανά μέλος με επιλογή ενδιαφερόντων, ' +
+    'κοινοποίηση καρτών στην οικογένεια, σχόλια και tags.</p>' +
     '<button class="btn big" data-nav-go="about">ℹ️ Σχετικά με την εφαρμογή</button>' +
     '<button class="btn big" data-act="welcome-show" style="margin-top:8px">👋 Ξενάγηση</button></div>';
 };
@@ -3188,6 +3293,14 @@ document.addEventListener('click', async (ev) => {
       if (card) card.remove(); else render();
       break;
     }
+    case 'feed-interests': showInterestPicker(); break;
+    case 'feed-share': await feedShareToFamily(id); break;
+    case 'thread-open': threadTargetId = id; threadTags = new Set(); go('thread'); break;
+    case 'tag-toggle': {
+      if (threadTags.has(id)) threadTags.delete(id); else threadTags.add(id);
+      render(); break;
+    }
+    case 'thread-send': await threadSend(); break;
     case 'feed-shuffle': feedShuffle++; render(); window.scrollTo(0,0); break;
     case 'feed-filter': feedFilter = id || 'all'; render(); window.scrollTo(0,0); break;
     case 'feed-quiz': {
@@ -3210,7 +3323,7 @@ document.addEventListener('click', async (ev) => {
       save(); toast('🗳️ Η ψήφος σου καταγράφηκε!'); render();
       break;
     }
-    case 'feed-reset': { const f = feedState(); S.feed = { liked: {}, catScore: {}, hidden: [], quiz: f.quiz, polls: f.polls }; feedFilter = 'all'; save(); render(); break; }
+    case 'feed-reset': { const f = feedState(); const keep = { quiz: f.quiz, polls: f.polls, interests: f.interests, interestsSet: f.interestsSet, interestSeed: f.interestSeed }; S.feed = Object.assign(freshFeed(), keep); S.feedProfiles[feedProfileName()] = S.feed; applyInterests(f.interests || []); feedFilter = 'all'; save(); render(); break; }
     case 'welcome-show': showWelcome(true); break;
     case 'game-tab': gameTab = id === 'reflex' ? 'reflex' : 'memory'; render(); break;
     case 'mem-start': memStart(); break;
@@ -3563,6 +3676,7 @@ document.addEventListener('click', async (ev) => {
     case 'fam-profile': {
       fam().name = id; save(); render(); famConnect();
       toast('👋 Καλώς ήρθες, ' + id + '!');
+      if (!feedState().interestsSet) setTimeout(showInterestPicker, 500);
       break;
     }
     case 'fam-profile-custom': {
@@ -3769,6 +3883,96 @@ async function ptrRefresh() {
   document.addEventListener('touchcancel', () => { if (!ptrRefreshing) reset(); }, { passive: true });
 })();
 
+
+
+/* ---------- v16: share feed -> family, comments + tags ---------- */
+async function feedShareToFamily(cardId) {
+  const c = feedCardById[cardId];
+  if (!c) { toast('Η κάρτα δεν βρέθηκε. Σύρε για ανανέωση και ξαναδοκίμασε.'); return; }
+  const f = fam();
+  if (!f.code || !f.name) {
+    toast('👨‍👩‍👦‍👦 Μπες πρώτα στην Οικογένεια για να μοιράζεσαι κάρτες.');
+    go('family'); return;
+  }
+  const shared = {
+    title: String(c.title || '').slice(0, 300),
+    desc: String(c.desc || c.sub || '').slice(0, 500),
+    link: c.link || '', img: c.img || '',
+    label: String(c.label || ''), cat: c.cat || ''
+  };
+  try {
+    await famPublish({ type: 'chat', kind: 'shared-feed', id: uid(), from: f.name,
+      text: shared.title, shared, ts: Date.now() });
+    toast('↗ Στάλθηκε στην οικογένεια! Άνοιξε το τσατ για σχόλια.');
+    buzz(20);
+  } catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+}
+function famSharedCardHTML(s) {
+  if (!s) return '';
+  const inner = (s.img ? '<img class="fam-img" src="' + esc(s.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
+    (s.label ? '<div class="feed-label">' + esc(s.label) + '</div>' : '') +
+    '<div class="fam-shared-title">' + esc(s.title || '') + '</div>' +
+    (s.desc ? '<div class="fam-shared-desc">' + esc(s.desc) + '</div>' : '') +
+    (s.link ? '<div class="fam-shared-link">Άνοιγμα ↗</div>' : '');
+  return s.link
+    ? '<a class="fam-shared" href="' + esc(s.link) + '" target="_blank" rel="noopener">' + inner + '</a>'
+    : '<div class="fam-shared">' + inner + '</div>';
+}
+const famComments = (targetId) => fam().msgs
+  .filter((m) => m.type === 'comment' && m.targetId === targetId)
+  .sort((x, y) => (x.ts || 0) - (y.ts || 0));
+function famMembers() {
+  const names = new Set(FAM_PROFILES);
+  fam().msgs.forEach((m) => { if (m.from) names.add(m.from); });
+  if (fam().name) names.add(fam().name);
+  return Array.from(names);
+}
+let threadTargetId = null;
+let threadTags = new Set();
+VIEWS.thread = () => {
+  const f = fam();
+  const target = f.msgs.find((m) => m.id === threadTargetId);
+  if (!target) return '<div class="card"><p>Το μήνυμα δεν βρέθηκε.</p>' +
+    '<button class="btn primary big" data-nav-go="family">👨‍👩‍👦‍👦 Πίσω στην οικογένεια</button></div>';
+  const comments = famComments(target.id);
+  const members = famMembers().filter((n) => n !== f.name);
+  return '<button class="btn small-btn" data-nav-go="family">‹ Οικογένεια</button>' +
+    '<div class="card" style="margin-top:10px"><div class="fam-from">' + esc(target.from || '') +
+    ' · ' + famTime(target.ts) + '</div>' +
+    famAttachmentHTML(target.attachment) +
+    (target.shared ? famSharedCardHTML(target.shared)
+      : '<div class="fam-text">' + esc(target.text || '') + '</div>') + '</div>' +
+    '<h3>💬 Σχόλια (' + comments.length + ')</h3>' +
+    (comments.length ? '<div class="fam-chat">' + comments.map((m) => {
+      const mine = m.from === f.name;
+      return '<div class="fam-row' + (mine ? ' mine' : '') + '"><div class="fam-bubble' + (mine ? ' mine' : '') + '">' +
+        (mine ? '' : '<div class="fam-from">' + esc(m.from || '') + '</div>') +
+        '<div class="fam-text">' + esc(m.text || '') + '</div>' +
+        (Array.isArray(m.tags) && m.tags.length
+          ? '<div class="fam-tags">' + m.tags.map((t) => '<span class="pill">@' + esc(t) + '</span>').join('') + '</div>' : '') +
+        '<div class="fam-when">' + famTime(m.ts) + '</div></div></div>';
+    }).join('') + '</div>'
+      : '<div class="card"><p class="muted" style="margin:0">Κανένα σχόλιο ακόμα. Γράψε το πρώτο! 💬</p></div>') +
+    '<div class="card"><h3>✎ Σχολίασε</h3>' +
+    '<div class="muted small">🏷️ Κάνε tag όποιον θες να το δει:</div>' +
+    '<div class="chips" style="margin-top:8px">' + members.map((n) =>
+      '<button class="chip' + (threadTags.has(n) ? ' on' : '') + '" data-act="tag-toggle" data-id="' + esc(n) + '">@' + esc(n) + '</button>').join('') + '</div>' +
+    '<div class="fam-composer"><input id="threadText" placeholder="Γράψε σχόλιο…">' +
+    '<button class="btn primary fam-send" data-act="thread-send">➤</button></div></div>';
+};
+AFTER.thread = () => { famConnect(); };
+async function threadSend() {
+  const input = document.getElementById('threadText');
+  const text = input ? input.value.trim() : '';
+  if (!text) { toast('Γράψε πρώτα ένα σχόλιο.'); return; }
+  if (!threadTargetId) return;
+  try {
+    await famPublish({ type: 'comment', id: uid(), targetId: threadTargetId,
+      from: fam().name, text, tags: Array.from(threadTags), ts: Date.now() });
+    threadTags = new Set();
+    render();
+  } catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
+}
 
 /* ---------- v15: Παιχνίδια, Σχετικά, ξενάγηση, splash (by Bourneles Industries) ---------- */
 const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
