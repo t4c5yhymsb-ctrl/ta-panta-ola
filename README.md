@@ -300,3 +300,5 @@ Apple Calendar, το iPhone ειδοποιεί ακόμα κι αν η εφαρ�
 - v33: group chat participants sheet (avatar/name/phone/call/DM per member).
 
 - v34: download button on chat/DM/album attachments, share-sheet save to Photos on iOS.
+
+- v35: chat performance (latest 50 + load older, content-visibility, lazy images, no bubble shadows/blur, no poll rerender when unchanged).

@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 34;
+const APP_VERSION = 35;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -655,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 34</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 35</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">⬇️ <strong>Κατέβασε φωτογραφίες και βίντεο</strong> από τσατ και άλμπουμ με ένα πάτημα — στο iPhone αποθήκευση στις Φωτογραφίες μέσω Share.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">⚡ <strong>Το τσατ έγινε γρήγορο</strong> — κύλιση χωρίς κόλλημα, ακόμα και με πολλά μηνύματα και φωτογραφίες.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2350,7 +2350,7 @@ async function pushNotifyFamily(title, body, sos, msgId) {
   try { await fetch(server + '/notify', { method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ family: await famTopicFor(fam().code), title, body, sos: !!sos, from: fam().name, id: msgId || '' }) }); } catch (e) {}
 }
-let chatConv = 'list'; let showParticipants = false; // 'list' | 'group' | member name (DM)
+let chatConv = 'list'; let showParticipants = false; let chatLimit = 50; // 'list' | 'group' | member name (DM)
 async function famDMTopic(peer) {
   const pair = [fam().name, peer].sort().join('|');
   const hex = await sha256('dm:' + famNormCode(fam().code) + ':' + pair);
@@ -2553,8 +2553,8 @@ async function famPoll(silent) {
       } catch (e) { return null; }
     }).filter(Boolean);
     famStatus = 'ok';
-    famMerge(msgs);
-    if (route === 'family' || route === 'chat') render();
+    const addedN = famMerge(msgs);
+    if (addedN && (route === 'family' || route === 'chat')) render();
     return true;
   } catch (e) {
     if (!famWSReady) famStatus = 'error';
@@ -2643,7 +2643,7 @@ function famAttachmentHTML(a) {
   if (!a || !a.url || !/^https:\/\//.test(a.url)) return '';
   if (a.kind === 'image') {
     return '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' +
-      '<img class="fam-img" src="' + esc(a.url) + '" alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy"></a>' +
+      '<img class="fam-img" src="' + esc(a.url) + '" alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy" decoding="async"></a>' +
       '<div>' + famDlBtn(a.url, a.name || 'φωτογραφία.jpg', 'image') + '</div>';
   }
   if (a.kind === 'audio') return '<div class="fam-voice">🎙️<audio src="' + esc(a.url) + '" controls preload="metadata"></audio>' + (a.dur ? '<span class="muted small">' + a.dur + '″</span>' : '') + '</div><div>' + famDlBtn(a.url, a.name || 'φωνητικό.m4a', 'audio') + '</div>';
@@ -2686,7 +2686,9 @@ function famChatHTML() {
     return '<div class="card"><p class="muted" style="margin:0">Δεν υπάρχουν μηνύματα ακόμα. Γράψε το πρώτο! 💬<br>' +
       'Με το 📎 στέλνεις φωτογραφίες, βίντεο και αρχεία.</p></div>';
   }
-  return '<div class="fam-chat">' + chats.map((m) => {
+  const shown = chats.slice(-chatLimit);
+  return (chats.length > shown.length ? '<button class="btn big" data-act="chat-older">⬆️ Φόρτωσε παλαιότερα μηνύματα (' + (chats.length - shown.length) + ' ακόμα)</button>' : '') +
+    '<div class="fam-chat">' + shown.map((m) => {
     const mine = m.from === f.name;
     const nComments = famComments(m.id).length;
     return '<div class="fam-row' + (mine ? ' mine' : '') + '"><div class="fam-bubble' + (mine ? ' mine' : '') + '">' +
@@ -2721,7 +2723,7 @@ function famAlbumPhotos(){ return fam().msgs.filter(m=>(m.type==='chat'&&m.attac
 function famAlbumHTML(){ const ph=famAlbumPhotos();
   return '<div class="card"><h3>📸 Οικογενειακό άλμπουμ</h3><p class="muted small">Φωτογραφίες από το τσατ και όσες ανεβάζετε εδώ. Πάτα για μεγάλη προβολή.</p>'+
   '<button class="btn primary big" data-act="fam-album-add">📸 Πρόσθεσε φωτογραφία στο άλμπουμ</button><input type="file" id="famAlbumInput" accept="image/*" class="hidden">'+
-  (ph.length?'<div class="album-grid">'+ph.map(m=>{const u=m.attachment?m.attachment.url:m.url;return '<div class="album-item"><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="" loading="lazy"></a><span>'+esc(m.from||'')+' · '+famTime(m.ts)+'</span>'+famDlBtn(u,'φωτογραφία.jpg','image')+'</div>';}).join('')+'</div>':'<p class="muted small">Καμία φωτογραφία ακόμα. Στείλε μία στο τσατ ή πρόσθεσέ την εδώ!</p>')+'</div>'; }
+  (ph.length?'<div class="album-grid">'+ph.map(m=>{const u=m.attachment?m.attachment.url:m.url;return '<div class="album-item"><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="" loading="lazy" decoding="async"></a><span>'+esc(m.from||'')+' · '+famTime(m.ts)+'</span>'+famDlBtn(u,'φωτογραφία.jpg','image')+'</div>';}).join('')+'</div>':'<p class="muted small">Καμία φωτογραφία ακόμα. Στείλε μία στο τσατ ή πρόσθεσέ την εδώ!</p>')+'</div>'; }
 function famChallengeHTML(){ const wk=famWeekKey(); const games=[['memory','🧠 Μνήμη'],['reflex','⚡ Αντίδραση'],['quiz','❓ Κουίζ']];
   const chal=games[parseInt(wk.replace(/-/g,''),10)%3];
   const pts={}; famSharedItems('score').filter(x=>famWeekKey(x.ts)===wk).forEach(x=>{pts[x.from]=(pts[x.from]||0)+(Number(x.points)||10);});
@@ -4441,9 +4443,10 @@ document.addEventListener('click', async (ev) => {
     case 'ig-handle-change': S.settings.igHandle = ''; save(); render(); break;
     case 'fam-send': await famSendChat(); break;
     case 'fam-download': await famDownload(el.dataset.url, el.dataset.name, el.dataset.kind); break;
-    case 'chat-open': chatConv = id; showParticipants = false; render(); window.scrollTo(0, document.body.scrollHeight); famPollDMs(); break;
+    case 'chat-open': chatConv = id; showParticipants = false; chatLimit = 50; render(); window.scrollTo(0, document.body.scrollHeight); famPollDMs(); break;
     case 'chat-list': chatConv = 'list'; showParticipants = false; render(); break;
     case 'chat-participants': showParticipants = true; render(); break;
+    case 'chat-older': chatLimit += 50; render(); break;
     case 'chat-participants-close': showParticipants = false; render(); break;
     case 'fam-sos': await famSendSOS(); break;
     case 'fam-voice': await famToggleVoice(); break;

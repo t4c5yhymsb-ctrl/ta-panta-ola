@@ -571,3 +571,8 @@ input,select,textarea{border-radius:15px}
 .chat-title-btn{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:4px}
 .participants-sheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
 .participants-card{background:var(--card,#fff);color:var(--text,#111);width:100%;max-width:760px;margin:0 auto;border-radius:20px 20px 0 0;padding:16px;max-height:75vh;overflow:auto;animation:sheetUp .24s ease both}
+
+.fam-row{content-visibility:auto;contain-intrinsic-size:auto 72px}
+.fam-bubble{box-shadow:none}
+.fam-img{max-height:320px;object-fit:cover;width:100%}
+.chat-composer{-webkit-backdrop-filter:none;backdrop-filter:none}
