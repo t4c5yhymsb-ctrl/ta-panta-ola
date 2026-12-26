@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 27;
+const APP_VERSION = 28;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -655,9 +655,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 27</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 28</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🆘 <strong>SOS και μηνύματα με κλειστή εφαρμογή</strong> — Οικογένεια → Ειδοποιήσεις → Ενεργοποίηση.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">🆘 <strong>SOS και μηνύματα με κλειστή εφαρμογή</strong> — πάτα «Ενεργοποίηση ειδοποιήσεων» στο Τσατ, μία φορά. Χωρίς άλλη εφαρμογή!</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2316,6 +2316,14 @@ async function famAnnounceProfile() {
   try { await famPublish({ type: 'profile', id: uid(), from: f.name,
     phone: (f.phones && f.phones[f.name]) || '', ts: Date.now() }); } catch (e) {}
 }
+const DEFAULT_PUSH_SERVER = 'https://ta-panta-ola-push.55jt89wjj4.workers.dev';
+const pushServer = () => (S.settings.pushServer || DEFAULT_PUSH_SERVER).replace(/\/$/, '');
+function pushPromptHTML() {
+  if (S.settings.pushSub) return '';
+  return '<div class="card" style="border-color:var(--accent,#0b6e2f)"><h3>🔔 Ειδοποιήσεις με κλειστή εφαρμογή</h3>' +
+    '<p class="small" style="margin:4px 0 8px">Πάτα μία φορά για να χτυπάνε μηνύματα και <strong>SOS</strong> ακόμα και κλειστή η εφαρμογή — χωρίς άλλη εφαρμογή.</p>' +
+    '<button class="btn big primary" data-act="push-enable">🔔 Ενεργοποίηση ειδοποιήσεων κλειστής εφαρμογής</button></div>';
+}
 const VAPID_PUBLIC = 'BPJIYSwhKfKidmmR5Mr5_eOMxz-FPMNhpIGSFS8mxWZoi_dMYN-mtTrCiXtOwnnDOQ1JnD-2U2ZalyaUQnlOeTQ';
 async function enableWebPush() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -2327,17 +2335,17 @@ async function enableWebPush() {
     const key = Uint8Array.from(atob(VAPID_PUBLIC.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     S.settings.pushSub = sub.toJSON(); save();
-    const server = (S.settings.pushServer || '').replace(/\/$/, '');
+    const server = pushServer();
     if (server && fam().code) {
       const r = await fetch(server + '/subscribe', { method:'POST', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({ family: await famTopicFor(fam().code), sub: sub.toJSON() }) });
       toast(r.ok ? '✅ Ειδοποιήσεις κλειστής εφαρμογής ενεργές!' : '⚠️ Η εγγραφή δεν έφτασε στον server. Έλεγξε τη διεύθυνση.');
-    } else toast('✅ Εγγραφή push έγινε! Μένει να μπει η διεύθυνση push server (Οικογένεια → Ειδοποιήσεις).');
+    } else toast('✅ Εγγραφή push έγινε!');
   } catch (e) { toast('⚠️ Δεν ενεργοποιήθηκε το push: ' + e.message); }
   render();
 }
 async function pushNotifyFamily(title, body, sos) {
-  const server = (S.settings.pushServer || '').replace(/\/$/, '');
+  const server = pushServer();
   if (!server || !fam().code) return;
   try { await fetch(server + '/notify', { method:'POST', headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ family: await famTopicFor(fam().code), title, body, sos: !!sos, from: fam().name }) }); } catch (e) {}
@@ -2767,12 +2775,12 @@ VIEWS.family = () => {
     statusLine +
     '<div class="chips">' + tabs.map((t) =>
       '<button class="chip' + (famTab === t[0] ? ' on' : '') + '" data-act="fam-tab" data-id="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
-    body +
+    pushPromptHTML() + body +
     '<div class="card"><h3>🔔 Ειδοποιήσεις</h3>' +
     '<button class="btn big primary" data-act="fam-notif-test">🔔 Δοκίμασε ειδοποίηση</button>' +
     '<button class="btn big primary" data-act="push-enable" style="margin-top:8px">🔔 Ενεργοποίηση ειδοποιήσεων κλειστής εφαρμογής</button>' +
-    '<label>Διεύθυνση push server (μία φορά, από τον George)</label>' +
-    '<input id="pushServerInput" placeholder="https://...workers.dev" value="' + esc(S.settings.pushServer || '') + '">' +
+    '<label>Διεύθυνση push server (έτοιμη — άλλαξέ την μόνο αν χρειαστεί)</label>' +
+    '<input id="pushServerInput" placeholder="https://...workers.dev" value="' + esc(S.settings.pushServer || DEFAULT_PUSH_SERVER) + '">' +
     '<button class="btn big" data-act="push-server-save" style="margin-top:8px">💾 Αποθήκευση διεύθυνσης</button>' +
     '<p class="muted small">Με την εφαρμογή ανοιχτή ή στο παρασκήνιο, τα μηνύματα και το SOS χτυπάνε εδώ. ' +
     'Με <strong>κλειστή</strong> εφαρμογή, το κινητό δεν αφήνει ιστοσελίδα να χτυπήσει μόνη της. ' +
@@ -2934,6 +2942,7 @@ VIEWS.chat = () => {
       '<br><span class="muted small">Ομάδα οικογένειας ή προσωπικό μήνυμα</span></span>' +
       '<button class="btn small-btn primary" data-act="fam-invite">↗ Πρόσκληση</button>' +
       '<button class="btn small-btn sos-mini" data-act="fam-sos">🆘 SOS</button></div>' +
+      pushPromptHTML() +
       convRow('group', '👨‍👩‍👦‍👦', 'Η οικογένειά μας', famMembers().join(' · ')) +
       famMembers().filter((n) => n !== f.name).map((n) => convRow(n, esc(n.slice(0, 1)), n, 'Προσωπικό μήνυμα')).join('');
   }
