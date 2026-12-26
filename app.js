@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 39;
+const APP_VERSION = 40;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -660,9 +660,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 39</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 40</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">✨ <strong>Οι προτιμήσεις του «Για σένα» κυλάνε σωστά</strong> — scroll μέσα στο παράθυρο, όχι στα άρθρα από πίσω, και το κουμπί αποθήκευσης μένει πάντα ορατό.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">👥 <strong>Μέλη & ειδοποιήσεις διορθωμένα</strong> — κουμπί «🔄 Ανανέωση μελών», σωστή εγγραφή push στον server και SOS με κλειστή εφαρμογή χωρίς άλλη εφαρμογή.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2360,12 +2360,27 @@ async function famRequestProfiles() {
   _reqAt = Date.now();
   try { await famPublish({ type: 'profile-request', id: uid(), from: f.name, ts: Date.now() }); } catch (e) {}
 }
+const famNormName = (name) => String(name || '').normalize('NFC').replace(/\s+/g, ' ').trim();
 function famRememberMember(name) {
-  name = String(name || '').trim();
+  name = famNormName(name);
   if (!name) return false;
   const f = fam(); f.members = Array.isArray(f.members) ? f.members : [];
-  if (!f.members.includes(name)) { f.members.push(name); return true; }
+  const key = name.toLocaleLowerCase('el-GR');
+  if (!f.members.some((n) => famNormName(n).toLocaleLowerCase('el-GR') === key)) { f.members.push(name); return true; }
   return false;
+}
+async function famRefreshMembers(manual) {
+  const f = fam(); if (!f.code || !f.name) return;
+  if (manual) toast('🔄 Ανανέωση μελών…');
+  famRememberMember(f.name); save();
+  famConnect();
+  await famPoll(true);
+  _announceAt = 0; _reqAt = 0;
+  await famAnnounceProfile(true);
+  await famRequestProfiles();
+  setTimeout(async () => { await famPoll(true); if (route === 'chat' || route === 'family') render(); }, 2500);
+  if (route === 'chat' || route === 'family') render();
+  if (manual) toast('👥 Μέλη: ' + famMembers().join(' · '));
 }
 const DEFAULT_PUSH_SERVER = 'https://ta-panta-ola-push.55jt89wjj4.workers.dev';
 const pushServer = () => (S.settings.pushServer || DEFAULT_PUSH_SERVER).replace(/\/$/, '');
@@ -2376,6 +2391,27 @@ function pushPromptHTML() {
     '<button class="btn big primary" data-act="push-enable">🔔 Ενεργοποίηση ειδοποιήσεων κλειστής εφαρμογής</button></div>';
 }
 const VAPID_PUBLIC = 'BPJIYSwhKfKidmmR5Mr5_eOMxz-FPMNhpIGSFS8mxWZoi_dMYN-mtTrCiXtOwnnDOQ1JnD-2U2ZalyaUQnlOeTQ';
+async function pushRegisterSubscription(sub, silent) {
+  const server = pushServer();
+  if (!server || !fam().code || !sub) return false;
+  const family = await famTopicFor(fam().code);
+  const name = famNormName(fam().name);
+  const json = typeof sub.toJSON === 'function' ? sub.toJSON() : sub;
+  const attempts = [
+    Object.assign({}, json, { family, name }), // deployed Worker: flat {family,name,endpoint,keys}
+    { family, name, sub: json } // fallback for nested-format Worker
+  ];
+  let lastStatus = 0;
+  for (const body of attempts) {
+    try {
+      const r = await fetch(server + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      lastStatus = r.status;
+      if (r.ok) { S.settings.pushSub = json; S.settings.pushRegisteredAt = Date.now(); save(); return true; }
+    } catch (e) { lastStatus = 0; }
+  }
+  if (!silent) toast('⚠️ Η εγγραφή ειδοποιήσεων δεν έφτασε στον server' + (lastStatus ? ' (κωδικός ' + lastStatus + ')' : ' (χωρίς σύνδεση)') + '. Δοκίμασε ξανά με ίντερνετ.');
+  return false;
+}
 async function enableWebPush() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
     toast('🔕 Αυτό το κινητό/πρόγραμμα δεν υποστηρίζει push. Βάλε την εφαρμογή στην αρχική οθόνη πρώτα (iPhone: Share → Add to Home Screen).'); return; }
@@ -2386,14 +2422,24 @@ async function enableWebPush() {
     const key = Uint8Array.from(atob(VAPID_PUBLIC.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
     const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     S.settings.pushSub = sub.toJSON(); save();
-    const server = pushServer();
-    if (server && fam().code) {
-      const r = await fetch(server + '/subscribe', { method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({ family: await famTopicFor(fam().code), name: fam().name, sub: sub.toJSON() }) });
-      toast(r.ok ? '✅ Ειδοποιήσεις κλειστής εφαρμογής ενεργές!' : '⚠️ Η εγγραφή δεν έφτασε στον server. Έλεγξε τη διεύθυνση.');
-    } else toast('✅ Εγγραφή push έγινε!');
+    if (fam().code) {
+      const ok = await pushRegisterSubscription(sub, false);
+      if (ok) toast('✅ Ειδοποιήσεις κλειστής εφαρμογής ενεργές! Μηνύματα και SOS θα χτυπάνε.');
+    } else toast('✅ Εγγραφή push έγινε! Μπες στην οικογένεια για να συνδεθεί.');
   } catch (e) { toast('⚠️ Δεν ενεργοποιήθηκε το push: ' + e.message); }
   render();
+}
+let _pushReregAt = 0;
+async function pushAutoReregister() {
+  if (Date.now() - _pushReregAt < 60000) return;
+  if (!fam().code || !fam().name || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  _pushReregAt = Date.now();
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await pushRegisterSubscription(sub, true);
+  } catch (e) {}
 }
 async function pushNotifyFamily(title, body, sos, msgId) {
   const server = pushServer();
@@ -2441,13 +2487,15 @@ const famInviteLink = () => location.origin + location.pathname + '#family=' + f
 function famMerge(list) {
   const f = fam();
   const seen = new Set(f.msgs.map((m) => m.id));
-  let added = 0;
+  let added = 0; let memberAdded = false;
   (list || []).forEach((m) => {
-    if (!m || !m.id || seen.has(m.id)) return;
+    if (!m || !m.id) return;
     if (!['chat','shared','comment','sos','profile','profile-request'].includes(m.type)) return;
-    if (m.from) famRememberMember(m.from);
+    if (m.from && famRememberMember(m.from)) memberAdded = true;
+    if (m.dm && famRememberMember(m.dm)) memberAdded = true;
+    if (m.type === 'profile' && m.from) { const nm = famNormName(m.from); if (m.phone) { fam().phones = fam().phones || {}; fam().phones[nm] = m.phone; } if (m.birthday) { fam().birthdays = fam().birthdays || {}; fam().birthdays[nm] = m.birthday; } }
+    if (seen.has(m.id)) return;
     if (m.type === 'profile-request' && m.from !== f.name) { setTimeout(() => famAnnounceProfile(true), 300); }
-    if (m.type === 'profile' && m.from) { if (m.phone) { fam().phones = fam().phones || {}; fam().phones[m.from] = m.phone; } if (m.birthday) { fam().birthdays = fam().birthdays || {}; fam().birthdays[m.from] = m.birthday; } }
     if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) { setTimeout(() => sosAlarm(m), 50); notify('🆘 SOS από ' + (m.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', { tag: 'msg-' + m.id, msgId: m.id, vibrate: [500,200,500,200,500] }); }
     seen.add(m.id); f.msgs.push(m); added++;
     if (m.type === 'chat' && m.from && m.from !== f.name) {
@@ -2464,6 +2512,7 @@ function famMerge(list) {
       if (document.hidden || tagged) notify(tagged ? '🏷️ Tag από ' + m.from : '💬 Σχόλιο από ' + m.from, String(m.text || '').slice(0, 120), { tag: 'msg-' + m.id, msgId: m.id });
     }
   });
+  if (memberAdded && !added) { save(); if (route === 'family' || route === 'chat') render(); }
   if (added) {
     f.msgs.sort((a, b) => (a.ts || 0) - (b.ts || 0));
     if (f.msgs.length > 600) f.msgs = f.msgs.slice(-600);
@@ -2588,7 +2637,7 @@ async function famPublish(obj) {
   if (!results.some((r) => r.status === 'fulfilled')) throw new Error('send-failed');
   famAlertPublish(clean);
   if (clean.type === 'sos') pushNotifyFamily('🆘 SOS από ' + (clean.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true, clean.id);
-  else if (clean.type === 'chat' && !clean.dm) pushNotifyFamily('💬 ' + (clean.from || 'Οικογένεια'), String(clean.text || 'Συνημμένο').slice(0, 120), false, clean.id);
+  else if (clean.type === 'chat' && !clean.dm && !clean.noPush) pushNotifyFamily('💬 ' + (clean.from || 'Οικογένεια'), String(clean.text || 'Συνημμένο').slice(0, 120), false, clean.id);
   famMerge([clean]);
 }
 async function famPoll(silent) {
@@ -2929,13 +2978,14 @@ AFTER.family = () => {
 /* ---------- v17: Instagram-style chat, SOS, voice, calls ---------- */
 let famRecorder = null, famRecChunks = [], famRecStart = 0, sosAudio = null, sosTimer = null;
 function famMembers() {
-  const f = fam(); const names = new Set();
-  (f.members || []).forEach((n) => n && names.add(n));
-  f.msgs.forEach((m) => { if (m.from) names.add(m.from); });
-  Object.keys(f.phones || {}).forEach((n) => names.add(n));
-  Object.keys(f.birthdays || {}).forEach((n) => names.add(n));
-  if (f.name) names.add(f.name);
-  return Array.from(names);
+  const f = fam(); const byKey = new Map();
+  const add = (n) => { const nm = famNormName(n); if (nm) byKey.set(nm.toLocaleLowerCase('el-GR'), nm); };
+  (f.members || []).forEach(add);
+  (f.msgs || []).forEach((m) => { add(m.from); add(m.dm); });
+  Object.keys(f.phones || {}).forEach(add);
+  Object.keys(f.birthdays || {}).forEach(add);
+  add(f.name);
+  return Array.from(byKey.values());
 }
 function famCodeCardHTML() {
   const f = fam();
@@ -2951,7 +3001,7 @@ function famCodeCardHTML() {
 }
 function famMembersHTML() {
   const f = fam(); const phones = f.phones || {};
-  return '<div class="card"><h3>👥 Μέλη & κλήσεις</h3>' + famMembers().map((n) => {
+  return '<div class="card"><h3>👥 Μέλη & κλήσεις</h3><button class="btn" data-act="fam-refresh-members" style="margin-bottom:8px">🔄 Ανανέωση μελών</button>' + famMembers().map((n) => {
     const ph = phones[n];
     return '<div class="item"><span class="fam-avatar">' + esc(n.slice(0, 1)) + '</span><div class="grow"><strong>' + esc(n) + '</strong>' +
       (n === f.name ? ' <span class="muted small">(εσύ)</span>' : '') +
@@ -2997,9 +3047,13 @@ async function famSendSOS() {
   if (!confirm('🆘 Να σταλεί SOS σε όλη την οικογένεια; Τα κινητά τους θα χτυπήσουν δυνατά.')) return;
   const msg = { type: 'sos', id: uid(), from: f.name, text: 'Χρειάζομαι βοήθεια τώρα!', ts: Date.now() };
   try { await famPublish(msg);
-    await famPublish({ type: 'chat', id: uid(), from: f.name, text: '🆘 SOS! Χρειάζομαι βοήθεια τώρα!', ts: Date.now() });
+    await famPublish({ type: 'chat', id: uid(), from: f.name, text: '🆘 SOS! Χρειάζομαι βοήθεια τώρα!', ts: Date.now(), noPush: true });
     toast('🆘 Το SOS στάλθηκε στην οικογένεια!'); go('chat');
-  } catch (e) { toast('⚠️ Το SOS δεν στάλθηκε — έλεγξε το ίντερνετ και κάλεσε τηλεφωνικά!'); }
+  } catch (e) {
+    try { await pushNotifyFamily('🆘 SOS από ' + (f.name || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true, msg.id);
+      toast('🆘 Το SOS στάλθηκε με ειδοποίηση!'); go('chat');
+    } catch (e2) { toast('⚠️ Το SOS δεν στάλθηκε — έλεγξε το ίντερνετ και κάλεσε τηλεφωνικά!'); }
+  }
 }
 async function famToggleVoice() {
   const btn = document.getElementById('famVoiceBtn');
@@ -3057,6 +3111,7 @@ VIEWS.chat = () => {
     };
     return '<div class="chat-head"><span class="grow"><strong style="font-size:20px">💬 Μηνύματα</strong>' +
       '<br><span class="muted small">Ομάδα οικογένειας ή προσωπικό μήνυμα</span></span>' +
+      '<button class="btn small-btn" data-act="fam-refresh-members">🔄 Ανανέωση μελών</button>' +
       '<button class="btn small-btn primary" data-act="fam-invite">↗ Πρόσκληση</button>' +
       '<button class="btn small-btn sos-mini" data-act="fam-sos">🆘 SOS</button></div>' +
       pushPromptHTML() +
@@ -3077,7 +3132,7 @@ VIEWS.chat = () => {
     (famStatus === 'error' ? '<div class="card" style="border-color:var(--error-line);background:var(--error-bg)"><p style="margin:0 0 8px">⚠️ Δεν συνδέθηκε τώρα. Τα μηνύματά σου κρατιούνται και ξαναστέλνονται.</p><button class="btn" data-act="fam-retry">Δοκίμασε ξανά</button></div>' : '') +
     famChatHTML() +
     (showParticipants && !isDM ? '<div class="participants-sheet"><div class="participants-card"><div class="row"><h3 class="grow">👥 Μέλη οικογένειας</h3>' +
-      '<button class="btn small-btn" data-act="chat-participants-close">✕</button></div>' +
+      '<button class="btn small-btn" data-act="fam-refresh-members">🔄 Ανανέωση μελών</button><button class="btn small-btn" data-act="chat-participants-close">✕</button></div>' +
       famMembers().map((n) => { const ph = (f.phones || {})[n];
         return '<div class="item"><span class="fam-avatar big">' + esc(n.slice(0,1)) + '</span><div class="grow"><strong>' + esc(n) + '</strong>' +
         (n === f.name ? ' <span class="muted small">(εσύ)</span>' : '') +
@@ -3095,7 +3150,7 @@ AFTER.chat = () => {
   const f = fam();
   if (!window._famProfileTimer) window._famProfileTimer = setInterval(() => { famAnnounceProfile(true); famRequestProfiles(); }, 30000);
   if (f.code && f.name) {
-    f.lastSeen = Date.now(); save(); famConnect(); famRetryPending(); famPollDMs(); famAnnounceProfile(); famRequestProfiles();
+    f.lastSeen = Date.now(); save(); famConnect(); famRetryPending(); famPollDMs(); famAnnounceProfile(); famRequestProfiles(); pushAutoReregister();
     const input = document.getElementById('famFileInput');
     if (input) input.onchange = () => { if (input.files && input.files[0]) famSendFile(input.files[0]); input.value = ''; };
     const txt = document.getElementById('famChatText');
@@ -4479,6 +4534,7 @@ document.addEventListener('click', async (ev) => {
       famDisconnect(); famTab = 'common'; render(); famConnect();
       break;
     }
+    case 'fam-refresh-members': await famRefreshMembers(true); break;
     case 'fam-add-member': {
       const inp = document.getElementById('famAddMemberName');
       const nm = inp ? inp.value.trim() : '';
@@ -4803,13 +4859,14 @@ const famComments = (targetId) => fam().msgs
   .filter((m) => m.type === 'comment' && m.targetId === targetId)
   .sort((x, y) => (x.ts || 0) - (y.ts || 0));
 function famMembers() {
-  const f = fam(); const names = new Set();
-  (f.members || []).forEach((n) => n && names.add(n));
-  f.msgs.forEach((m) => { if (m.from) names.add(m.from); });
-  Object.keys(f.phones || {}).forEach((n) => names.add(n));
-  Object.keys(f.birthdays || {}).forEach((n) => names.add(n));
-  if (f.name) names.add(f.name);
-  return Array.from(names);
+  const f = fam(); const byKey = new Map();
+  const add = (n) => { const nm = famNormName(n); if (nm) byKey.set(nm.toLocaleLowerCase('el-GR'), nm); };
+  (f.members || []).forEach(add);
+  (f.msgs || []).forEach((m) => { add(m.from); add(m.dm); });
+  Object.keys(f.phones || {}).forEach(add);
+  Object.keys(f.birthdays || {}).forEach(add);
+  add(f.name);
+  return Array.from(byKey.values());
 }
 let threadTargetId = null;
 let threadTags = new Set();
@@ -5091,6 +5148,7 @@ function startApp() {
   if (!processFamilyHash() && !processJarvisHash()) go('home');
   maybeWelcome();
   famConnect();
+  setTimeout(pushAutoReregister, 2000);
   fetchWeather(true);
   fetchMarine(true);
   fetchMatches(true);
