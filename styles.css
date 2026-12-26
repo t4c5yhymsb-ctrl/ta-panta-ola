@@ -639,3 +639,25 @@ body[data-route="chat"] .fab{display:none}
 .fam-row{min-width:0}
 .fam-img,.fam-video{max-width:100%}
 .chat-head .grow,.conv-row .grow{min-width:0;overflow-wrap:anywhere}
+
+/* v44: clean Instagram-like chat — chat header replaces topbar, no overlaps/gaps */
+body[data-route="chat"] .topbar{display:none}
+body[data-route="chat"] .view{padding:0 12px calc(84px + env(safe-area-inset-bottom))}
+body[data-route="chat"] .fab{display:none}
+.chat-head{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+  margin:0 -12px 10px;padding:calc(8px + env(safe-area-inset-top)) 12px 10px;
+  background:var(--bg);border-bottom:1px solid var(--line)}
+.chat-head .grow{flex:1 1 130px;min-width:0}
+.chat-head .small-btn{flex:none}
+.chat-back{flex:none;width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
+.chat-status-row{margin:0 0 10px}
+.fam-chat{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
+.fam-row{display:flex;min-width:0}
+.fam-bubble{max-width:82%;min-width:0;overflow-wrap:anywhere}
+.chat-composer{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));z-index:30;
+  display:flex;gap:6px;align-items:center;margin:0;padding:6px;
+  background:var(--card);border:1px solid var(--line);border-radius:999px}
+.chat-composer input{flex:1;min-width:0;border:0;background:transparent;padding:10px 6px}
+.chat-composer .fam-attach,.chat-composer .fam-send{flex:none;min-width:46px;min-height:46px;border-radius:50%;padding:0}
+.conv-row{display:flex;gap:12px;align-items:center;width:100%;text-align:left}
+.toast{bottom:calc(140px + env(safe-area-inset-bottom))}

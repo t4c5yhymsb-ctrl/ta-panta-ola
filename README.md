@@ -311,3 +311,6 @@ Apple Calendar, το iPhone ειδοποιεί ακόμα κι αν η εφαρ�
 - v42: 🔍 Έλεγχος οικογένειας diagnostics (code/topic/members/MQTT/ntfy/push permission/subscription host/last subscribe+notify), «Δοκίμασε ειδοποίηση σε εμένα», SOS sent-count toast, stale-topic guard, profile presence not stored, connect/poll render-loop guards, chat scroll preservation, sticky header/composer safe-area format fix, VAPID-key subscription refresh, SW SOS/self-test always show.
 
 - v43: fast send path — optimistic instant, MQTT/ntfy race (first wins, other background), 3s/5s timeouts, push parallel never blocking, background queue/retry, DM push.
+
+## v44
+- Καθαρό Instagram-like τσατ: επικεφαλίδα συνομιλίας αντί topbar, σταθερός composer πάνω από tabbar, χωρίς επικαλύψεις/κενά.
