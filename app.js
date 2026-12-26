@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 20;
+const APP_VERSION = 21;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -133,7 +133,7 @@ const DEFAULT_STATE = {
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
     birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0, welcomeSeen: false, igHandle: ''
   },
-  cache: { weather: null, marine: null, matches: null, standings: null, news: {}, ts: {} }
+  cache: { weather: null, marine: null, air: null, matches: null, standings: null, news: {}, ts: {} }
 };
 let S = loadState();
 function loadState() {
@@ -144,7 +144,7 @@ function loadState() {
     const merged = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
     merged.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings)), parsed.settings || {});
     merged.settings.notif = Object.assign({}, DEFAULT_STATE.settings.notif, (parsed.settings || {}).notif || {});
-    merged.cache = Object.assign({ weather: null, marine: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
+    merged.cache = Object.assign({ weather: null, marine: null, air: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
     if (!merged.usage || typeof merged.usage !== 'object') merged.usage = {};
     if (!Array.isArray(merged.instagram)) merged.instagram = [];
     if (!merged.games || typeof merged.games !== 'object') merged.games = { memoryBest: null, reflexBest: null, plays: 0 };
@@ -372,7 +372,7 @@ const TITLES = {
   countdowns: ['Αντίστροφες μετρήσεις', 'Πόσες μέρες μένουν'], docs: ['Έγγραφα', 'Λήξεις σημαντικών εγγράφων'],
   tickets: ['Εισιτήρια και εκδρομές', 'Υπενθυμίσεις για αγώνες και ταξίδια'],
   review: ['Ανασκόπηση', 'Μήνας και χρονιά σε αριθμούς'], search: ['Αναζήτηση', 'Σε όλα όσα έχεις γράψει'],
-  settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], sync: ['Συγχρονισμός με τον Μπάντι', 'Αντιγραφή και εισαγωγή δεδομένων'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή'],
+  settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], sync: ['Συγχρονισμός με τον Μπάντι', 'Αντιγραφή και εισαγωγή δεδομένων'], install: ['Εγκατάσταση στο κινητό', 'iPhone & Android, σαν κανονική εφαρμογή'],
   instagram: ['📸 Instagram', 'Το δικό σου Instagram · followers και stories'],
   feed: ['✨ Για σένα', 'Το προσωπικό σου feed'],
   family: ['👨‍👩‍👦‍👦 Οικογένεια', 'Κοινή πτέρυγα · κωδικός · μέλη'],
@@ -384,6 +384,7 @@ const TITLES = {
 const SECTIONS = {
   family: ['👨‍👩‍👦‍👦','Οικογένεια','Κοινό ημερολόγιο, κοινά ψώνια, κωδικός και μέλη','c-pink'],
   chat: ['💬','Τσατ','Οικογενειακό τσατ με φωνητικά, φωτογραφίες και SOS','c-pink'],
+  mpanti: ['🤖','Μπάντι','Ρώτα με για καιρό, αγώνες, γενέθλια και βοήθεια','c-teal'],
   games: ['🎮','Παιχνίδια','Μνήμη και αντίδραση — ποιος της οικογένειας είναι ο καλύτερος;','c-purple'],
   about: ['ℹ️','Σχετικά','Τα Πάντα Όλα · by Bourneles Industries','c-slate'],
   feed: ['✨','Για σένα','Fun facts, φράσεις βιβλίων, νέα και ό,τι αγαπάς','c-purple'],
@@ -405,7 +406,7 @@ const SECTIONS = {
   search: ['⌕','Αναζήτηση','Σε όλα όσα έχεις γράψει','c-slate'],
   sync: ['🤖','Συγχρονισμός με τον Μπάντι','Στείλε τα δεδομένα σου στον Μπάντι ή φέρε ό,τι σου ετοιμάσει','c-blue'],
   settings: ['⚙','Ρυθμίσεις','Ειδοποιήσεις, PIN και αντίγραφο ασφαλείας','c-slate'],
-  install: ['📱','Εγκατάσταση στο iPhone','Σαν κανονική εφαρμογή, χωρίς App Store','c-blue'],
+  install: ['📱','Εγκατάσταση στο κινητό','iPhone & Android, χωρίς App Store','c-blue'],
   calendar: ['▦','Ημερολόγιο','Μήνας, εβδομάδα, χρονιά, αργίες','c-blue'],
   lists: ['🔔','Υπενθυμίσεις & λίστες','Ό,τι δεν πρέπει να ξεχάσεις','c-teal'],
   matches: ['●','Αγώνες','Αγώνες, EuroLeague, βαθμολογίες','c-green']
@@ -639,9 +640,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 20</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 21</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">✍️ <strong>Δικά σου ενδιαφέροντα στο feed:</strong> γράψε ό,τι θες — μόδα, αυτοκίνητα, μαγειρική, ταξίδια — και θα σου φέρνει ζωντανές ειδήσεις γι’ αυτό. Από «⚙️ Τα ενδιαφέροντά μου» στο feed.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">💬 <strong>Το οικογενειακό τσατ διορθώθηκε</strong> με διπλό κανάλι αποστολής και ειδοποιήσεις — πάτα 🔔 στο Τσατ. 📱 Οδηγίες εγκατάστασης και για Android. 🌤️ Αναλυτικός καιρός ώρα-ώρα.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -661,7 +662,9 @@ VIEWS.home = () => {
     '<br><span class="muted small">Fun facts · φράσεις βιβλίων · νέα · ό,τι αγαπάς</span></span>' +
     '<span class="chev">›</span></button>' +
   famHomeEntryHTML() +
-  '<button class="card feed-entry games-entry" data-nav-go="games"><span class="feed-entry-ic games-ic">🎮</span>' +
+  '<button class="card feed-entry" data-nav-go="mpanti"><span class="feed-entry-ic">🤖</span>' +
+    '<span class="grow" style="text-align:left"><strong>Ρώτα τον Μπάντι</strong><br><span class="muted small">Καιρός, αγώνες, γενέθλια, βοήθεια</span></span><span class="chev">›</span></button>' +
+    '<button class="card feed-entry games-entry" data-nav-go="games"><span class="feed-entry-ic games-ic">🎮</span>' +
     '<span class="grow" style="text-align:left"><strong>Παιχνίδια</strong>' +
     '<br><span class="muted small">Μνήμη · Αντίδραση · οικογενειακό σκορ</span></span>' +
     '<span class="chev">›</span></button>' +
@@ -1001,6 +1004,64 @@ AFTER.calendar = () => {
 
 /* ---------- Weather ---------- */
 let weatherLoading = false;
+function weatherIcon(code) {
+  code = Number(code);
+  if (code === 0) return '☀️';
+  if (code <= 2) return '🌤️';
+  if (code === 3) return '☁️';
+  if (code === 45 || code === 48) return '🌫️';
+  if (code >= 51 && code <= 57) return '🌦️';
+  if (code >= 61 && code <= 67) return '🌧️';
+  if (code >= 71 && code <= 77) return '❄️';
+  if (code >= 80 && code <= 82) return '🌧️';
+  if (code >= 95) return '⛈️';
+  return '🌡️';
+}
+function weatherDetailHTML(w) {
+  const c = w.current, d = w.daily, h = w.hourly;
+  let html = '<div class="stat-grid wx-detail">' +
+    '<div class="stat"><div class="n">' + Math.round(c.apparent_temperature) + '°C</div><div class="muted small">Αίσθηση</div></div>' +
+    '<div class="stat"><div class="n">' + c.relative_humidity_2m + '%</div><div class="muted small">Υγρασία</div></div>' +
+    (c.surface_pressure != null ? '<div class="stat"><div class="n">' + Math.round(c.surface_pressure) + '</div><div class="muted small">Πίεση hPa</div></div>' : '') +
+    '<div class="stat"><div class="n">' + Math.round(c.wind_speed_10m) + ' km/h</div><div class="muted small">Άνεμος ' + compassText(c.wind_direction_10m) + '</div></div>' +
+    (c.wind_gusts_10m != null ? '<div class="stat"><div class="n">' + Math.round(c.wind_gusts_10m) + ' km/h</div><div class="muted small">Ριπές ανέμου</div></div>' : '') +
+    (c.precipitation != null ? '<div class="stat"><div class="n">' + numFmt(c.precipitation) + ' mm</div><div class="muted small">Βροχή τώρα</div></div>' : '') +
+    (d.uv_index_max && d.uv_index_max[0] != null ? '<div class="stat"><div class="n">' + Math.round(d.uv_index_max[0]) + '</div><div class="muted small">UV σήμερα (μέγ.)</div></div>' : '') +
+    '</div>';
+  const air = S.cache.air && S.cache.air.current;
+  if (air && air.european_aqi != null) {
+    const aqi = Math.round(air.european_aqi);
+    const label = aqi <= 20 ? 'Πολύ καλή' : aqi <= 40 ? 'Καλή' : aqi <= 60 ? 'Μέτρια' : aqi <= 80 ? 'Κακή' : 'Πολύ κακή';
+    html += '<p class="muted small">🍃 Ποιότητα αέρα: <strong>' + label + '</strong> (δείκτης ' + aqi +
+      (air.pm2_5 != null ? ' · PM2.5 ' + numFmt(Math.round(air.pm2_5 * 10) / 10) : '') + ')</p>';
+  }
+  if (h && Array.isArray(h.time)) {
+    const nowH = new Date(); nowH.setMinutes(0, 0, 0);
+    let start = h.time.findIndex((t) => new Date(t) >= nowH);
+    if (start < 0) start = 0;
+    const rows = [];
+    for (let k = start; k < Math.min(start + 24, h.time.length); k++) {
+      const hh = String(h.time[k]).slice(11, 16);
+      const vis = h.visibility && h.visibility[k] != null ? Math.round(h.visibility[k] / 1000) + ' km' : '';
+      rows.push('<div class="wx-hour"><div class="muted small">' + (k === start ? 'Τώρα' : hh) + '</div>' +
+        '<div class="wx-hour-ic">' + weatherIcon(h.weather_code ? h.weather_code[k] : 0) + '</div>' +
+        '<strong>' + Math.round(h.temperature_2m[k]) + '°</strong>' +
+        '<div class="muted small">💧' + (h.precipitation_probability && h.precipitation_probability[k] != null ? h.precipitation_probability[k] + '%' : '—') + '</div>' +
+        (vis ? '<div class="muted small">👁 ' + vis + '</div>' : '') + '</div>');
+    }
+    html += '<h3 style="margin-top:14px">🕐 Ώρα-ώρα (24 ώρες)</h3><div class="wx-hours">' + rows.join('') + '</div>';
+  }
+  if (d && d.time) {
+    html += '<h3 style="margin-top:14px">📅 7 μέρες</h3>' + d.time.slice(0, 7).map((t, i) =>
+      '<div class="item"><div class="grow">' + (i === 0 ? 'Σήμερα' : DAYS[parseD(t).getDay()]) + ' ' + fmtDateShort(t) +
+      ' · ' + weatherIcon(d.weather_code[i]) + ' ' + esc(weatherText(d.weather_code[i])) +
+      '<br><span class="muted small">💧 ' + (d.precipitation_probability_max[i] != null ? d.precipitation_probability_max[i] + '%' : '—') +
+      (d.precipitation_sum && d.precipitation_sum[i] ? ' · ' + numFmt(d.precipitation_sum[i]) + ' mm' : '') +
+      (d.wind_gusts_10m_max && d.wind_gusts_10m_max[i] != null ? ' · ριπές ' + Math.round(d.wind_gusts_10m_max[i]) + ' km/h' : '') +
+      '</span></div><strong>' + Math.round(d.temperature_2m_min[i]) + '° – ' + Math.round(d.temperature_2m_max[i]) + '°</strong></div>').join('');
+  }
+  return html;
+}
 VIEWS.weather = () => {
   const w = S.cache.weather;
   let body = weatherLoading
@@ -1031,6 +1092,7 @@ VIEWS.weather = () => {
       (d.sunrise && d.sunrise[0] ? '<div class="sun-row"><span>🌄 Ανατολή <strong>' + String(d.sunrise[0]).slice(11, 16) + '</strong></span>' +
         '<span>🌅 Δύση <strong>' + String(d.sunset[0]).slice(11, 16) + '</strong></span>' +
         (d.wind_speed_10m_max && d.wind_speed_10m_max[0] != null ? '<span>💨 Μέγ. άνεμος <strong>' + Math.round(d.wind_speed_10m_max[0]) + ' km/h</strong></span>' : '') + '</div>' : '') +
+      weatherDetailHTML(w) +
       seaCard +
       '<div class="stat-grid">' + dayCard(0, 'Σήμερα') + dayCard(1, 'Αύριο') + '</div>' +
       (d.time[2] ? '<h3 style="margin-top:14px">Επόμενες μέρες</h3>' + d.time.slice(2, 7).map((t, i) =>
@@ -1805,14 +1867,26 @@ async function fetchWeather(silent) {
   if (route === 'weather' && !S.cache.weather) render();
   try {
     const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + S.settings.lat + '&longitude=' + S.settings.lon +
-      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m' +
-      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,wind_speed_10m_max&timezone=Europe%2FAthens&forecast_days=7';
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure,precipitation' +
+      '&hourly=temperature_2m,precipitation_probability,weather_code,visibility,uv_index' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max&timezone=Europe%2FAthens&forecast_days=7';
     S.cache.weather = await fetchJSON(url);
+    fetchAirQuality(true);
     weatherLoading = false;
     S.cache.ts.weather = Date.now(); save();
     if (['home','weather','briefing'].includes(route)) render();
     return true;
   } catch (e) { weatherLoading = false; if (route === 'weather') render(); if (!silent) toast('Ο καιρός δεν φορτώθηκε.'); return false; }
+}
+async function fetchAirQuality(silent) {
+  try {
+    const url = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + S.settings.lat + '&longitude=' + S.settings.lon +
+      '&current=european_aqi,pm2_5,pm10&timezone=Europe%2FAthens';
+    S.cache.air = await fetchJSON(url);
+    S.cache.ts.air = Date.now(); save();
+    if (route === 'weather') render();
+    return true;
+  } catch (e) { return false; }
 }
 async function fetchMarine(silent) {
   marineState.loading = true;
@@ -2054,7 +2128,7 @@ VIEWS.more = () => {
   const groups = [
     ['Οικογένεια', ['family']],
     ['Η μέρα μου', ['feed','briefing','journal','instagram','habits','people','countdowns','weather','reminder']],
-    ['Διασκέδαση', ['games']],
+    ['Διασκέδαση', ['mpanti','games']],
     ['Χρήματα & ψώνια', ['money','shopping']],
     ['Αγώνες & έξοδος', ['tickets','docs']],
     ['Εργαλεία', ['search','review','sync','settings','install','about']]
@@ -2249,8 +2323,12 @@ function famMerge(list) {
     if (m.type === 'profile' && m.from && m.phone) { fam().phones = fam().phones || {}; fam().phones[m.from] = m.phone; }
     if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) setTimeout(() => sosAlarm(m), 50);
     seen.add(m.id); f.msgs.push(m); added++;
-    if (m.type === 'chat' && m.from && m.from !== f.name && route !== 'family' && route !== 'chat') {
-      toast('💬 ' + m.from + ': ' + String(m.text || '📎 συνημμένο').slice(0, 60));
+    if (m.type === 'chat' && m.from && m.from !== f.name) {
+      if (route !== 'family' && route !== 'chat') toast('💬 ' + m.from + ': ' + String(m.text || '📎 συνημμένο').slice(0, 60));
+      if ((document.hidden || route !== 'chat') && typeof notify === 'function') {
+        notify('💬 ' + m.from + ' · Οικογένεια', String(m.text || '📎 Σου έστειλε συνημμένο').slice(0, 120));
+      }
+      try { if (navigator.setAppBadge) navigator.setAppBadge(famUnread() + 1); } catch (e) {}
     }
     if (m.type === 'comment' && m.from && m.from !== f.name && route !== 'thread') {
       const tagged = Array.isArray(m.tags) && m.tags.includes(f.name);
@@ -2273,34 +2351,104 @@ async function famFetchTimeout(url, opts, ms) {
   try { return await fetch(url, Object.assign({}, opts, ctl ? { signal: ctl.signal } : {})); }
   finally { if (t) clearTimeout(t); }
 }
+/* v21: dual backend — MQTT over WSS (primary, retained history) + ntfy
+   (fallback). Either one working is enough; dedupe by message id. */
+let famWS = null, famWSReady = false, famWSQueue = [], famBrokerIdx = 0, famReconnectT = null, famPingT = null, famPollT = null;
+const FAM_BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const famBaseTopic = () => famTopic; // tapantaola-<hash>
+function famConnState() { return famWSReady ? 'on' : (famStatus === 'ok' ? 'on' : 'off'); }
+function famStatusHTML() {
+  const on = famConnState() === 'on';
+  return '<span class="fam-conn ' + (on ? 'on' : 'off') + '">' + (on ? '🟢 Συνδεδεμένο' : '🔴 Χωρίς σύνδεση — τα μηνύματα κρατιούνται') + '</span>';
+}
+const mqEnc = (t) => new TextEncoder().encode(t);
+const mqRL = (n) => { const o = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; o.push(b); } while (n); return o; };
+const mqStr = (t) => { const b = mqEnc(t); return [b.length >> 8, b.length & 255, ...b]; };
+const mqPkt = (h, body) => new Uint8Array([h, ...mqRL(body.length), ...body]);
+function famMqttConnect() {
+  if (!fam().code || typeof WebSocket === 'undefined') return;
+  if (famWS && (famWS.readyState === 0 || famWS.readyState === 1)) return;
+  const url = FAM_BROKERS[famBrokerIdx % FAM_BROKERS.length];
+  let ws;
+  try { ws = new WebSocket(url, 'mqtt'); } catch (e) { famBrokerIdx++; return; }
+  famWS = ws; ws.binaryType = 'arraybuffer';
+  ws.onopen = () => {
+    const cid = 'tpo_' + Math.random().toString(36).slice(2, 12);
+    try { ws.send(mqPkt(0x10, [...mqStr('MQTT'), 4, 0x02, 0, 60, ...mqStr(cid)])); } catch (e) {}
+  };
+  ws.onmessage = (ev) => {
+    const d = new Uint8Array(ev.data);
+    let i = 0;
+    while (i < d.length) {
+      const type = d[i] & 0xf0; let mult = 1, len = 0, j = i + 1, b;
+      do { b = d[j++]; len += (b & 127) * mult; mult *= 128; } while (b & 128);
+      const body = d.slice(j, j + len);
+      if (type === 0x20) { // CONNACK
+        famWSReady = true; famStatus = 'ok';
+        try { ws.send(mqPkt(0x82, [0, 1, ...mqStr(famBaseTopic() + '/msg/+'), 0])); } catch (e) {}
+        const q = famWSQueue; famWSQueue = [];
+        q.forEach((fn) => { try { fn(); } catch (e) {} });
+        clearInterval(famPingT);
+        famPingT = setInterval(() => { try { ws.send(new Uint8Array([0xc0, 0])); } catch (e) {} }, 30000);
+        if (['chat','family','home'].includes(route)) render();
+      } else if (type === 0x30) { // PUBLISH
+        try {
+          const tl = (body[0] << 8) | body[1];
+          const payload = new TextDecoder().decode(body.slice(2 + tl));
+          const m = JSON.parse(payload);
+          if (m && m.type !== 'ping') famMerge([m]);
+        } catch (e) {}
+      }
+      i = j + len;
+    }
+  };
+  ws.onclose = () => {
+    if (famWS === ws) { famWS = null; famWSReady = false; }
+    clearInterval(famPingT);
+    if (fam().code) { famBrokerIdx++; clearTimeout(famReconnectT); famReconnectT = setTimeout(famMqttConnect, 4000); }
+    if (['chat','family'].includes(route)) render();
+  };
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+function famMqttPublish(obj) {
+  return new Promise((resolve, reject) => {
+    const send = () => {
+      try {
+        const topic = famBaseTopic() + '/msg/' + String(obj.id).replace(/[^A-Za-z0-9_-]/g, '');
+        famWS.send(mqPkt(0x31, [...mqStr(topic), ...mqEnc(JSON.stringify(obj))])); // QoS0 + retained
+        resolve(true);
+      } catch (e) { reject(e); }
+    };
+    if (famWSReady && famWS) send();
+    else {
+      famMqttConnect();
+      const t = setTimeout(() => reject(new Error('mqtt-timeout')), 6000);
+      famWSQueue.push(() => { clearTimeout(t); send(); });
+    }
+  });
+}
+async function famNtfyPublish(obj) {
+  const body = JSON.stringify(obj);
+  const headers = obj.type === 'sos' ? { 'Priority': '5', 'Tags': 'rotating_light,sos', 'Title': 'SOS οικογένειας' } : {};
+  const res = await famFetchTimeout('https://ntfy.sh/' + famTopic, { method: 'POST', headers, body });
+  if (!res.ok) throw new Error('ntfy ' + res.status);
+  return true;
+}
 async function famPublish(obj) {
   if (!fam().code) throw new Error('no-family');
   if (!famTopic) famTopic = await famTopicFor(fam().code);
-  const body = JSON.stringify(obj);
-  if (body.length > 3800) throw new Error('too-big');
-  const isSOS = obj.type === 'sos';
-  // 1) JSON publish (documented ntfy API) with priority for SOS
-  try {
-    const payload = { topic: famTopic, message: body, title: isSOS ? '🆘 SOS οικογένειας' : 'Τα Πάντα Όλα' };
-    if (isSOS) { payload.priority = 5; payload.tags = ['rotating_light', 'sos']; }
-    const res = await famFetchTimeout('https://ntfy.sh/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-    if (!res.ok) throw new Error('ntfy ' + res.status);
-  } catch (e1) {
-    // 2) Fallback: plain POST to topic (simple request, no preflight)
-    const headers = isSOS ? { 'Priority': '5', 'Tags': 'rotating_light,sos', 'Title': 'SOS' } : {};
-    const res2 = await famFetchTimeout('https://ntfy.sh/' + famTopic, { method: 'POST', headers, body });
-    if (!res2.ok) throw new Error('ntfy ' + res2.status);
-  }
   const clean = Object.assign({}, obj); delete clean._status;
+  if (JSON.stringify(clean).length > 6000) throw new Error('too-big');
+  const results = await Promise.allSettled([famMqttPublish(clean), famNtfyPublish(clean)]);
+  if (!results.some((r) => r.status === 'fulfilled')) throw new Error('send-failed');
   famMerge([clean]);
 }
 async function famPoll(silent) {
   const f = fam();
   if (!f.code) return false;
   if (!famTopic) famTopic = await famTopicFor(f.code);
-  if (!silent) { famStatus = 'loading'; if (route === 'family') render(); }
   try {
-    const res = await fetch('https://ntfy.sh/' + famTopic + '/json?poll=1&since=all');
+    const res = await famFetchTimeout('https://ntfy.sh/' + famTopic + '/json?poll=1&since=all', {}, 10000);
     if (!res.ok) throw new Error('ntfy ' + res.status);
     const text = await res.text();
     const msgs = text.split('\n').filter(Boolean).map((line) => {
@@ -2314,9 +2462,8 @@ async function famPoll(silent) {
     if (route === 'family' || route === 'chat') render();
     return true;
   } catch (e) {
-    famStatus = 'error';
-    if (route === 'family') render();
-    if (!silent) toast('⚠️ Δεν συνδέθηκε η οικογένεια. Έλεγξε το ίντερνετ και πάτα «Δοκίμασε ξανά».');
+    if (!famWSReady) famStatus = 'error';
+    if (route === 'family' || route === 'chat') render();
     return false;
   }
 }
@@ -2324,23 +2471,46 @@ async function famConnect() {
   const f = fam();
   if (!f.code) return;
   if (!famTopic) famTopic = await famTopicFor(f.code);
+  famMqttConnect();
   famPoll(true);
-  if (famSSE || typeof EventSource === 'undefined') return;
-  try {
-    famSSE = new EventSource('https://ntfy.sh/' + famTopic + '/sse?since=none');
-    famSSE.onmessage = (ev) => {
-      try {
-        const env = JSON.parse(ev.data);
-        if (env && env.event === 'message' && env.message) famMerge([JSON.parse(env.message)]);
-      } catch (e) {}
-    };
-    famSSE.onerror = () => { /* browser auto-reconnects; poll on open covers gaps */ };
-  } catch (e) { famSSE = null; }
+  if (famSSE || typeof EventSource === 'undefined') { /* SSE below */ }
+  if (!famSSE && typeof EventSource !== 'undefined') {
+    try {
+      famSSE = new EventSource('https://ntfy.sh/' + famTopic + '/sse?since=none');
+      famSSE.onmessage = (ev) => {
+        try {
+          const env = JSON.parse(ev.data);
+          if (env && env.event === 'message' && env.message) famMerge([JSON.parse(env.message)]);
+        } catch (e) {}
+      };
+      famSSE.onerror = () => {};
+    } catch (e) { famSSE = null; }
+  }
+  clearInterval(famPollT);
+  famPollT = setInterval(() => { if (fam().code) { famPoll(true); famRetryPending(); } }, 25000);
 }
 function famDisconnect() {
   if (famSSE) { try { famSSE.close(); } catch (e) {} famSSE = null; }
+  if (famWS) { try { famWS.close(); } catch (e) {} famWS = null; famWSReady = false; }
+  clearInterval(famPollT); clearInterval(famPingT); clearTimeout(famReconnectT);
   famTopic = ''; famStatus = '';
 }
+async function famDiagnostics() {
+  const lines = [];
+  lines.push('Κωδικός οικογένειας: ' + (fam().code || '—'));
+  lines.push('Όνομα: ' + (fam().name || '—'));
+  if (!famTopic && fam().code) famTopic = await famTopicFor(fam().code);
+  try { await famMqttPublish({ type: 'ping', id: uid(), from: fam().name, ts: Date.now() }); lines.push('✅ Κανάλι 1 (ζωντανό): δουλεύει'); }
+  catch (e) { lines.push('❌ Κανάλι 1 (ζωντανό): δεν συνδέθηκε'); }
+  try { await famNtfyPublish({ type: 'ping', id: uid(), from: fam().name, ts: Date.now() }); lines.push('✅ Κανάλι 2 (εφεδρικό): δουλεύει'); }
+  catch (e) { lines.push('❌ Κανάλι 2 (εφεδρικό): δεν συνδέθηκε'); }
+  const okPoll = await famPoll(true);
+  lines.push(okPoll ? '✅ Λήψη μηνυμάτων: δουλεύει' : '⚠️ Λήψη από εφεδρικό κανάλι: όχι τώρα');
+  lines.push('Μηνύματα στη συσκευή: ' + fam().msgs.filter((m) => m.type === 'chat').length);
+  alert('🔍 Έλεγχος σύνδεσης\n\n' + lines.join('\n') +
+    '\n\nΑν ένα κανάλι δουλεύει, τα μηνύματα φεύγουν και έρχονται. Όλοι πρέπει να έχουν τον ΙΔΙΟ κωδικό οικογένειας.');
+}
+
 function processFamilyHash() {
   const m = String(location.hash || '').match(/family=([A-Za-z0-9-]+)/);
   if (!m) return false;
@@ -2650,10 +2820,11 @@ VIEWS.chat = () => {
   return '<div class="chat-head"><span class="fam-avatar big">👨‍👩‍👦‍👦</span><span class="grow"><strong>Η οικογένειά μας</strong>' +
     '<br><span class="muted small">' + famMembers().join(' · ') + '</span></span>' +
     '<button class="btn small-btn" data-nav-go="family">ℹ️ Κωδικός</button></div>' +
-    '<div class="chat-list-row"><span class="fam-avatar">👨‍👩‍👦‍👦</span><span class="grow"><strong>Οικογενειακή ομάδα</strong>' +
-    '<br><span class="muted small">' + (last ? esc((last.from || '') + ': ' + (last.text || '📎 συνημμένο')).slice(0, 60) : 'Γράψε το πρώτο μήνυμα!') + '</span></span>' +
-    (famUnread() ? '<span class="badge">' + famUnread() + '</span>' : '') + '</div>' +
-    famSOSHTML() +
+    '<div class="chat-status-row">' + famStatusHTML() +
+    (typeof Notification !== 'undefined' && Notification.permission === 'default'
+      ? '<button class="btn small-btn" data-act="fam-notif">🔔 Ειδοποιήσεις</button>' : '') +
+    '<button class="btn small-btn" data-act="fam-diag">🔍 Έλεγχος</button>' +
+    '<button class="btn small-btn sos-mini" data-act="fam-sos">🆘 SOS</button></div>' +
     (famStatus === 'error' ? '<div class="card" style="border-color:var(--error-line);background:var(--error-bg)"><p style="margin:0 0 8px">⚠️ Δεν συνδέθηκε τώρα. Τα μηνύματά σου κρατιούνται και ξαναστέλνονται.</p><button class="btn" data-act="fam-retry">Δοκίμασε ξανά</button></div>' : '') +
     famChatHTML() +
     '<div class="fam-composer chat-composer"><button class="btn fam-attach" data-act="fam-attach" aria-label="Φωτογραφία, βίντεο ή αρχείο">' + (famUploading ? '⏳' : '📎') + '</button>' +
@@ -2790,6 +2961,99 @@ async function famSendChat() {
   }
 }
 
+
+
+/* ---------- Μπάντι: in-app assistant (rule-based, free, per-person) ---------- */
+let mpantiChat = [];
+function mpantiAnswer(qRaw) {
+  const q = String(qRaw || '').toLowerCase();
+  const has = (...ws) => ws.some((w) => q.includes(w));
+  const w = S.cache.weather;
+  if (has('γεια', 'καλημέρα', 'καλησπέρα', 'hello')) return 'Γεια σου' + (myName() ? ' ' + myName() : '') + '! 👋 Ρώτα με για καιρό, αγώνες, γενέθλια, υπενθυμίσεις ή πώς γίνεται κάτι στην εφαρμογή.';
+  if (has('ώρα', 'τι μέρα', 'ημερομηνία', 'σήμερα είναι')) { const n = new Date(); return 'Είναι ' + DAYS[n.getDay()] + ' ' + n.getDate() + ' ' + MONTHS_GEN[n.getMonth()] + ', ώρα ' + pad(n.getHours()) + ':' + pad(n.getMinutes()) + '.'; }
+  if (has('καιρ', 'βροχ', 'θερμοκρασ', 'θάλασσα', 'άνεμ')) {
+    if (!w || !w.current) { fetchWeather(true); fetchMarine(true); return 'Φορτώνω τον καιρό για ' + S.settings.place + '… ρώτα με ξανά σε λίγα δευτερόλεπτα, ή πάτα Καιρός στην αρχική.'; }
+    const c = w.current, d = w.daily;
+    if (has('αύριο') && d && d.time[1]) return 'Αύριο σε ' + S.settings.place + ': ' + weatherText(d.weather_code[1]) + ', ' + Math.round(d.temperature_2m_min[1]) + '° έως ' + Math.round(d.temperature_2m_max[1]) + '°C, πιθανότητα βροχής ' + (d.precipitation_probability_max[1] != null ? d.precipitation_probability_max[1] + '%' : '—') + '.';
+    const sea = seaNow();
+    return 'Σήμερα σε ' + S.settings.place + ': ' + Math.round(c.temperature_2m) + '°C, ' + weatherText(c.weather_code).toLowerCase() +
+      ', αίσθηση ' + Math.round(c.apparent_temperature) + '°C, υγρασία ' + c.relative_humidity_2m + '%, άνεμος ' + Math.round(c.wind_speed_10m) + ' km/h' +
+      (sea && sea.temp != null ? '. Θάλασσα ' + numFmt(Math.round(sea.temp * 10) / 10) + '°C' + (sea.wave != null ? ', κύματα ' + numFmt(Math.round(sea.wave * 100) / 100) + ' μ.' : '') : '') +
+      '. Για ώρα-ώρα πάτα Καιρός.';
+  }
+  if (has('αγών', 'παίζει', 'σκορ', 'παναθηναϊκ')) {
+    const e = nextMatch();
+    if (!e) { fetchMatches(true); return 'Φορτώνω τους αγώνες… ρώτα με ξανά σε λίγο ή πάτα Αγώνες.'; }
+    return 'Επόμενος αγώνας: ' + e.strHomeTeam + ' – ' + e.strAwayTeam + ' (' + (e.strLeague || '') + '), ' +
+      fmtDateShort(e.dateEvent) + (e.strTime ? ' στις ' + String(e.strTime).slice(0, 5) : '') + ' — ' + relDay(e.dateEvent) + '.';
+  }
+  if (has('γενέθλ', 'γιορτάζ', 'γιορτή')) {
+    const soon = S.birthdays.map((b) => ({ b, next: nextBirthday(b) }))
+      .filter((x) => daysBetween(todayStr(), x.next) <= 7)
+      .sort((a, b2) => a.next.localeCompare(b2.next));
+    const nd = nameDaysOn(todayStr());
+    let out = soon.length ? 'Γενέθλια αυτή την εβδομάδα: ' + soon.map((x) => x.b.name + ' (' + relDay(x.next) + ')').join(', ') + '.'
+      : 'Δεν έχεις γενέθλια αυτή την εβδομάδα στα στοιχεία σου.';
+    if (nd) out += ' Σήμερα γιορτάζουν: ' + nd + '.';
+    return out;
+  }
+  if (has('υπενθύμ', 'εκκρεμ', 'σήμερα έχω', 'τι έχω')) {
+    const items = pendingItems().filter((i) => !i.date || i.date <= todayStr());
+    const shop = (S.shopping || []).filter((i) => !i.done);
+    let out = items.length ? 'Έχεις ' + items.length + ' εκκρεμότητες: ' + items.slice(0, 5).map((i) => i.title).join(', ') + '.'
+      : 'Δεν έχεις εκκρεμότητες για σήμερα. 🎉';
+    if (shop.length) out += ' Στα ψώνια σου: ' + shop.slice(0, 5).map((i) => i.title || i.name || i).join(', ') + '.';
+    return out;
+  }
+  if (has('ψώνια', 'αγοράσ')) {
+    const shop = (S.shopping || []).filter((i) => !i.done);
+    const famShop = typeof famShoppingState === 'function' ? famShoppingState().filter((i) => !i.done) : [];
+    return (shop.length ? 'Τα ψώνια σου: ' + shop.map((i) => i.title || i.name || i).join(', ') + '. ' : 'Η λίστα ψωνιών σου είναι άδεια. ') +
+      (famShop.length ? 'Κοινά ψώνια οικογένειας: ' + famShop.map((i) => i.title).join(', ') + '.' : '');
+  }
+  if (has('φωτογραφ', 'βίντεο', 'αρχεί')) return 'Στο 💬 Τσατ πάτα το 📎 κάτω αριστερά και διάλεξε φωτογραφία, βίντεο ή αρχείο. Για φωνητικό πάτα το 🎙️.';
+  if (has('sos', 'βοήθεια επείγον', 'κίνδυνο')) return 'Το 🆘 SOS είναι στο Τσατ (πάνω δεξιά) και στην Οικογένεια. Αν το πατήσεις, τα κινητά της οικογένειας με ανοιχτή εφαρμογή χτυπάνε δυνατά με σειρήνα.';
+  if (has('εγκατάστασ', 'android', 'samsung', 'iphone', 'αρχική οθόνη')) return 'Android/Chrome: τρεις τελείες ⋮ → «Εγκατάσταση εφαρμογής». Samsung Internet: μενού ≡ → «Προσθήκη σελίδας σε» → «Αρχική οθόνη». iPhone/Safari: Share → Add to Home Screen → Add. Αναλυτικά: Περισσότερα → Εγκατάσταση στο κινητό.';
+  if (has('κωδικ', 'οικογένεια', 'πρόσκληση')) return fam().code
+    ? 'Ο κωδικός οικογένειάς σου είναι ' + fam().code + '. Τον βλέπεις μεγάλο στην Οικογένεια — από εκεί στέλνεις και πρόσκληση. Δώσε τον μόνο στην οικογένεια!'
+    : 'Δεν είσαι ακόμα σε οικογένεια. Πήγαινε Οικογένεια → Δημιουργία οικογένειας, ή βάλε τον κωδικό που σου έδωσαν.';
+  if (has('fun fact', 'γεγονός', 'ξέρεις')) { const f = FUN_FACTS[Math.floor(Math.random() * FUN_FACTS.length)]; return '💡 ' + f[1]; }
+  if (has('φράση')) return '«' + phraseOfDay() + '»';
+  if (has('τραγούδι', 'μουσική')) { const sng = songOfDay(); return '🎵 Τραγούδι της ημέρας: ' + sng[0] + ' — ' + sng[1] + '. Θα το βρεις στην αρχική για να το ακούσεις στο Spotify.'; }
+  if (has('στόχο')) {
+    const g = (S.goals || []).filter((x) => !x.done);
+    return g.length ? 'Οι στόχοι σου: ' + g.slice(0, 4).map((x) => x.title + ' (' + (x.current || 0) + '/' + x.target + ' ' + (x.unit || '') + ')').join(', ') + '.'
+      : 'Δεν έχεις ενεργούς στόχους. Βάλε έναν από τους Στόχους στην αρχική!';
+  }
+  if (has('ευχαριστ')) return 'Παρακαλώ! 😊 Ό,τι άλλο χρειαστείς, εδώ είμαι.';
+  return 'Αυτό δεν το ξέρω ακόμα — είμαι ο Μπάντι της εφαρμογής και απαντάω από τα δικά σου στοιχεία. Δοκίμασε: «Τι καιρό κάνει αύριο;», «Πότε παίζει ο Παναθηναϊκός;», «Ποιος έχει γενέθλια;», «Τι έχω σήμερα;» ή πάτα μια έτοιμη ερώτηση από κάτω.';
+}
+VIEWS.mpanti = () => {
+  const chips = ['Τι καιρό κάνει σήμερα;', 'Τι καιρό κάνει αύριο;', 'Πότε είναι ο επόμενος αγώνας;', 'Ποιος έχει γενέθλια αυτή την εβδομάδα;',
+    'Τι έχω σήμερα;', 'Πες μου ένα fun fact', 'Ποιο είναι το τραγούδι της ημέρας;', 'Πώς στέλνω φωτογραφία στο τσατ;', 'Ποιος είναι ο κωδικός οικογένειας;'];
+  const bubbles = mpantiChat.length ? mpantiChat.map((m) =>
+    '<div class="fam-row' + (m.me ? ' mine' : '') + '"><div class="fam-bubble' + (m.me ? ' mine' : '') + '">' +
+    (m.me ? '' : '<div class="fam-from">🤖 Μπάντι</div>') + '<div class="fam-text">' + esc(m.text) + '</div></div></div>').join('')
+    : '<div class="card"><p style="margin:0">Γεια σου' + (myName() ? ' ' + esc(myName()) : '') + '! Είμαι ο <strong>Μπάντι</strong> 🤖<br>' +
+      '<span class="muted small">Ρώτα με για καιρό, αγώνες, γενέθλια, υπενθυμίσεις — ή πώς γίνεται κάτι στην εφαρμογή.</span></p></div>';
+  return bubbles +
+    '<div class="chips" style="margin-top:10px">' + chips.map((c) =>
+      '<button class="chip" data-act="mpanti-ask" data-id="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' +
+    '<div class="fam-composer chat-composer"><input id="mpantiText" placeholder="Ρώτα τον Μπάντι…" autocomplete="off">' +
+    '<button class="btn primary fam-send" data-act="mpanti-send">➤</button></div>';
+};
+function mpantiAsk(q) {
+  const text = String(q || '').trim();
+  if (!text) return;
+  mpantiChat.push({ me: true, text });
+  mpantiChat.push({ me: false, text: mpantiAnswer(text) });
+  if (mpantiChat.length > 40) mpantiChat = mpantiChat.slice(-40);
+  render(); window.scrollTo(0, document.body.scrollHeight);
+}
+AFTER.mpanti = () => {
+  const txt = document.getElementById('mpantiText');
+  if (txt) txt.addEventListener('keydown', (e) => { if (e.key === 'Enter') mpantiAsk(txt.value); });
+};
 
 /* ---------- Instagram tracker (per-person handle, v18 privacy) ---------- */
 const igEntries = () => (Array.isArray(S.instagram) ? S.instagram : [])
@@ -3331,7 +3595,7 @@ VIEWS.settings = () => {
     '<div class="card"><h3>Συγχρονισμός με τον Μπάντι</h3>' +
     '<p class="muted small">Στείλε σύνοψη των δεδομένων σου στον Μπάντι ή φέρε ό,τι σου ετοιμάσει — δωρεάν, χωρίς λογαριασμό.</p>' +
     '<button class="btn big" data-nav-go="sync">🤖 Άνοιγμα συγχρονισμού</button></div>' +
-    '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες για iPhone</button></div>' +
+    '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες iPhone & Android</button></div>' +
     '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
     '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
     '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: ✨ προσωπικό feed ανά μέλος με επιλογή ενδιαφερόντων, ' +
@@ -3342,15 +3606,28 @@ VIEWS.settings = () => {
 AFTER.settings = () => {
   $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); toast('Αποθηκεύτηκε.'); });
 };
-VIEWS.install = () => '<div class="card"><h3>Βάλε το «Τα Πάντα Όλα» στο iPhone σου</h3>' +
-  '<ol class="steps">' +
-  '<li>Άνοιξε αυτή τη σελίδα στο <strong>Safari</strong> (όχι μέσα από άλλη εφαρμογή).</li>' +
-  '<li>Πάτα το κουμπί <strong>Κοινοποίηση</strong> (το τετράγωνο με το βέλος προς τα πάνω).</li>' +
-  '<li>Κύλισε κάτω και πάτα <strong>«Προσθήκη στην αφετηρία»</strong> (Add to Home Screen).</li>' +
-  '<li>Αν δεις διακόπτη <strong>«Άνοιγμα ως εφαρμογή»</strong>, άφησέ τον ανοιχτό.</li>' +
-  '<li>Πάτα <strong>«Προσθήκη»</strong>. Έτοιμο — το εικονίδιο είναι στην αρχική οθόνη σου, σαν κανονική εφαρμογή.</li>' +
-  '<li>Άνοιξέ την από το εικονίδιο και πήγαινε <strong>Ρυθμίσεις → Άδεια ειδοποιήσεων</strong> για να ενεργοποιήσεις τις ειδοποιήσεις.</li>' +
-  '</ol><p class="muted small">Δεν χρειάζεται App Store. Η εφαρμογή δουλεύει και χωρίς internet για ό,τι έχεις ήδη γράψει.</p></div>';
+VIEWS.install = () => {
+  const ua = navigator.userAgent || '';
+  const isAndroid = /Android/i.test(ua);
+  const androidCard = '<div class="card"><h3>📱 Εγκατάσταση σε Android (Samsung κ.λπ.)</h3>' +
+    '<p><strong>Με Chrome:</strong></p><ol class="steps">' +
+    '<li>Άνοιξε αυτή τη σελίδα στο <strong>Chrome</strong>.</li>' +
+    '<li>Πάτα τις <strong>τρεις τελείες ⋮</strong> πάνω δεξιά.</li>' +
+    '<li>Πάτα <strong>«Εγκατάσταση εφαρμογής»</strong> — αν δεν το γράφει, <strong>«Προσθήκη στην αρχική οθόνη»</strong>.</li>' +
+    '<li>Πάτα <strong>«Εγκατάσταση»</strong>. Έτοιμο!</li></ol>' +
+    '<p><strong>Με Samsung Internet:</strong></p><ol class="steps">' +
+    '<li>Πάτα το <strong>μενού ≡</strong> κάτω δεξιά.</li>' +
+    '<li>Πάτα <strong>«Προσθήκη σελίδας σε»</strong> → <strong>«Αρχική οθόνη»</strong> → <strong>«Προσθήκη»</strong>.</li></ol>' +
+    '<p class="muted small">Μετά άνοιξέ την από το εικονίδιο και πάτα <strong>🔔 Ειδοποιήσεις</strong> στο Τσατ για να χτυπάνε τα μηνύματα.</p></div>';
+  const iphoneCard = '<div class="card"><h3>📱 Εγκατάσταση σε iPhone</h3><ol class="steps">' +
+    '<li>Άνοιξε αυτή τη σελίδα στο <strong>Safari</strong>.</li>' +
+    '<li>Πάτα <strong>Share</strong> (τετράγωνο με βέλος προς τα πάνω).</li>' +
+    '<li>Πάτα <strong>Add to Home Screen</strong>.</li>' +
+    '<li>Πάτα <strong>Add</strong>. Έτοιμο — σαν κανονική εφαρμογή!</li></ol>' +
+    '<p class="muted small">Μετά άνοιξέ την από το εικονίδιο και πάτα <strong>🔔 Ειδοποιήσεις</strong> στο Τσατ.</p></div>';
+  return (isAndroid ? androidCard + iphoneCard : iphoneCard + androidCard) +
+    '<p class="muted small">Δεν χρειάζεται App Store ή Play Store, και δεν κοστίζει τίποτα.</p>';
+};
 
 /* ---------- Notifications & due checks ---------- */
 function notify(title, body) {
@@ -3956,7 +4233,14 @@ document.addEventListener('click', async (ev) => {
       if (input) input.click();
       break;
     }
-    case 'fam-retry': famPoll(false); break;
+    case 'mpanti-ask': mpantiAsk(id); break;
+    case 'mpanti-send': mpantiAsk(val('mpantiText')); break;
+    case 'fam-retry': famConnect(); famPoll(false); break;
+    case 'fam-diag': await famDiagnostics(); render(); break;
+    case 'fam-notif':
+      if ('Notification' in window) { const p = await Notification.requestPermission();
+        toast(p === 'granted' ? '🔔 Οι ειδοποιήσεις ενεργοποιήθηκαν!' : '🔕 Δεν δόθηκε άδεια ειδοποιήσεων.'); }
+      render(); break;
     case 'fam-invite': {
       const link = famInviteLink();
       const text = '👨‍👩‍👦‍👦 Μπες στην οικογενειακή μας εφαρμογή «Τα Πάντα Όλα»!\n' +
@@ -4404,7 +4688,7 @@ VIEWS.about = () => '<div class="card about-card"><img src="icon.svg" alt="" cla
   '<p class="muted small">🔒 Τα προσωπικά δεδομένα του καθενός μένουν μόνο στο κινητό του. ' +
   'Στην οικογένεια ταξιδεύουν μόνο το τσατ και τα κοινά, με μυστικό κωδικό.</p>' +
   '<button class="btn primary big" data-act="welcome-show">👋 Ξενάγηση στην εφαρμογή</button>' +
-  '<button class="btn big" data-nav-go="install" style="margin-top:8px">📱 Εγκατάσταση στο iPhone</button></div>' +
+  '<button class="btn big" data-nav-go="install" style="margin-top:8px">📱 Εγκατάσταση στο κινητό</button></div>' +
   '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + ' · έκδοση ' + APP_VERSION + '</p>';
 /* Welcome tour: 3 slides for new family members / first open. */
 const WELCOME_SLIDES = [
