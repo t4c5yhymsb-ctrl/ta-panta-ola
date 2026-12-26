@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 37;
+const APP_VERSION = 38;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -2319,7 +2319,7 @@ async function famTopicFor(code) {
 let _announceAt = 0;
 async function famAnnounceProfile(force) {
   const f = fam(); if (!f.code || !f.name) return;
-  if (!force && Date.now() - _announceAt < 60000) return;
+  if (!force && Date.now() - _announceAt < 15000) return;
   _announceAt = Date.now();
   famRememberMember(f.name);
   try { await famPublish({ type: 'profile', id: uid(), from: f.name,
@@ -2328,11 +2328,12 @@ async function famAnnounceProfile(force) {
 let _reqAt = 0;
 async function famRequestProfiles() {
   const f = fam(); if (!f.code || !f.name) return;
-  if (Date.now() - _reqAt < 60000) return;
+  if (Date.now() - _reqAt < 15000) return;
   _reqAt = Date.now();
   try { await famPublish({ type: 'profile-request', id: uid(), from: f.name, ts: Date.now() }); } catch (e) {}
 }
 function famRememberMember(name) {
+  name = String(name || '').trim();
   if (!name) return false;
   const f = fam(); f.members = Array.isArray(f.members) ? f.members : [];
   if (!f.members.includes(name)) { f.members.push(name); return true; }
@@ -2417,7 +2418,7 @@ function famMerge(list) {
     if (!m || !m.id || seen.has(m.id)) return;
     if (!['chat','shared','comment','sos','profile','profile-request'].includes(m.type)) return;
     if (m.from) famRememberMember(m.from);
-    if (m.type === 'profile-request' && m.from !== f.name) { setTimeout(() => famAnnounceProfile(), 300); }
+    if (m.type === 'profile-request' && m.from !== f.name) { setTimeout(() => famAnnounceProfile(true), 300); }
     if (m.type === 'profile' && m.from) { if (m.phone) { fam().phones = fam().phones || {}; fam().phones[m.from] = m.phone; } if (m.birthday) { fam().birthdays = fam().birthdays || {}; fam().birthdays[m.from] = m.birthday; } }
     if (m.type === 'sos' && m.from !== f.name && Date.now() - (m.ts || 0) < 180000) { setTimeout(() => sosAlarm(m), 50); notify('🆘 SOS από ' + (m.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', { tag: 'msg-' + m.id, msgId: m.id, vibrate: [500,200,500,200,500] }); }
     seen.add(m.id); f.msgs.push(m); added++;
@@ -3032,7 +3033,8 @@ VIEWS.chat = () => {
       '<button class="btn small-btn sos-mini" data-act="fam-sos">🆘 SOS</button></div>' +
       pushPromptHTML() +
       convRow('group', '👨‍👩‍👦‍👦', 'Η οικογένειά μας', famMembers().join(' · ')) +
-      famMembers().filter((n) => n !== f.name).map((n) => convRow(n, esc(n.slice(0, 1)), n, 'Προσωπικό μήνυμα')).join('');
+      famMembers().filter((n) => n !== f.name).map((n) => convRow(n, esc(n.slice(0, 1)), n, 'Προσωπικό μήνυμα')).join('') +
+      '<div class="card"><h3>➕ Πρόσθεσε μέλος με όνομα</h3><p class="muted small">Αν κάποιος δεν εμφανίζεται, γράψε το όνομά του ακριβώς όπως το έβαλε στην εφαρμογή και πάτα Προσθήκη.</p><div class="fam-composer"><input id="famAddMemberName" placeholder="Όνομα μέλους…"><button class="btn primary" data-act="fam-add-member">Προσθήκη</button></div></div>';
   }
   const isDM = chatConv !== 'group';
   return '<div class="chat-head"><button class="btn chat-back" data-act="chat-list" aria-label="Πίσω στα μηνύματα">←</button>' +
@@ -3063,6 +3065,7 @@ VIEWS.chat = () => {
 };
 AFTER.chat = () => {
   const f = fam();
+  if (!window._famProfileTimer) window._famProfileTimer = setInterval(() => { famAnnounceProfile(true); famRequestProfiles(); }, 30000);
   if (f.code && f.name) {
     f.lastSeen = Date.now(); save(); famConnect(); famRetryPending(); famPollDMs(); famAnnounceProfile(); famRequestProfiles();
     const input = document.getElementById('famFileInput');
@@ -4448,6 +4451,11 @@ document.addEventListener('click', async (ev) => {
       famDisconnect(); famTab = 'common'; render(); famConnect();
       break;
     }
+    case 'fam-add-member': {
+      const inp = document.getElementById('famAddMemberName');
+      const nm = inp ? inp.value.trim() : '';
+      if (!nm) { toast('Γράψε το όνομα του μέλους.'); break; }
+      famRememberMember(nm); save(); toast('✅ Προστέθηκε: ' + nm); render(); break; }
     case 'fam-profile': {
       fam().name = id; save(); render(); famConnect(); famAnnounceProfile();
       toast('👋 Καλώς ήρθες, ' + id + '!');
