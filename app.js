@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 42;
+const APP_VERSION = 43;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -665,9 +665,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 42</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 43</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">🔍 <strong>Έλεγχος οικογένειας</strong> στην Οικογένεια: κωδικός, μέλη, σύνδεση, ειδοποιήσεις και «Δοκίμασε ειδοποίηση σε εμένα». Διορθώθηκαν κύλιση/φόρμα τσατ, εγγραφή push και SOS με ένδειξη πόσες συσκευές χτύπησαν.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">⚡ <strong>Μηνύματα αστραπή</strong> — φαίνονται αμέσως και φεύγουν από το ταχύτερο κανάλι, χωρίς αναμονή. 🔍 Έλεγχος οικογένειας στην Οικογένεια για μέλη/ειδοποιήσεις/SOS.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + (myName() ? ', ' + myName() : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2506,17 +2506,26 @@ async function famDMTopic(peer) {
   const hex = await sha256('dm:' + famNormCode(fam().code) + ':' + pair);
   return 'tapantaola-dm-' + hex.slice(0, 32);
 }
+// v43: first channel to succeed wins; the other finishes in background.
+function famRaceSend(promises) {
+  return new Promise((resolve, reject) => {
+    let failed = 0;
+    promises.forEach((p) => Promise.resolve(p).then(resolve, () => {
+      if (++failed === promises.length) reject(new Error('send-failed'));
+    }));
+  });
+}
 async function famPublishDM(obj) {
   const topic = await famDMTopic(obj.dm);
   const clean = Object.assign({}, obj); delete clean._status;
   if (JSON.stringify(clean).length > 6000) throw new Error('too-big');
   const ntfy = (async () => {
-    const res = await famFetchTimeout('https://ntfy.sh/' + topic, { method: 'POST', body: JSON.stringify(clean) }, 12000);
+    const res = await famFetchTimeout('https://ntfy.sh/' + topic, { method: 'POST', body: JSON.stringify(clean) }, 5000);
     if (!res.ok) throw new Error('dm ' + res.status);
     return true;
   })();
-  const results = await Promise.allSettled([famMqttPublish(clean, topic), ntfy]);
-  if (!results.some((r) => r.status === 'fulfilled')) throw new Error('dm-send-failed');
+  await famRaceSend([famMqttPublish(clean, topic), ntfy]);
+  if (obj.type === 'chat' && !obj.noPush) pushNotifyFamily('💬 ' + (obj.from || 'Οικογένεια'), String(obj.text || 'Συνημμένο').slice(0, 120), false, obj.id);
   famFetchTimeout('https://ntfy.sh/' + topic + '-alerts',
     { method: 'POST', headers: { 'Title': obj.from || 'DM', 'Priority': '4', 'Tags': 'speech_balloon' },
       body: String(obj.text || 'Σου έστειλε συνημμένο').slice(0, 200) }, 10000).catch(() => {});
@@ -2661,7 +2670,7 @@ function famMqttPublish(obj, baseTopic) {
     if (famWSReady && famWS) send();
     else {
       famMqttConnect();
-      const t = setTimeout(() => reject(new Error('mqtt-timeout')), 6000);
+      const t = setTimeout(() => reject(new Error('mqtt-timeout')), 3000);
       famWSQueue.push(() => { clearTimeout(t); send(); });
     }
   });
@@ -2669,7 +2678,7 @@ function famMqttPublish(obj, baseTopic) {
 async function famNtfyPublish(obj) {
   const body = JSON.stringify(obj);
   const headers = obj.type === 'sos' ? { 'Priority': '5', 'Tags': 'rotating_light,sos', 'Title': 'SOS οικογένειας' } : {};
-  const res = await famFetchTimeout('https://ntfy.sh/' + famTopic, { method: 'POST', headers, body });
+  const res = await famFetchTimeout('https://ntfy.sh/' + famTopic, { method: 'POST', headers, body }, 5000);
   if (!res.ok) throw new Error('ntfy ' + res.status);
   return true;
 }
@@ -2692,14 +2701,14 @@ async function famPublish(obj) {
   await famEnsureTopic();
   const clean = Object.assign({}, obj); delete clean._status;
   if (JSON.stringify(clean).length > 6000) throw new Error('too-big');
-  const results = await Promise.allSettled([famMqttPublish(clean), famNtfyPublish(clean)]);
-  if (!results.some((r) => r.status === 'fulfilled')) throw new Error('send-failed');
+  // push starts in parallel, never blocks the send
+  let pushPromise = null;
+  if (clean.type === 'sos') pushPromise = pushNotifyFamily('🆘 SOS από ' + (clean.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true, clean.id);
+  else if (clean.type === 'chat' && !clean.dm && !clean.noPush) pushPromise = pushNotifyFamily('💬 ' + (clean.from || 'Οικογένεια'), String(clean.text || 'Συνημμένο').slice(0, 120), false, clean.id);
   famAlertPublish(clean);
-  let pushRes = null;
-  if (clean.type === 'sos') pushRes = await pushNotifyFamily('🆘 SOS από ' + (clean.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true, clean.id);
-  else if (clean.type === 'chat' && !clean.dm && !clean.noPush) pushRes = pushNotifyFamily('💬 ' + (clean.from || 'Οικογένεια'), String(clean.text || 'Συνημμένο').slice(0, 120), false, clean.id);
+  await famRaceSend([famMqttPublish(clean), famNtfyPublish(clean)]);
   famMerge([clean]);
-  return pushRes;
+  return pushPromise;
 }
 async function famPoll(silent, force) {
   const f = fam();
@@ -3137,12 +3146,12 @@ async function famSendSOS() {
   const f = fam();
   if (!confirm('🆘 Να σταλεί SOS σε όλη την οικογένεια; Τα κινητά τους θα χτυπήσουν δυνατά.')) return;
   const msg = { type: 'sos', id: uid(), from: f.name, text: 'Χρειάζομαι βοήθεια τώρα!', ts: Date.now() };
-  try { const pushRes = await famPublish(msg);
-    await famPublish({ type: 'chat', id: uid(), from: f.name, text: '🆘 SOS! Χρειάζομαι βοήθεια τώρα!', ts: Date.now(), noPush: true });
-    toast(pushRes && pushRes.sent > 0
-      ? '🆘 Το SOS στάλθηκε — χτύπησαν ' + pushRes.sent + ' συσκευές!'
-      : '🆘 Το SOS μπήκε στο τσατ, αλλά καμία συσκευή δεν χτύπησε με κλειστή εφαρμογή. Η οικογένεια πρέπει να ενεργοποιήσει ειδοποιήσεις (Οικογένεια → 🔍 Έλεγχος).');
-    go('chat');
+  try { const pushPromise = await famPublish(msg);
+    famPublish({ type: 'chat', id: uid(), from: f.name, text: '🆘 SOS! Χρειάζομαι βοήθεια τώρα!', ts: Date.now(), noPush: true }).catch(() => {});
+    toast('🆘 Το SOS στάλθηκε στην οικογένεια!'); go('chat');
+    if (pushPromise) pushPromise.then((pushRes) => toast(pushRes && pushRes.sent > 0
+      ? '🆘 Χτύπησαν ' + pushRes.sent + ' συσκευές με κλειστή εφαρμογή!'
+      : '⚠️ Καμία συσκευή δεν χτύπησε με κλειστή εφαρμογή — η οικογένεια να ενεργοποιήσει ειδοποιήσεις (Οικογένεια → 🔍 Έλεγχος).'));
   } catch (e) {
     try { await pushNotifyFamily('🆘 SOS από ' + (f.name || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true, msg.id);
       toast('🆘 Το SOS στάλθηκε με ειδοποίηση!'); go('chat');
@@ -3257,11 +3266,11 @@ AFTER.chat = () => {
 async function famRetryPending() {
   const f = fam();
   const pending = f.msgs.filter((m) => m._status === 'pending' || m._status === 'failed');
-  for (const m of pending) {
-    try { const clean = Object.assign({}, m); delete clean._status;
-      await famPublish(clean); delete m._status; save(); if (route === 'chat' || route === 'family') render();
-    } catch (e) { m._status = 'failed'; save(); }
-  }
+  pending.forEach((m) => {
+    const clean = Object.assign({}, m); delete clean._status;
+    famPublish(clean).then(() => { delete m._status; save(); if (route === 'chat' || route === 'family') render(); })
+      .catch(() => { m._status = 'failed'; save(); });
+  });
 }
 function famHomeEntryHTML() {
   const f = fam();
@@ -3359,17 +3368,16 @@ async function famSendChat() {
   const msg = { type: 'chat', id: uid(), from: fam().name, text, ts: Date.now(), _status: 'pending' };
   if (chatConv !== 'group' && chatConv !== 'list') msg.dm = chatConv;
   famMerge([msg]); render(); window.scrollTo(0, document.body.scrollHeight);
-  try {
-    await famPublish(msg);
+  // background send — composer is free immediately for the next message
+  famPublish(msg).then(() => {
     const stored = fam().msgs.find((m) => m.id === msg.id);
-    if (stored) { delete stored._status; save(); }
-    render(); window.scrollTo(0, document.body.scrollHeight);
-  } catch (e) {
+    if (stored && stored._status) { delete stored._status; save(); if (route === 'chat') render(); }
+  }).catch(() => {
     const stored = fam().msgs.find((m) => m.id === msg.id);
     if (stored) { stored._status = 'failed'; save(); }
-    render();
+    if (route === 'chat') render();
     toast('⚠️ Δεν στάλθηκε ακόμα — έλεγξε το ίντερνετ και πάτα «↻ Ξαναστείλε» στο μήνυμα.');
-  }
+  });
 }
 
 
