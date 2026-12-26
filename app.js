@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 10;
+const APP_VERSION = 11;
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -125,7 +125,7 @@ const DEFAULT_STATE = {
   items: [], habits: [], habitLogs: {}, goals: [], expenses: [], shopping: [],
   birthdays: [], journal: {}, photos: {}, countdowns: [], bills: [], docs: [],
   tickets: [], customPhrases: [], savedPhrases: [], phraseIndex: null,
-  newsTopics: [], usage: {}, instagram: [],
+  newsTopics: [], usage: {}, instagram: [], feed: { liked: {}, catScore: {}, hidden: [] },
   settings: {
     pinHash: '', budget: 0, lat: 37.8086, lon: 23.7838, place: 'Βουλιαγμένη',
     notif: { tasks: true, birthdays: true, bills: true, matches: true, news: false },
@@ -145,6 +145,10 @@ function loadState() {
     merged.cache = Object.assign({ weather: null, marine: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
     if (!merged.usage || typeof merged.usage !== 'object') merged.usage = {};
     if (!Array.isArray(merged.instagram)) merged.instagram = [];
+    if (!merged.feed || typeof merged.feed !== 'object') merged.feed = { liked: {}, catScore: {}, hidden: [] };
+    if (!merged.feed.liked || typeof merged.feed.liked !== 'object') merged.feed.liked = {};
+    if (!merged.feed.catScore || typeof merged.feed.catScore !== 'object') merged.feed.catScore = {};
+    if (!Array.isArray(merged.feed.hidden)) merged.feed.hidden = [];
     // Migration: old default was Athens; George asked for Vouliagmeni.
     // Only migrate the untouched old default, respect a user-changed location.
     if (merged.settings.place === 'Αθήνα' &&
@@ -356,9 +360,11 @@ const TITLES = {
   tickets: ['Εισιτήρια και εκδρομές', 'Υπενθυμίσεις για αγώνες και ταξίδια'],
   review: ['Ανασκόπηση', 'Μήνας και χρονιά σε αριθμούς'], search: ['Αναζήτηση', 'Σε όλα όσα έχεις γράψει'],
   settings: ['Ρυθμίσεις', 'Ειδοποιήσεις · PIN · αντίγραφο'], sync: ['Συγχρονισμός με τον Μπάντι', 'Αντιγραφή και εισαγωγή δεδομένων'], install: ['Εγκατάσταση στο iPhone', 'Σαν κανονική εφαρμογή'],
-  instagram: ['📸 Instagram', '@geo_.bour · followers και stories']
+  instagram: ['📸 Instagram', '@geo_.bour · followers και stories'],
+  feed: ['✨ Για σένα', 'Το προσωπικό σου feed'] 
 };
 const SECTIONS = {
+  feed: ['✨','Για σένα','Fun facts, φράσεις βιβλίων, νέα και ό,τι αγαπάς','c-purple'],
   reminder: ['🔔','Υπενθύμιση','Γράψε τι και πότε, και θα σου το θυμίσω','c-teal'],
   briefing: ['☀','Πρωινή σύνοψη','Η μέρα σου με μια ματιά','c-amber'],
   weather: ['🌦','Καιρός','Βουλιαγμένη: σήμερα, αύριο, άνεμος, δύση, θάλασσα','c-sky'],
@@ -602,42 +608,19 @@ VIEWS.home = () => {
   const now = new Date();
   const hour = now.getHours();
   const greeting = hour < 12 ? 'Καλημέρα' : hour < 19 ? 'Καλησπέρα' : 'Καληνύχτα';
-  const tasksToday = dueToday().length;
-  const bdaysSoon = S.birthdays.filter((b) => daysBetween(todayStr(), nextBirthday(b)) <= S.settings.birthdayLeadDays).length;
-  const names = nameDaysOn(todayStr());
   const nm = nextMatch();
   const menu = HOME_ESSENTIALS.map((r) => [r, SECTIONS[r][0], SECTIONS[r][1], SECTIONS[r][3],
     r === 'lists' ? pendingItems().length : 0])
     .concat([['more','•••','Περισσότερα','c-slate',0]]);
-  const recent = Object.keys(S.usage || {})
-    .filter((r) => SECTIONS[r] && !HOME_ESSENTIALS.includes(r))
-    .sort((a, b) => (S.usage[b].last || 0) - (S.usage[a].last || 0)).slice(0, 4);
-  const recentHTML = recent.length
-    ? '<div class="recent-row"><span class="recent-label">Πρόσφατα</span>' + recent.map((r) =>
-        '<button class="today-chip" data-nav-go="' + r + '">' + SECTIONS[r][0] + ' ' + SECTIONS[r][1] + '</button>').join('') + '</div>'
-    : '';
   const matchBody = nm ? matchLine(nm)
     : matchesState.loading ? '<span class="muted">Φορτώνονται οι αγώνες…</span>'
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
-  const activeGoal = S.goals.find((g) => !g.done && g.target > 0);
-  const goalPct = activeGoal ? Math.min(100, Math.round(activeGoal.current / activeGoal.target * 100)) : 0;
-  const ringC = 2 * Math.PI * 26;
-  const goalCard = activeGoal ?
-    '<button class="card goal-ring-card" data-nav-go="goals"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">' +
-    '<circle cx="32" cy="32" r="26" fill="none" stroke="var(--line)" stroke-width="7"/>' +
-    '<circle cx="32" cy="32" r="26" fill="none" stroke="var(--green2)" stroke-width="7" stroke-linecap="round" ' +
-    'stroke-dasharray="' + ringC.toFixed(1) + '" stroke-dashoffset="' + (ringC * (1 - goalPct / 100)).toFixed(1) + '" transform="rotate(-90 32 32)"/>' +
-    '<text x="32" y="37" text-anchor="middle" font-size="15" font-weight="800" fill="var(--text)">' + goalPct + '%</text></svg>' +
-    '<span class="grow" style="text-align:left"><strong>🎯 ' + esc(activeGoal.title) + '</strong>' +
-    '<br><span class="muted small">' + goalFmt(activeGoal, activeGoal.current) + ' από ' + goalFmt(activeGoal, activeGoal.target) +
-    (activeGoal.date ? ' · ' + relDay(activeGoal.date) : '') + '</span></span><span class="chev">›</span></button>' : '';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 10</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 11</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">⚡ <strong>«Για σήμερα»</strong>: ό,τι λήγει σήμερα (υπενθυμίσεις, γενέθλια, αγώνας, λογαριασμοί) μαζεμένο στην αρχική, με ✓ Έγινε / Αύριο.<br>' +
-    '🎂 <strong>Γενέθλια εύκολα</strong> από το Ημερολόγιο και με απλά πεδία μέρα/μήνας/έτος, και κουμπί για το ημερολόγιο του iPhone κάθε χρόνο.<br>' +
-    '💾 <strong>Υπενθύμιση αντιγράφου</strong> αν περάσουν 30 μέρες χωρίς αντίγραφο ασφαλείας.</p></div>' : '';
+    '<p class="small" style="margin:4px 0">✨ <strong>«Για σένα» feed</strong>: fun facts, φράσεις από βιβλία, νέα Παναθηναϊκού και πόλο, καιρός, στόχοι και Instagram — με ❤️ και ✕ για να μαθαίνει τι σου αρέσει.<br>' +
+    '🧹 <strong>Αρχική αποσυμφορημένη</strong>: μόνο τα βασικά μπροστά. Στόχοι, Instagram και «Σαν σήμερα» μετακόμισαν στο feed.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
     '<div class="hero-date">' + greeting + ', George · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -652,23 +635,14 @@ VIEWS.home = () => {
   songCardHTML() +
   basicsHTML() +
   priorityCardHTML() +
+  '<button class="card feed-entry" data-nav-go="feed"><span class="feed-entry-ic">✨</span>' +
+    '<span class="grow" style="text-align:left"><strong>Για σένα</strong>' +
+    '<br><span class="muted small">Fun facts · φράσεις βιβλίων · νέα · ό,τι αγαπάς</span></span>' +
+    '<span class="chev">›</span></button>' +
   backupCardHTML() +
   '<button class="weather-strip" data-nav-go="weather"><span class="weather-ic">☀</span><span class="grow">' + weatherSummaryHTML() + '</span><span class="chev">›</span></button>' +
   '<div class="card next-match"><div class="row"><h3 class="grow">Επόμενος αγώνας Παναθηναϊκού ' + countdownChip(nm) + '</h3>' +
-    '<button class="btn small-btn" data-nav-go="matches">Όλοι</button></div><div>' + matchBody + '</div>' +
-    (nm ? formDotsHTML([].concat((S.cache.matches || {}).footballLast || [], (S.cache.matches || {}).basketLast || [])) +
-      '<div class="actions"><button class="btn small-btn" data-act="match-ics">📅 Πρόσθεσε στο ημερολόγιο</button></div>' : '') + '</div>' +
-  '<div class="essentials">' +
-    '<button class="essential" data-nav-go="lists"><strong>' + tasksToday + '</strong><span>εκκρεμότητες<br>σήμερα</span></button>' +
-    '<button class="essential" data-nav-go="people"><strong>' + bdaysSoon + '</strong><span>γενέθλια<br>σύντομα</span></button>' +
-    '<button class="essential" data-nav-go="people"><strong class="essential-names">' + esc(names ? names.split(',')[0] : '—') + '</strong><span>γιορτάζουν<br>σήμερα</span></button>' +
-  '</div>' +
-  goalCard +
-  igHomeCardHTML() +
-  sameDayCardHTML() +
-  todayChipsHTML() +
-  '<div class="refresh-row"><button class="btn refresh-btn' + (homeRefreshing ? ' spinning' : '') + '" data-act="home-refresh" aria-label="Ανανέωση καιρού, αγώνων και ειδήσεων"><span class="refresh-ic">↻</span> Ανανέωση όλων</button></div>' +
-  recentHTML +
+    '<button class="btn small-btn" data-nav-go="matches">Όλοι</button></div><div>' + matchBody + '</div></div>' +
   '<div class="grid">' + menu.map((m) =>
     '<button class="menu-btn ' + m[3] + '" data-nav-go="' + m[0] + '"><span class="ic">' + m[1] + '</span>' + m[2] +
     (m[4] ? '<span class="badge">' + m[4] + '</span>' : '') + '</button>').join('') + '</div>';
@@ -1145,6 +1119,267 @@ VIEWS.matches = () => {
 };
 AFTER.matches = () => { $$('[data-match-tab]').forEach((b) => b.onclick = () => { matchTab = b.dataset.matchTab; render(); }); };
 
+
+/* ---------- «Για σένα» feed (v11): personal, learnable ----------
+   Cards mix news, fun facts, book quotes, George's own data.
+   Algorithm: ❤️ boosts the category, ✕ hides the card and cools
+   the category; freshness + category mix keep it varied. */
+const FUN_FACTS = [
+['πόλο','Η υδατοσφαίριση μπήκε στους Ολυμπιακούς Αγώνες το 1900, από τα πρώτα ομαδικά αθλήματα.'],
+['πόλο','Στο πόλο απαγορεύεται να πατάς τον πάτο της πισίνας — όλο το παιχνίδι γίνεται κολυμπώντας.'],
+['πόλο','Η μπάλα του πόλο έχει ειδική υφή για να πιάνεται με βρεγμένο χέρι, με το ένα χέρι πάντα.'],
+['πόλο','Ένας αγώνας πόλο έχει 4 περιόδους των 8 λεπτών καθαρού χρόνου.'],
+['πόλο','Ο τερματοφύλακας στο πόλο είναι ο μόνος που επιτρέπεται να πιάνει τη μπάλα με δύο χέρια.'],
+['πόλο','Η πισίνα του πόλο έχει μήκος 30 μέτρα για τους άνδρες σε διεθνείς αγώνες.'],
+['αθλητικά','Ο Παναθηναϊκός ιδρύθηκε το 1908 ως Ποδοσφαιρικός Όμιλος Αθηνών.'],
+['αθλητικά','Το τριφύλλι έγινε έμβλημα του Παναθηναϊκού το 1919.'],
+['αθλητικά','Η Ελλάδα κέρδισε το Euro 2004 χωρίς να είναι φαβορί σε κανέναν αγώνα νοκ-άουτ.'],
+['αθλητικά','Ο μαραθώνιος πήρε το όνομά του από τη μάχη του Μαραθώνα το 490 π.Χ.'],
+['αθλητικά','Στους πρώτους σύγχρονους Ολυμπιακούς, το 1896, συμμετείχαν 241 αθλητές από 14 χώρες.'],
+['αθλητικά','Το μπάσκετ εφευρέθηκε το 1891 από έναν γυμναστή που έψαχνε άθλημα για τον χειμώνα.'],
+['αθλητικά','Ένα γκολ στο ποδόσφαιρο μετράει ακόμα κι αν η μπάλα περάσει τη γραμμή κατά χιλιοστά.'],
+['αθλητικά','Ο ταχύτερος άνθρωπος στον κόσμο, ο Γιουσέιν Μπολτ, έτρεξε τα 100μ σε 9,58 δευτερόλεπτα.'],
+['επιστήμη','Το φως ταξιδεύει με περίπου 300.000 χιλιόμετρα το δευτερόλεπτο.'],
+['επιστήμη','Το ανθρώπινο σώμα αποτελείται κατά περίπου 60% από νερό.'],
+['επιστήμη','Η καρδιά σου χτυπάει περίπου 100.000 φορές τη μέρα.'],
+['επιστήμη','Τα χταπόδια έχουν τρεις καρδιές και μπλε αίμα.'],
+['επιστήμη','Το μέλι σχεδόν δεν χαλάει ποτέ — βρέθηκε βρώσιμο σε αρχαίους αιγυπτιακούς τάφους.'],
+['επιστήμη','Υπάρχουν περισσότερα δέντρα στη Γη από αστέρια στον Γαλαξία μας.'],
+['επιστήμη','Το διάστημα είναι τελείως σιωπηλό, γιατί δεν υπάρχει αέρας να μεταφέρει τον ήχο.'],
+['επιστήμη','Μια μέρα στην Αφροδίτη κρατάει περισσότερο από έναν χρόνο της.'],
+['επιστήμη','Τα μπανανόδεντρα είναι τεχνικά βότανα, όχι δέντρα.'],
+['επιστήμη','Ο εγκέφαλός σου παράγει αρκετή ηλεκτρική ενέργεια για να ανάψει μια μικρή λάμπα.'],
+['επιστήμη','Το ζεστό νερό μπορεί, σε κάποιες συνθήκες, να παγώσει γρηγορότερα από το κρύο.'],
+['επιστήμη','Οι καρχαρίες υπήρχαν πριν από τα δέντρα.'],
+['ελλάδα','Η Ελλάδα έχει πάνω από 6.000 νησιά και νησίδες, από τα οποία κατοικούνται περίπου 227.'],
+['ελλάδα','Η ελληνική ακτογραμμή ξεπερνά τα 13.000 χιλιόμετρα.'],
+['ελλάδα','Η λέξη «αλφάβητο» έρχεται από τα δύο πρώτα γράμματα: άλφα και βήτα.'],
+['ελλάδα','Ο Παρθενώνας χτίστηκε σε μόλις 9 χρόνια, από το 447 ως το 438 π.Χ.'],
+['ελλάδα','Η Σαντορίνη είναι το χείλος ενός ηφαιστειακού κρατήρα γεμάτου θάλασσα.'],
+['ελλάδα','Στην Ελλάδα καλλιεργούνται ελιές εδώ και χιλιάδες χρόνια· μερικά ελαιόδεντρα είναι αιωνόβια.'],
+['ελλάδα','Η Βουλιαγμένη πήρε το όνομά της από τη «βουλιαγμένη» αρχαία πόλη στον κόλπο της.'],
+['ελλάδα','Το πιο βαθύ σημείο του Αιγαίου ξεπερνά τα 2.600 μέτρα.'],
+['ιστορία','Η πρώτη δημοκρατία γεννήθηκε στην Αθήνα γύρω στο 508 π.Χ.'],
+['ιστορία','Ο Μέγας Αλέξανδρος δεν έχασε ποτέ μάχη σε όλη του την εκστρατεία.'],
+['ιστορία','Η Βιβλιοθήκη της Αλεξάνδρειας ήταν η μεγαλύτερη του αρχαίου κόσμου.'],
+['ιστορία','Οι αρχαίοι Έλληνες εφηύραν τον μηχανισμό των Αντικυθήρων, έναν αναλογικό υπολογιστή.'],
+['ιστορία','Η Ολυμπία φιλοξένησε τους Ολυμπιακούς Αγώνες για σχεδόν 12 αιώνες.'],
+['ιστορία','Ο Ιπποκράτης θεωρείται ο πατέρας της ιατρικής, από την Κω.'],
+['ιστορία','Η πρώτη γυναίκα που κέρδισε Νόμπελ ήταν η Μαρία Κιουρί, και μάλιστα δύο φορές.'],
+['ιστορία','Το πρώτο μήνυμα που στάλθηκε ποτέ στο ίντερνετ ήταν η λέξη «LO» — το σύστημα έπεσε πριν το «LOGIN».'],
+['θάλασσα','Ο ωκεανός καλύπτει πάνω από το 70% της επιφάνειας της Γης.'],
+['θάλασσα','Η Μεσόγειος είναι σχεδόν κλειστή θάλασσα· το νερό της ανανεώνεται πολύ αργά.'],
+['θάλασσα','Τα δελφίνια κοιμούνται με το μισό τους εγκέφαλο ξύπνιο.'],
+['θάλασσα','Η μεγαλύτερη ζωντανή κατασκευή στη Γη είναι ο Μεγάλος Κοραλλιογενής Ύφαλος.'],
+['θάλασσα','Το αλάτι στους ωκεανούς θα έφτανε να καλύψει όλες τις στεριές με στρώμα δεκάδων μέτρων.'],
+['ζώα','Οι μέλισσες επικοινωνούν με χορό για να δείξουν πού είναι τα λουλούδια.'],
+['ζώα','Ένα σαλιγκάρι μπορεί να κοιμηθεί έως και τρία χρόνια.'],
+['ζώα','Οι πιγκουίνοι προτείνουν γάμο προσφέροντας ένα βότσαλο.'],
+['ζώα','Η γλώσσα της καμηλοπάρδαλης μπορεί να φτάσει τα 50 εκατοστά.'],
+['ζώα','Οι γάτες περνούν περίπου το 70% της ζωής τους κοιμισμένες.'],
+['σώμα','Τα δακτυλικά σου αποτυπώματα είναι μοναδικά — ούτε τα δίδυμα δεν τα μοιράζονται.'],
+['σώμα','Γελάς περίπου 15 φορές τη μέρα κατά μέσο όρο.'],
+['σώμα','Η μύτη σου μπορεί να ξεχωρίσει πάνω από ένα τρισεκατομμύριο μυρωδιές.'],
+['σώμα','Τα οστά σου είναι, αναλογικά, ισχυρότερα από το σκυρόδεμα.'],
+['διάστημα','Το φως του Ήλιου χρειάζεται περίπου 8 λεπτά για να φτάσει στη Γη.'],
+['διάστημα','Υπάρχουν περισσότερα αστέρια στο σύμπαν από κόκκους άμμου σε όλες τις παραλίες.'],
+['διάστημα','Η Σελήνη απομακρύνεται από τη Γη περίπου 4 εκατοστά τον χρόνο.'],
+['διάστημα','Στον Διεθνή Διαστημικό Σταθμό οι αστροναύτες βλέπουν 16 ανατολές τη μέρα.'],
+['μουσική','Το πιάνο έχει 88 πλήκτρα: 52 λευκά και 36 μαύρα.'],
+['μουσική','Ο Μπετόβεν συνέθεσε μερικά από τα μεγαλύτερα έργα του ενώ ήταν σχεδόν κουφός.'],
+['τεχνολογία','Το πρώτο κινητό τηλέφωνο ζύγιζε πάνω από ένα κιλό.'],
+['τεχνολογία','Κάθε μέρα στέλνονται πάνω από 300 δισεκατομμύρια email παγκοσμίως.'],
+['φαγητό','Η σοκολάτα ήταν κάποτε τόσο πολύτιμη που οι Αζτέκοι τη χρησιμοποιούσαν ως νόμισμα.'],
+['φαγητό','Τα καρότα ήταν αρχικά μωβ, όχι πορτοκαλί.']
+];
+const BOOK_QUOTES = [
+['Ό,τι δεν με σκοτώνει, με κάνει πιο δυνατό.','Φρίντριχ Νίτσε','Λυκόφως των ειδώλων'],
+['Γίνε η αλλαγή που θέλεις να δεις στον κόσμο.','Μαχάτμα Γκάντι',''],
+['Η ζωή είναι αυτό που συμβαίνει ενώ κάνεις άλλα σχέδια.','Τζον Λένον',''],
+['Δεν βλέπουμε τα πράγματα όπως είναι, τα βλέπουμε όπως είμαστε.','Αναΐς Νιν',''],
+['Η φαντασία είναι πιο σημαντική από τη γνώση.','Άλμπερτ Αϊνστάιν',''],
+['Κανείς δεν μπορεί να μπει δύο φορές στο ίδιο ποτάμι.','Ηράκλειτος',''],
+['Γνώθι σαυτόν.','Δελφικό παράγγελμα',''],
+['Μέτρον άριστον.','Κλεόβουλος',''],
+['Η αρχή είναι το ήμισυ του παντός.','Πυθαγόρας',''],
+['Ο άνθρωπος είναι ζώον πολιτικόν.','Αριστοτέλης','Πολιτικά'],
+['Η ευτυχία εξαρτάται από εμάς τους ίδιους.','Αριστοτέλης','Ηθικά Νικομάχεια'],
+['Ξέρω ότι δεν ξέρω τίποτα.','Σωκράτης',''],
+['Η ανεξέταστη ζωή δεν αξίζει να τη ζει κανείς.','Σωκράτης','Απολογία'],
+['Όλα ρει.','Ηράκλειτος',''],
+['Ο χρόνος είναι ο καλύτερος συγγραφέας· πάντα βρίσκει το τέλειο τέλος.','Τσάρλι Τσάπλιν',''],
+['Να είσαι ο εαυτός σου· όλοι οι άλλοι είναι πιασμένοι.','Όσκαρ Ουάιλντ',''],
+['Ζούμε όλοι στον υπόνομο, αλλά μερικοί κοιτάμε τ’ αστέρια.','Όσκαρ Ουάιλντ','Η βεντάλια της Λαίδης Γουίντερμιρ'],
+['Η μόνη αληθινή σοφία είναι να ξέρεις ότι δεν ξέρεις τίποτα.','Σωκράτης',''],
+['Όποιος έχει ένα «γιατί» να ζει, αντέχει σχεδόν κάθε «πώς».','Φρίντριχ Νίτσε',''],
+['Χωρίς μουσική, η ζωή θα ήταν λάθος.','Φρίντριχ Νίτσε','Λυκόφως των ειδώλων'],
+['Ο άνθρωπος είναι καταδικασμένος να είναι ελεύθερος.','Ζαν-Πολ Σαρτρ',''],
+['Η ελευθερία είναι η αναγνώριση της αναγκαιότητας.','Μπαρούχ Σπινόζα',''],
+['Σκέφτομαι, άρα υπάρχω.','Ρενέ Ντεκάρτ','Λόγος περί της μεθόδου'],
+['Η ζωή δεν εξετάζεται από το μήκος της, αλλά από το βάθος της.','Ραλφ Γουόλντο Έμερσον',''],
+['Κάνε ό,τι μπορείς, με ό,τι έχεις, εκεί που είσαι.','Θίοντορ Ρούζβελτ',''],
+['Η επιτυχία δεν είναι τελική, η αποτυχία δεν είναι μοιραία· μετράει το κουράγιο να συνεχίζεις.','Ουίνστον Τσόρτσιλ',''],
+['Αν περνάς μέσα από την κόλαση, συνέχισε να περπατάς.','Ουίνστον Τσόρτσιλ',''],
+['Το μέλλον ανήκει σε όσους πιστεύουν στην ομορφιά των ονείρων τους.','Έλενορ Ρούζβελτ',''],
+['Η καλύτερη εκδίκηση είναι να μην μοιάσεις στον εχθρό σου.','Μάρκος Αυρήλιος','Τα εις εαυτόν'],
+['Έχεις εξουσία πάνω στο μυαλό σου, όχι στα γεγονότα.','Μάρκος Αυρήλιος','Τα εις εαυτόν'],
+['Η ζωή μας είναι ό,τι την κάνουν οι σκέψεις μας.','Μάρκος Αυρήλιος','Τα εις εαυτόν'],
+['Δεν είναι τα πράγματα που μας ταράζουν, αλλά οι απόψεις μας για αυτά.','Επίκτητος','Εγχειρίδιον'],
+['Πρώτα πες στον εαυτό σου τι θέλεις να γίνεις, και μετά κάνε ό,τι πρέπει.','Επίκτητος',''],
+['Η τύχη ευνοεί τους τολμηρούς.','Βιργίλιος','Αινειάδα'],
+['Όλα τα μεγάλα πράγματα ξεκινούν μικρά.','Κικέρων',''],
+['Η συνήθεια είναι δεύτερη φύση.','Κικέρων',''],
+['Μάθε σαν να πρόκειται να ζήσεις για πάντα· ζήσε σαν να πεθαίνεις αύριο.','Μαχάτμα Γκάντι',''],
+['Η απλότητα είναι η απόλυτη εκλέπτυνση.','Λεονάρντο ντα Βίντσι',''],
+['Η μάθηση δεν κουράζει ποτέ το μυαλό.','Λεονάρντο ντα Βίντσι',''],
+['Όποιος δεν διαβάζει, ζει μόνο μία ζωή.','Ουμπέρτο Έκο',''],
+['Ένα βιβλίο είναι ένας κήπος που κουβαλάς στην τσέπη σου.','Αραβική παροιμία',''],
+['Η θάλασσα, αφού μαγέψει, κρατάει για πάντα στην παγίδα του θαυμασμού της.','Ζακ Κουστό',''],
+['Η περιέργεια είναι η μηχανή της επιτυχίας.','Κεν Ρόμπινσον','']
+];
+const IG_TIPS = [
+'Tag και το μαγαζί και τα άτομα μαζί — έτσι το story βγαίνει έξω από τον κύκλο σου.',
+'Βάλε location sticker: σε βρίσκουν όσοι ψάχνουν το μέρος.',
+'Poll ή ερώτηση στο story = taps = το Instagram το δείχνει ψηλότερα.',
+'Κείμενο-hook στα πρώτα 2 δευτερόλεπτα, π.χ. «Παραμονή 🎄».',
+'Σειρά 2-3 story αντί για ένα: όποιος δει το πρώτο, βλέπει και τα επόμενα.',
+'Ανέβασε όταν το κοινό σου είναι ξύπνιο: βράδυ 20:00–23:00 δουλεύει καλά για σένα.',
+'Απάντα στα σχόλια την πρώτη ώρα — ανεβάζει την απήχηση.',
+'Ένα post την εβδομάδα από προπόνηση/αγώνα γεμίζει το προφίλ σου.',
+'Κράτα το προφίλ public αν θες να μεγαλώσεις — αλλιώς τα reshares δεν σε βγάζουν έξω.',
+'Φωτογραφία με πρόσωπο παίρνει συνήθως περισσότερα likes από τοπίο μόνο.',
+'Χρησιμοποίησε 3-5 σχετικά hashtags, όχι 30.',
+'Καρφίτσωσε τα καλύτερά σου story σε Highlights: Πόλο, Αγώνες, Ταξίδια.'
+];
+let feedShuffle = 0;
+function feedState() {
+  if (!S.feed || typeof S.feed !== 'object') S.feed = { liked: {}, catScore: {}, hidden: [] };
+  return S.feed;
+}
+function feedPick(arr, n, seed) {
+  const out = []; const len = arr.length;
+  if (!len) return out;
+  let i = ((seed % len) + len) % len;
+  while (out.length < Math.min(n, len)) { out.push(arr[i]); i = (i + 1) % len; }
+  return out;
+}
+function buildFeed() {
+  const f = feedState(); const cards = [];
+  const add = (c) => { if (!f.hidden.includes(c.id)) cards.push(c); };
+  const daySeed = dayOfYear(new Date()) + feedShuffle * 7;
+  // News: Panathinaikos + water polo topic
+  (S.cache.news['Παναθηναϊκός'] || []).slice(0, 5).forEach((n, i) => add({
+    id: 'news-pao-' + (n.link || i), cat: 'παναθηναϊκός', icon: '☘️', label: 'ΠΑΝΑΘΗΝΑΪΚΟΣ',
+    title: n.title, sub: n.source || '', link: n.link, base: 60 - i * 4, reason: 'Επειδή ακολουθείς τον Παναθηναϊκό'
+  }));
+  (S.cache.news['Βουλιαγμένη πόλο'] || []).slice(0, 3).forEach((n, i) => add({
+    id: 'news-polo-' + (n.link || i), cat: 'πόλο', icon: '🤽', label: 'ΠΟΛΟ · ΒΟΥΛΙΑΓΜΕΝΗ',
+    title: n.title, sub: n.source || '', link: n.link, base: 58 - i * 4, reason: 'Επειδή παίζεις πόλο στη Βουλιαγμένη'
+  }));
+  // Fun facts + book quotes + IG tips (rotating, shuffle-able)
+  feedPick(FUN_FACTS, 6, daySeed * 3).forEach((x, i) => add({
+    id: 'fact-' + FUN_FACTS.indexOf(x), cat: 'fun facts', icon: '💡', label: 'FUN FACT · ' + x[0].toUpperCase(),
+    title: x[1], base: 40 - i * 2, reason: 'Για να μαθαίνεις κάτι νέο κάθε μέρα'
+  }));
+  feedPick(BOOK_QUOTES, 4, daySeed * 5).forEach((x, i) => add({
+    id: 'quote-' + BOOK_QUOTES.indexOf(x), cat: 'βιβλία', icon: '📚', label: 'ΦΡΑΣΗ ΑΠΟ ΒΙΒΛΙΟ',
+    title: '«' + x[0] + '»', sub: x[1] + (x[2] ? ' · ' + x[2] : ''), base: 42 - i * 2, reason: 'Επειδή σου αρέσουν οι φράσεις'
+  }));
+  feedPick(IG_TIPS, 2, daySeed).forEach((x, i) => add({
+    id: 'igtip-' + IG_TIPS.indexOf(x), cat: 'instagram', icon: '📸', label: 'INSTAGRAM TIP',
+    title: x, nav: 'instagram', base: 38 - i * 3, reason: 'Για να μεγαλώσεις το @geo_.bour'
+  }));
+  // George's own day
+  add({ id: 'phrase-' + todayStr(), cat: 'φράση', icon: '✨', label: 'ΦΡΑΣΗ ΤΗΣ ΗΜΕΡΑΣ',
+    title: '«' + phraseOfDay() + '»', base: 50, reason: 'Η καθημερινή σου φράση' });
+  const song = songOfDay();
+  add({ id: 'song-' + todayStr(), cat: 'μουσική', icon: '🎵', label: 'ΤΡΑΓΟΥΔΙ ΤΗΣ ΗΜΕΡΑΣ',
+    title: song[0], sub: song[1], link: 'https://open.spotify.com/search/' + encodeURIComponent(song[0] + ' ' + song[1]),
+    base: 49, reason: 'Το τραγούδι που σου διάλεξα σήμερα' });
+  if (S.cache.weather) add({ id: 'weather-' + todayStr(), cat: 'καιρός', icon: '🌊', label: 'ΒΟΥΛΙΑΓΜΕΝΗ',
+    title: 'Καιρός και θάλασσα σήμερα', bodyHTML: weatherSummaryHTML(), nav: 'weather', base: 47,
+    reason: 'Για προπόνηση και βόλτα στη Βουλιαγμένη' });
+  const nm = nextMatch();
+  if (nm) add({ id: 'match-' + (nm.idEvent || nm.dateEvent), cat: 'παναθηναϊκός', icon: '☘️', label: 'ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ',
+    title: nm.strHomeTeam + ' – ' + nm.strAwayTeam,
+    sub: (nm.strLeague || '') + ' · ' + fmtDateShort(nm.dateEvent) + (nm.strTime ? ' ' + String(nm.strTime).slice(0, 5) : '') + ' · ' + relDay(nm.dateEvent),
+    nav: 'matches', base: 55, reason: 'Επειδή ακολουθείς τον Παναθηναϊκό' });
+  const names = nameDaysOn(todayStr());
+  const bsoon = S.birthdays.map((b) => ({ b, next: nextBirthday(b) }))
+    .filter((x) => daysBetween(todayStr(), x.next) <= 7).sort((a, b) => a.next.localeCompare(b.next));
+  if (names || bsoon.length) add({ id: 'people-' + todayStr(), cat: 'γενέθλια', icon: '🎂', label: 'ΓΙΟΡΤΕΣ & ΓΕΝΕΘΛΙΑ',
+    title: [names ? 'Γιορτάζουν σήμερα: ' + names : '',
+      bsoon.map((x) => '🎂 ' + x.b.name + ' ' + relDay(x.next)).join(' · ')].filter(Boolean).join('\n'),
+    nav: 'people', base: 52, reason: 'Για να μην ξεχάσεις κανέναν' });
+  const goal = S.goals.find((g) => !g.done && g.target > 0);
+  if (goal) add({ id: 'goal-' + goal.id, cat: 'στόχοι', icon: '🎯', label: 'ΣΤΟΧΟΣ',
+    title: goal.title, sub: goalFmt(goal, goal.current) + ' από ' + goalFmt(goal, goal.target) +
+      ' (' + Math.min(100, Math.round(goal.current / goal.target * 100)) + '%)',
+    nav: 'goals', base: 44, reason: 'Η πρόοδός σου' });
+  const ig = igEntries();
+  if (ig.length) { const last = ig[ig.length - 1];
+    add({ id: 'ig-' + last.date, cat: 'instagram', icon: '📸', label: 'INSTAGRAM',
+      title: numFmt(last.followers) + ' followers', sub: '@geo_.bour · ' + fmtDateShort(last.date),
+      nav: 'instagram', base: 43, reason: 'Το προφίλ σου' }); }
+  const streak = S.habits.reduce((mx, h) => Math.max(mx, habitStreak(h.id)), 0);
+  if (streak >= 2) add({ id: 'streak-' + todayStr(), cat: 'συνήθειες', icon: '🔥', label: 'ΣΕΡΙ',
+    title: streak + ' μέρες σερί!', sub: 'Μην το σπάσεις σήμερα.', nav: 'habits', base: 45, reason: 'Η συνέπειά σου' });
+  const cd = S.countdowns.filter((c) => c.date >= todayStr()).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (cd) add({ id: 'cd-' + cd.id, cat: 'αντίστροφη μέτρηση', icon: '⏳', label: 'ΑΝΤΙΣΤΡΟΦΗ ΜΕΤΡΗΣΗ',
+    title: cd.title, sub: relDay(cd.date) + ' · ' + fmtDateShort(cd.date), nav: 'countdowns', base: 46,
+    reason: 'Αυτό που περιμένεις' });
+  // Algorithm: category preference + like boost, then mix categories
+  cards.forEach((c) => {
+    c.score = c.base + (Number(f.catScore[c.cat]) || 0) * 6 + (f.liked[c.id] ? 15 : 0);
+    if ((Number(f.catScore[c.cat]) || 0) > 0) c.reason = 'Επειδή σου αρέσουν: ' + c.cat;
+  });
+  cards.sort((a, b) => b.score - a.score);
+  const mixed = []; const pool = cards.slice();
+  while (pool.length) {
+    let idx = pool.findIndex((c) => !mixed.length || mixed[mixed.length - 1].cat !== c.cat);
+    if (idx < 0) idx = 0;
+    mixed.push(pool.splice(idx, 1)[0]);
+  }
+  return mixed;
+}
+function feedCardHTML(c) {
+  const f = feedState(); const liked = !!f.liked[c.id];
+  const inner = '<div class="feed-label">' + c.icon + ' ' + esc(c.label) + '</div>' +
+    '<div class="feed-title">' + esc(c.title).replace(/\n/g, '<br>') + '</div>' +
+    (c.bodyHTML ? '<div class="feed-body">' + c.bodyHTML + '</div>' : '') +
+    (c.sub ? '<div class="muted small">' + esc(c.sub) + '</div>' : '') +
+    '<div class="feed-reason">Γιατί το βλέπεις: ' + esc(c.reason || '') + '</div>';
+  const main = c.link
+    ? '<a class="feed-main" target="_blank" rel="noopener" href="' + esc(c.link) + '">' + inner + '</a>'
+    : c.nav
+      ? '<button class="feed-main" data-nav-go="' + c.nav + '">' + inner + '</button>'
+      : '<div class="feed-main">' + inner + '</div>';
+  return '<div class="card feed-card feed-' + esc(c.cat.replace(/\s+/g, '-')) + '">' + main +
+    '<div class="feed-actions">' +
+    '<button class="btn feed-like' + (liked ? ' on' : '') + '" data-act="feed-like" data-id="' + esc(c.id) +
+      '" data-cat="' + esc(c.cat) + '" aria-label="Μου αρέσει">' + (liked ? '❤️' : '🤍') + ' Μου αρέσει</button>' +
+    '<button class="btn feed-hide" data-act="feed-hide" data-id="' + esc(c.id) +
+      '" data-cat="' + esc(c.cat) + '" aria-label="Λιγότερα σαν αυτό">✕ Λιγότερα</button>' +
+    '</div></div>';
+}
+VIEWS.feed = () => {
+  const cards = buildFeed();
+  const memory = sameDayCardHTML();
+  return '<div class="feed-head"><h2>✨ Για σένα, George</h2>' +
+    '<p class="muted small">Πάτα ❤️ σε ό,τι σου αρέσει και ✕ σε ό,τι δεν θες — το feed μαθαίνει.</p>' +
+    '<button class="btn" data-act="feed-shuffle">↻ Άλλα fun facts & φράσεις</button></div>' +
+    (memory ? '<div class="feed-memory">' + memory + '</div>' : '') +
+    (cards.length ? cards.map(feedCardHTML).join('')
+      : '<div class="card"><p>Το έκρυψες όλο! 😄 Πάτα ανανέωση για να ξαναρχίσουμε.</p>' +
+        '<button class="btn primary big" data-act="feed-reset">Επαναφορά feed</button></div>') +
+    '<p class="muted small" style="text-align:center">Τέλος για σήμερα — αύριο φρέσκα. ✨</p>';
+};
+AFTER.feed = () => {
+  if (!(S.cache.news['Παναθηναϊκός'] || []).length) fetchNews('Παναθηναϊκός', true);
+  if (!(S.cache.news['Βουλιαγμένη πόλο'] || []).length) fetchNews('Βουλιαγμένη πόλο', true);
+};
+
+
 /* ---------- News ---------- */
 let newsTopic = 'Παναθηναϊκός';
 let newsLoading = false;
@@ -1383,7 +1618,7 @@ async function fetchNews(topic, silent) {
     newsLoading = false;
     S.cache.ts['news:' + topic] = Date.now(); save();
     if (route === 'news' && newsTopic === topic) render();
-    if (route === 'briefing') render();
+    if (route === 'briefing' || route === 'feed') render();
     return true;
   } catch (e) { newsLoading = false; if (route === 'news') render(); if (!silent) toast('Οι ειδήσεις δεν φορτώθηκαν.'); return false; }
 }
@@ -1391,7 +1626,7 @@ async function fetchNews(topic, silent) {
 /* ---------- More hub: everything else, grouped with descriptions ---------- */
 VIEWS.more = () => {
   const groups = [
-    ['Η μέρα μου', ['briefing','journal','instagram','habits','people','countdowns','weather','reminder']],
+    ['Η μέρα μου', ['feed','briefing','journal','instagram','habits','people','countdowns','weather','reminder']],
     ['Χρήματα & ψώνια', ['money','shopping']],
     ['Αγώνες & έξοδος', ['tickets','docs']],
     ['Εργαλεία', ['search','review','sync','settings','install']]
@@ -2247,6 +2482,20 @@ document.addEventListener('click', async (ev) => {
     }
     case 'rem-ics': if (item) await downloadReminderICS(item); break;
     case 'quick-add': addItemFromForm(); break;
+    case 'feed-like': {
+      const f = feedState(); const cat = el.dataset.cat;
+      if (f.liked[id]) { delete f.liked[id]; f.catScore[cat] = (Number(f.catScore[cat]) || 0) - 1; }
+      else { f.liked[id] = 1; f.catScore[cat] = (Number(f.catScore[cat]) || 0) + 1; toast('❤️ Σημειώθηκε — θα βλέπεις περισσότερα τέτοια.'); }
+      save(); render(); break;
+    }
+    case 'feed-hide': {
+      const f = feedState(); const cat = el.dataset.cat;
+      if (!f.hidden.includes(id)) f.hidden.push(id);
+      f.catScore[cat] = (Number(f.catScore[cat]) || 0) - 1;
+      save(); toast('✕ Εντάξει, λιγότερα σαν αυτό.'); render(); break;
+    }
+    case 'feed-shuffle': feedShuffle++; render(); window.scrollTo(0,0); break;
+    case 'feed-reset': S.feed = { liked: {}, catScore: {}, hidden: [] }; save(); render(); break;
     case 'changelog-dismiss': S.settings.changelogSeen = APP_VERSION; save(); render(); break;
     case 'quick-note': openJournal('note'); break;
     case 'polo-news': {
