@@ -1,8 +1,8 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 49;
-const BRAND = 'by Bourneles Industries';
+const APP_VERSION = 50;
+const BRAND = 'made by George Bourneles';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -676,13 +676,14 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 48</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 50</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-     '<p class="small" style="margin:4px 0">🎙️ <strong>Καλύτερη φωνή Μπάντι</strong> — διάλεξε ελληνική φωνή και πάτα «Δοκίμασε τη φωνή» στον Μπάντι.</p></div>' : '';
+     '<p class="small" style="margin:4px 0">👥 <strong>Μέλη & ειδοποιήσεις σωστά για όλους</strong> — η μαμά εμφανίζεται σε όλα τα κινητά, ο καθένας διαλέγει τις ειδοποιήσεις του (SOS πάντα ενεργό), και η εφαρμογή είναι πλέον υπογεγραμμένη: made by George Bourneles.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
      '<div class="hero-date">' + greeting + (myName() ? ', ' + esc(myName()) : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
     (holidayOn(todayStr()) ? ' · ' + esc(holidayOn(todayStr())) : '') + '</div>' +
+    '<div class="made-by-badge">✦ made by <strong>George Bourneles</strong></div>' +
     '<div class="hero-label">ΦΡΑΣΗ ΤΗΣ ΗΜΕΡΑΣ</div>' +
     '<div class="phrase">«' + esc(phraseOfDay()) + '»</div>' +
     '<div class="row wrap"><button class="btn hero-btn" data-act="phrase-next">Άλλη φράση</button>' +
@@ -3328,7 +3329,7 @@ VIEWS.chat = () => {
         (unread ? '<span class="badge">' + unread + '</span>' : '') + '<span class="chev">›</span></button>';
     };
     return '<div class="chat-head"><span class="grow"><strong style="font-size:20px">💬 Μηνύματα</strong>' +
-      '<br><span class="muted small">Ομάδα οικογένειας ή προσωπικό μήνυμα</span></span>' +
+      '<br><span class="muted small">Ομάδα οικογένειας ή προσωπικό μήνυμα</span><br><span class="made-by-mini">made by George Bourneles</span></span>' +
       '<button class="btn small-btn" data-act="fam-refresh-members">🔄 Ανανέωση μελών</button>' +
       '<button class="btn small-btn primary" data-act="fam-invite">↗ Πρόσκληση</button>' +
       '<button class="btn small-btn sos-mini" data-act="fam-sos">🆘 SOS</button></div>' +
@@ -4336,7 +4337,7 @@ VIEWS.settings = () => {
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες iPhone & Android</button></div>' +
     '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
     '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
-    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 👥 τα μέλη της οικογένειας εμφανίζονται σε όλα τα κινητά — η λίστα μελών ταξιδεύει με κάθε μήνυμα.</p>' +
+    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 👥 μέλη οικογένειας σε όλα τα κινητά, ειδοποιήσεις όπως τις διαλέγει ο καθένας (SOS πάντα), made by George Bourneles.</p>' +
     '<button class="btn big" data-nav-go="about">ℹ️ Σχετικά με την εφαρμογή</button>' +
     '<button class="btn big" data-act="welcome-show" style="margin-top:8px">👋 Ξενάγηση</button></div>';
 };
