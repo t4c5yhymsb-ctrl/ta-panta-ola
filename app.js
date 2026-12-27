@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 50;
+const APP_VERSION = 51;
 const BRAND = 'made by George Bourneles';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -148,6 +148,14 @@ function loadState() {
     // v49: never assume Panathinaikos. No team chosen -> no match/news notifications.
     if (!merged.settings.matchNotifV49) { merged.settings.matchNotifV49 = true;
       if (!String(merged.settings.team || '').trim()) { merged.settings.notif.matches = false; merged.settings.notif.news = false; } }
+    // v51 neutral: a previously picked Panathinaikos interest = that member's
+    // own choice, so keep it as their team; nobody else inherits it.
+    if (!merged.settings.neutralV51) { merged.settings.neutralV51 = true;
+      const ints = (merged.feed && merged.feed.interests) || [];
+      if (!String(merged.settings.team || '').trim() && merged.feed && merged.feed.interestsSet && ints.includes('παναθηναϊκός'))
+        merged.settings.team = 'Παναθηναϊκός';
+      if (merged.feed) merged.feed.interests = ints.filter((x) => x !== 'παναθηναϊκός');
+    }
     if (merged.settings.notif.messages == null) merged.settings.notif.messages = true;
     if (merged.settings.notif.sos == null) merged.settings.notif.sos = true;
     merged.cache = Object.assign({ weather: null, marine: null, air: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
@@ -393,7 +401,7 @@ const TITLES = {
   family: ['👨‍👩‍👦‍👦 Οικογένεια', 'Κοινή πτέρυγα · κωδικός · μέλη'],
   chat: ['💬 Τσατ', 'Η οικογένεια'],
   games: ['🎮 Παιχνίδια', 'Μνήμη, αντίδραση και οικογενειακό σκορ'],
-  about: ['ℹ️ Σχετικά', 'Τα Πάντα Όλα · by Bourneles Industries'],
+  about: ['ℹ️ Σχετικά', 'Τα Πάντα Όλα · made by George Bourneles'],
   thread: ['💬 Σχόλια', 'Συζήτηση οικογένειας'], mpanti: ['🤖 Μπάντι', 'Ρώτα με ό,τι χρειάζεσαι']
 };
 const SECTIONS = {
@@ -401,7 +409,7 @@ const SECTIONS = {
   chat: ['💬','Τσατ','Οικογενειακό τσατ με φωνητικά, φωτογραφίες και SOS','c-pink'],
   mpanti: ['🤖','Μπάντι','Ρώτα με για καιρό, αγώνες, γενέθλια και βοήθεια','c-teal'],
   games: ['🎮','Παιχνίδια','Μνήμη και αντίδραση — ποιος της οικογένειας είναι ο καλύτερος;','c-purple'],
-  about: ['ℹ️','Σχετικά','Τα Πάντα Όλα · by Bourneles Industries','c-slate'],
+  about: ['ℹ️','Σχετικά','Τα Πάντα Όλα · made by George Bourneles','c-slate'],
   feed: ['✨','Για σένα','Fun facts, φράσεις βιβλίων, νέα και ό,τι αγαπάς','c-purple'],
   reminder: ['🔔','Υπενθύμιση','Γράψε τι και πότε, και θα σου το θυμίσω','c-teal'],
   briefing: ['☀','Πρωινή σύνοψη','Η μέρα σου με μια ματιά','c-amber'],
@@ -573,17 +581,17 @@ function countdownChip(e) {
   return label ? '<span class="countdown-chip">⏳ ' + label + '</span>' : '';
 }
 function formDotsHTML(events, label) {
-  const scored = (events || []).filter((e) => e.intHomeScore != null && e.intHomeScore !== '' && /panathinaikos/i.test(e.strHomeTeam + ' ' + e.strAwayTeam));
+  const scored = (events || []).filter((e) => e.intHomeScore != null && e.intHomeScore !== '' && isMyTeamEvent(e));
   if (!scored.length) return '';
   const dots = scored.slice(0, 5).reverse().map((e) => {
-    const home = /panathinaikos/i.test(e.strHomeTeam);
+    const home = isMyTeamName(e.strHomeTeam);
     const pf = Number(home ? e.intHomeScore : e.intAwayScore);
     const pa = Number(home ? e.intAwayScore : e.intHomeScore);
     const r = pf > pa ? 'w' : pf === pa ? 'd' : 'l';
     const t = r === 'w' ? 'Νίκη' : r === 'd' ? 'Ισοπαλία' : 'Ήττα';
     return '<span class="form-dot ' + r + '" title="' + t + '" aria-label="' + t + '">' + (r === 'w' ? 'Ν' : r === 'd' ? 'Ι' : 'Η') + '</span>';
   }).join('');
-  return '<div class="form-row"><span class="muted small">' + esc(label || 'Φόρμα Παναθηναϊκού') + '</span><span class="form-dots">' + dots + '</span></div>';
+  return '<div class="form-row"><span class="muted small">' + esc(label || ('Φόρμα ' + (myTeam() || 'ομάδας'))) + '</span><span class="form-dots">' + dots + '</span></div>';
 }
 const skeletonHTML = (lines) => '<div class="skeleton" aria-hidden="true">' +
   Array.from({ length: lines || 3 }, (_, i) => '<div class="sk-line" style="width:' + (92 - i * 14) + '%"></div>').join('') + '</div>';
@@ -637,9 +645,9 @@ function priorityCardHTML() {
       '<span class="grow"><strong>Γενέθλια: ' + esc(x.b.name) + '</strong><br><span class="muted small">' +
       relDay(x.next) + ' · ' + fmtDateShort(x.next) + '</span></span><span class="chev">›</span></button>'));
   const nm = nextMatch();
-  if (nm && nm.dateEvent === t && myTeam() === 'Παναθηναϊκός') {
-    rows.push('<button class="prio-row prio-link" data-nav-go="matches"><span class="prio-ic">☘️</span>' +
-      '<span class="grow"><strong>Αγώνας Παναθηναϊκού σήμερα!</strong><br><span class="muted small">' +
+  if (nm && nm.dateEvent === t && myTeam()) {
+    rows.push('<button class="prio-row prio-link" data-nav-go="matches"><span class="prio-ic"> + teamIcon() + </span>' +
+      '<span class="grow"><strong>Αγώνας ' + esc(myTeam()) + ' σήμερα!</strong><br><span class="muted small">' +
       esc(nm.strHomeTeam) + ' – ' + esc(nm.strAwayTeam) + (nm.strTime ? ' · ' + esc(String(nm.strTime).slice(0, 5)) : '') +
       '</span></span><span class="chev">›</span></button>');
   }
@@ -676,9 +684,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 50</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 51</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-     '<p class="small" style="margin:4px 0">👥 <strong>Μέλη & ειδοποιήσεις σωστά για όλους</strong> — η μαμά εμφανίζεται σε όλα τα κινητά, ο καθένας διαλέγει τις ειδοποιήσεις του (SOS πάντα ενεργό), και η εφαρμογή είναι πλέον υπογεγραμμένη: made by George Bourneles.</p></div>' : '';
+     '<p class="small" style="margin:4px 0">⚖️ <strong>Ουδέτερη για όλους</strong> — ο καθένας διαλέγει τη δική του ομάδα — Παναθηναϊκός, Ολυμπιακός, ΑΕΚ, ΠΑΟΚ ή οποιαδήποτε ομάδα στον κόσμο με αναζήτηση, ή καμία και βλέπει μόνο τα δικά της: αγώνες, ειδήσεις, feed και ειδοποιήσεις. Αλλάζει από Ρυθμίσεις → Το προφίλ μου (εκεί ψάχνεις και οποιαδήποτε ομάδα).</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
      '<div class="hero-date">' + greeting + (myName() ? ', ' + esc(myName()) : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -696,7 +704,7 @@ VIEWS.home = () => {
   priorityCardHTML() +
   backupCardHTML() +
   '<button class="weather-strip" data-nav-go="weather"><span class="weather-ic">☀</span><span class="grow">' + weatherSummaryHTML() + '</span><span class="chev">›</span></button>' +
-  (nm ? '<button class="card next-match" data-nav-go="matches" style="width:100%;text-align:left"><h3>☘️ Επόμενος αγώνας</h3>' + matchBody + '</button>' : '') +
+  ((nm && myTeam()) ? '<button class="card next-match" data-nav-go="matches" style="width:100%;text-align:left"><h3>' + teamIcon() + ' Επόμενος αγώνας ' + esc(myTeam()) + '</h3>' + matchBody + '</button>' : '') +
   (S.savedPhrases.length ? '<div class="card"><h3>💾 Αποθηκευμένες φράσεις</h3>' + S.savedPhrases.slice(-5).reverse().map((x)=>'<p class="small">«'+esc(x)+'»</p>').join('') + '</div>' : '') +
   '<p class="brand-footer">Τα Πάντα Όλα · made by George Bourneles · έκδοση ' + APP_VERSION + '</p>';
 };
@@ -872,7 +880,7 @@ VIEWS.briefing = () => {
     .sort((a, b) => a.due.localeCompare(b.due));
   const nm = nextMatch();
   const matchToday = nm && nm.dateEvent === t;
-  const news = (S.cache.news['Παναθηναϊκός'] || []).slice(0, 3);
+  const newsTopicBrief = myTeam() || 'Ελλάδα'; const news = (S.cache.news[newsTopicBrief] || []).slice(0, 3);
   const song = songOfDay();
   const section = (title, body) => '<div class="card"><h3>' + title + '</h3>' + body + '</div>';
   return '<div class="card hero"><h2>Καλημέρα' + (myName() ? ', ' + esc(myName()) : '') + '</h2><div class="phrase">«' + esc(phraseOfDay()) + '»</div>' +
@@ -882,8 +890,8 @@ VIEWS.briefing = () => {
     section('Γιορτάζουν σήμερα', '<p>' + esc(nameDaysOn(t) || '—') + '</p><p class="muted small">Αύριο: ' + esc(nameDaysOn(tomorrow) || '—') + '</p>') +
     section('Γενέθλια', bdays.length ? bdays.map((x) => '<div class="item"><div class="grow"><div class="title">' + esc(x.b.name) + '</div><div class="muted small">' + fmtDateShort(x.next) + ' · ' + relDay(x.next) + '</div></div></div>').join('') : '<p class="muted">Κανένα γενέθλιο τις επόμενες μέρες.</p>') +
     section('Λογαριασμοί', bills.length ? bills.map((b) => '<div class="item"><div class="grow"><div class="title">' + esc(b.name) + ' — ' + money(b.amount) + '</div><div class="muted small">Λήγει ' + fmtDateShort(b.due) + ' · ' + relDay(b.due) + '</div></div></div>').join('') : '<p class="muted">Κανένας λογαριασμός δεν λήγει άμεσα.</p>') +
-    section(matchToday ? 'Αγώνας σήμερα!' : 'Επόμενος αγώνας', '<div>' + matchLine(nm) + '</div>') +
-    section('Κορυφαίες ειδήσεις Παναθηναϊκού', news.length ? news.map((n) => '<div class="news-item"><a target="_blank" rel="noopener" href="' + esc(n.link) + '">' + esc(n.title) + '</a><div class="muted small">' + esc(n.source || '') + '</div></div>').join('') : '<p class="muted">Οι ειδήσεις δεν φορτώθηκαν ακόμα.</p>') +
+    (myTeam() ? section(matchToday ? 'Αγώνας σήμερα!' : 'Επόμενος αγώνας ' + esc(myTeam()), '<div>' + matchLine(nm) + '</div>') : '') +
+    section('Κορυφαίες ειδήσεις' + (myTeam() ? ' ' + esc(myTeam()) : ''), news.length ? news.map((n) => '<div class="news-item"><a target="_blank" rel="noopener" href="' + esc(n.link) + '">' + esc(n.title) + '</a><div class="muted small">' + esc(n.source || '') + '</div></div>').join('') : '<p class="muted">Οι ειδήσεις δεν φορτώθηκαν ακόμα.</p>') +
     songCardHTML();
 };
 
@@ -1138,9 +1146,9 @@ function eventHTML(e) {
   const hasScore = e.intHomeScore != null && e.intHomeScore !== '';
   const live = /live|in play|1h|2h|ht/i.test(String(e.strStatus || '')) ||
     (e.dateEvent === todayStr() && hasScore && !/finished|ft|aet/i.test(String(e.strStatus || '')));
-  const paoWon = hasScore && ((/panathinaikos/i.test(e.strHomeTeam) && Number(e.intHomeScore) > Number(e.intAwayScore)) ||
-    (/panathinaikos/i.test(e.strAwayTeam) && Number(e.intAwayScore) > Number(e.intHomeScore)));
-  const draw = hasScore && e.intHomeScore === e.intAwayScore; const paoPlays=/panathinaikos/i.test(e.strHomeTeam+' '+e.strAwayTeam); const loc=eventLocal(e);
+  const paoWon = hasScore && ((isMyTeamName(e.strHomeTeam) && Number(e.intHomeScore) > Number(e.intAwayScore)) ||
+    (isMyTeamName(e.strAwayTeam) && Number(e.intAwayScore) > Number(e.intHomeScore)));
+  const draw = hasScore && e.intHomeScore === e.intAwayScore; const paoPlays=isMyTeamEvent(e); const loc=eventLocal(e);
   return '<div class="match"><div class="teams"><div class="match-teams">' + (live ? '<span class="live-dot"></span>' : '') +
     badgeImg(e.strHomeTeamBadge) + '<span>' + esc(e.strHomeTeam) + ' – ' + esc(e.strAwayTeam) + '</span>' + badgeImg(e.strAwayTeamBadge) +
     (hasScore && paoPlays ? ' <span class="pill' + (paoWon ? '' : draw ? ' amber' : ' red') + '">' + (paoWon ? 'Νίκη' : draw ? 'Ισοπαλία' : 'Ήττα') + '</span>' : hasScore ? '' : countdownChip(e)) + '</div>' +
@@ -1166,7 +1174,7 @@ VIEWS.matches = () => {
     }).join('') + '</span>' : '—';
     const slTable = (rows) => '<div class="card"><h3>⚽ Super League' + (rows && rows.length && rows.length<10 ? ' — Top '+rows.length : '') + '</h3>' + (rows && rows.length ?
       '<div class="table-wrap"><table><tr><th>#</th><th>Ομάδα</th><th>Αγ</th><th>Ν-Ι-Η</th><th>Φόρμα</th><th>Β</th></tr>' +
-      rows.map((r) => '<tr' + (/panathinaikos/i.test(r.strTeam) ? ' class="pao"' : '') + '><td>' + esc(r.intRank) + '</td><td><span class="team-cell">' +
+      rows.map((r) => '<tr' + (isMyTeamName(r.strTeam) ? ' class="pao"' : '') + '><td>' + esc(r.intRank) + '</td><td><span class="team-cell">' +
         badgeImg(r.strBadge) + esc(r.strTeam) + '</span></td><td>' + esc(r.intPlayed) + '</td><td>' +
         esc(r.intWin) + '-' + esc(r.intDraw) + '-' + esc(r.intLoss) + '</td><td>' + formBadges(r.strForm) +
         '</td><td><strong>' + esc(r.intPoints) + '</strong></td></tr>').join('') + '</table></div>'
@@ -1175,7 +1183,7 @@ VIEWS.matches = () => {
     const deducted = gblRows.some((r) => r.deduction > 0);
     const gblTable = '<div class="card"><h3>🏀 Greek Basket League</h3>' + (gblRows.length ?
       '<div class="table-wrap"><table><tr><th>#</th><th>Ομάδα</th><th>Αγ</th><th>Ν-Η</th><th>Β</th></tr>' +
-      gblRows.map((r) => '<tr' + (/panathinaikos/i.test(r.team) ? ' class="pao"' : '') + '><td>' + esc(r.rank) + '</td><td><span class="team-cell">' +
+      gblRows.map((r) => '<tr' + (isMyTeamName(r.team) ? ' class="pao"' : '') + '><td>' + esc(r.rank) + '</td><td><span class="team-cell">' +
         badgeImg(r.badge) + esc(r.team) + '</span></td><td>' + esc(r.played) + '</td><td>' +
         esc(r.wins) + '-' + esc(r.losses) + '</td><td><strong>' + esc(r.points) + '</strong></td></tr>').join('') + '</table></div>' +
       (deducted ? '<p class="muted small">Ο Ολυμπιακός έχει -2 βαθμούς από απόφαση.</p>' : '') +
@@ -1184,7 +1192,7 @@ VIEWS.matches = () => {
     const euroRows = normalizeBasketRows(st && st.euroLeague);
     const euroTable = '<div class="card"><h3>🏆 EuroLeague</h3>' + (euroRows.length ?
       '<div class="table-wrap"><table><tr><th>#</th><th>Ομάδα</th><th>Αγ</th><th>Ν-Η</th><th>Διαφ.</th></tr>' +
-      euroRows.map((r) => '<tr' + (/panathinaikos/i.test(r.team) ? ' class="pao"' : '') + '><td>' + esc(r.rank) + '</td><td><span class="team-cell">' +
+      euroRows.map((r) => '<tr' + (isMyTeamName(r.team) ? ' class="pao"' : '') + '><td>' + esc(r.rank) + '</td><td><span class="team-cell">' +
         badgeImg(r.badge) + esc(r.team) + '</span></td><td>' + esc(r.played) + '</td><td>' +
         esc(r.wins) + '-' + esc(r.losses) + '</td><td>' + (r.diff > 0 ? '+' : '') + esc(r.diff != null ? r.diff : '—') + '</td></tr>').join('') + '</table></div>' +
        '<p class="muted small">⚠️ Μερική βαθμολογία: η δωρεάν πηγή δίνει μόνο τα πρώτα παιχνίδια της σεζόν. Κατάταξη με νίκες, μετά διαφορά πόντων.</p>'
@@ -1194,22 +1202,22 @@ VIEWS.matches = () => {
     const poloNext = m ? (m.poloNext || []) : [];
     const poloLast = m ? (m.poloLast || []) : [];
     body = '<div class="card polo-card"><div class="polo-emoji">🤽</div>' +
-      '<h3>Πόλο Βουλιαγμένης</h3>' +
-      '<p class="muted">Η ομάδα σου! ' +
+      '<h3>Πόλο</h3>' +
+      '<p class="muted">Αγώνες πόλο. ' +
       (poloNext.length || poloLast.length ? 'Οι αγώνες της από το TheSportsDB:'
-        : 'Η υπηρεσία σκορ δεν έχει ακόμα αγώνες για τη Βουλιαγμένη, οπότε δεν θα σου δείξω τίποτα ψεύτικο. ' +
+        : 'Η υπηρεσία σκορ δεν έχει ακόμα αγώνες πόλο εδώ, οπότε δεν θα σου δείξω τίποτα ψεύτικο. ' +
           'Μέχρι να εμφανιστούν, δες τα τελευταία νέα της ομάδας:') + '</p>' +
       (poloNext.length ? '<h3>Επόμενοι αγώνες</h3>' + poloNext.map(eventHTML).join('') : '') +
       (poloLast.length ? '<h3>Τελευταία αποτελέσματα</h3>' + poloLast.map(eventHTML).join('') : '') +
-      '<div class="actions"><button class="btn primary" data-act="polo-news">📰 Ειδήσεις: Βουλιαγμένη πόλο</button>' +
+      '<div class="actions"><button class="btn primary" data-act="polo-news">📰 Ειδήσεις πόλο</button>' +
       '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=' +
-      encodeURIComponent('Βουλιαγμένη πόλο αγώνας') + '">Αναζήτηση αγώνα</a></div></div>';
+      encodeURIComponent('πόλο αγώνας') + '">Αναζήτηση αγώνα</a></div></div>';
   } else {
     const key = matchTab === 'football' ? 'football' : matchTab === 'basket' ? 'basket' : matchTab === 'euroleague' ? 'euro' : 'volley';
     const next = m ? (m[key + 'Next'] || []) : [];
     const last = m ? (m[key + 'Last'] || []) : [];
     body = (last.length && matchTab !== 'volley' ? '<div class="card form-card">' +
-      formDotsHTML(last, matchTab === 'euroleague' ? 'Φόρμα Παναθηναϊκού στη EuroLeague' : 'Φόρμα Παναθηναϊκού') + '</div>' : '') +
+      formDotsHTML(last, 'Φόρμα ' + (myTeam() || 'ομάδας') + (matchTab === 'euroleague' ? ' στη EuroLeague' : '')) + '</div>' : '') +
       '<div class="card"><h3>Επόμενοι αγώνες</h3>' +
       (next.length ? next.map(eventHTML).join('') : matchesState.loading ? skeletonHTML(3) + '<p class="muted">Φορτώνονται οι αγώνες…</p>'
         : '<p class="muted">Δεν βρέθηκαν επόμενοι αγώνες.</p><div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>') + '</div>' +
@@ -1222,12 +1230,13 @@ VIEWS.matches = () => {
     ? '<div class="card status-card">Φορτώνονται οι αγώνες…</div>'
     : matchesState.error ? '<div class="card status-card error-card">' + esc(matchesState.error) +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div></div>' : '';
-  return '<div class="chips">' + tabs + '</div>' + banner + body +
+  const teamBanner = myTeam() ? '<div class="card status-card">' + teamIcon() + ' Η ομάδα σου: <strong>' + esc(myTeam()) + '</strong> · αλλάζει από Ρυθμίσεις → Το προφίλ μου (εκεί ψάχνεις και οποιαδήποτε ομάδα).</div>' : '<div class="card status-card">Δεν έχεις διαλέξει ομάδα — βλέπεις μόνο βαθμολογίες. Διάλεξε από Ρυθμίσεις → Το προφίλ μου (ή καμία, αν δεν θες).</div>';
+  return '<div class="chips">' + tabs + '</div>' + teamBanner + banner + body +
     '<div class="card"><button class="btn primary big" data-act="matches-refresh">Ανανέωση αγώνων</button>' +
     updatedLine(S.cache.ts.matches) +
     '<p class="muted small">Πηγή: TheSportsDB (δωρεάν). Ενώ η εφαρμογή είναι ανοιχτή, ελέγχει για αλλαγή σκορ κάθε λεπτό και σε ειδοποιεί αν έχεις δώσει άδεια ειδοποιήσεων.</p>' +
     '<div class="actions"><button class="btn small-btn" data-nav-go="tickets">Εισιτήρια και εκδρομές</button>' +
-    '<button class="btn small-btn" data-nav-go="news">Ειδήσεις Παναθηναϊκού</button></div></div>';
+    '<button class="btn small-btn" data-nav-go="news">Ειδήσεις' + (myTeam() ? ' ' + esc(myTeam()) : '') + '</button></div></div>';
 };
 AFTER.matches = () => { $$('[data-match-tab]').forEach((b) => b.onclick = () => { matchTab = b.dataset.matchTab; render(); }); };
 
@@ -1380,35 +1389,43 @@ const QUIZ = [
 ['Ποιος ζωγράφισε τη «Μόνα Λίζα»;',['Ραφαήλ','Μικελάντζελο','Ντα Βίντσι'],2,'Ο Λεονάρντο ντα Βίντσι.'],
 ['Ποιο είναι το χημικό σύμβολο του νερού;',['CO2','H2O','O2'],1,'H2O: δύο υδρογόνα, ένα οξυγόνο.'],
 ['Πόσες φορές έχει κατακτήσει ο Παναθηναϊκός την EuroLeague;',['5','7','3'],1,'7 φορές — τελευταία το 2024.'],
-['Ποια θάλασσα βρέχει τη Βουλιαγμένη;',['Αιγαίο','Ιόνιο','Κρητικό'],0,'Το Αιγαίο, στον Σαρωνικό κόλπο.'],
+['Ποια θάλασσα βρέχει τη νότια Αττική;',['Αιγαίο','Ιόνιο','Κρητικό'],0,'Το Αιγαίο, στον Σαρωνικό κόλπο.'],
 ['Ποιος πλανήτης είναι ο πιο κοντινός στον Ήλιο;',['Αφροδίτη','Ερμής','Άρης'],1,'Ο Ερμής.'],
 ['Πόσα δευτερόλεπτα έχει η επίθεση στο μπάσκετ;',['24','30','35'],0,'24 δευτερόλεπτα.']
 ];
 const POLLS = [
-['poll-sea','🌊 Μπάνιο στη Βουλιαγμένη τον Δεκέμβριο;',['Μέσα χωρίς δεύτερη σκέψη','Μόνο για πόλο','Ούτε με σφαίρες']],
+['poll-sea','🌊 Μπάνιο στη θάλασσα τον Δεκέμβριο;',['Μέσα χωρίς δεύτερη σκέψη','Μόνο για πόλο','Ούτε με σφαίρες']],
 ['poll-breakfast','☕ Πρωινό πριν την προπόνηση;',['Καφές και φύγαμε','Γερό πρωινό','Τίποτα, νηστικός']],
 ['poll-movie','🎬 Βραδιά ταινίας: τι διαλέγεις;',['Δράση','Κωμωδία','Θρίλερ']],
 ['poll-trip','✈️ Επόμενο ταξίδι ονείρου;',['Κωνσταντινούπολη','Βουκουρέστι','Κάπου ζεστά']],
 ['poll-song','🎵 Στο γυμναστήριο ακούς;',['Ελληνικά','Ξένα hits','Ό,τι παίζει']],
 ['poll-study','📚 Διάβασμα: πότε αποδίδεις;',['Πρωί','Απόγευμα','Τελευταία στιγμή 😅']]
 ];
-const VIDEOS = [
-['▶️ Highlights Παναθηναϊκού','Τα καλύτερα στιγμιότυπα, φρέσκα στο YouTube','Παναθηναϊκός highlights'],
-['▶️ Βουλιαγμένη πόλο','Αγώνες και στιγμές της ομάδας σου','Βουλιαγμένη πόλο αγώνας'],
-['▶️ EuroLeague highlights','Όλες οι φάσεις της εβδομάδας','EuroLeague highlights'],
-['▶️ Καλύτερα γκολ πόλο','Γκολ που δεν πιστεύεις','water polo best goals']
-];
+function visibleVideos() {
+  const v = [];
+  if (myTeam()) v.push(['▶️ Highlights ' + myTeam(), 'Τα καλύτερα στιγμιότυπα της ομάδας σου, φρέσκα στο YouTube', myTeam() + ' highlights']);
+  if ((feedState().interests || []).includes('πόλο')) v.push(['▶️ Πόλο', 'Αγώνες και στιγμές πόλο', 'πόλο αγώνας highlights']);
+  v.push(['▶️ EuroLeague highlights','Όλες οι φάσεις της εβδομάδας','EuroLeague highlights'],
+         ['▶️ Αθλητικά highlights','Τα καλύτερα στιγμιότυπα της εβδομάδας','αθλητικά highlights'],
+         ['▶️ Καλύτερα γκολ πόλο','Γκολ που δεν πιστεύεις','water polo best goals']);
+  return v;
+}
+function visibleFunFacts() {
+  return FUN_FACTS.filter((x) => myTeam() === 'Παναθηναϊκός' || !/Παναθηναϊκ|τριφύλλι/.test(x[1]));
+}
+function visibleQuiz() {
+  return QUIZ.filter((q) => myTeam() === 'Παναθηναϊκός' || !/Παναθηναϊκ/.test(q[0] + ' ' + q[3]));
+}
 /* News categories for the feed + Ειδήσεις. Direct RSS feeds (verified
    live 2026-12-26) carry real summaries + photos; Google News search is
    the fallback (titles only) and the source for niche topics. */
 const NEWS_CATS = [
-  { topic:'Παναθηναϊκός', cat:'παναθηναϊκός', icon:'☘️', label:'ΠΑΝΑΘΗΝΑΪΚΟΣ', base:62, take:4, reason:'Επειδή ακολουθείς τον Παναθηναϊκό' },
   { topic:'Πολιτική', cat:'πολιτική', icon:'🏛️', label:'ΠΟΛΙΤΙΚΗ', base:56, take:3, reason:'Τα πολιτικά νέα της Ελλάδας' },
   { topic:'Κόσμος', cat:'κόσμος', icon:'🌍', label:'ΚΟΣΜΟΣ', base:56, take:3, reason:'Τι γίνεται στον κόσμο' },
   { topic:'Οικονομία', cat:'οικονομία', icon:'💶', label:'ΟΙΚΟΝΟΜΙΑ', base:52, take:2, reason:'Οικονομία και αγορές' },
   { topic:'Τεχνολογία', cat:'τεχνολογία', icon:'💻', label:'ΤΕΧΝΟΛΟΓΙΑ', base:52, take:2, reason:'Τεχνολογία και επιστήμη' },
   { topic:'Αθλητικά', cat:'αθλητικά', icon:'🏆', label:'ΑΘΛΗΤΙΚΑ', base:54, take:3, reason:'Αθλητικά νέα γενικά' },
-  { topic:'Βουλιαγμένη πόλο', cat:'πόλο', icon:'🤽', label:'ΠΟΛΟ · ΒΟΥΛΙΑΓΜΕΝΗ', base:58, take:2, reason:'Επειδή παίζεις πόλο στη Βουλιαγμένη' },
+  { topic:'Πόλο', cat:'πόλο', icon:'🤽', label:'ΠΟΛΟ', base:58, take:2, reason:'Επειδή σε ενδιαφέρει το πόλο' },
   { topic:'Ελλάδα', cat:'ειδήσεις', icon:'🇬🇷', label:'ΕΛΛΑΔΑ', base:50, take:2, reason:'Τα νέα της ημέρας στην Ελλάδα' }
 ];
 const NEWS_FEED_SOURCES = {
@@ -1424,7 +1441,7 @@ const NEWS_FEED_SOURCES = {
              ['https://www.in.gr/feed/','in.gr']]
 };
 const FEED_FILTERS = [
-  ['all','Όλα'],['παναθηναϊκός','☘️ Παναθηναϊκός'],['πολιτική','🏛️ Πολιτική'],
+  ['all','Όλα'],['πολιτική','🏛️ Πολιτική'],
   ['κόσμος','🌍 Κόσμος'],['οικονομία','💶 Οικονομία'],['τεχνολογία','💻 Τεχνολογία'],
   ['αθλητικά','🏆 Αθλητικά'],['fun facts','💡 Fun facts'],['βιβλία','📚 Φράσεις'],
   ['κουίζ','❓ Κουίζ'],['βίντεο','▶️ Βίντεο']
@@ -1434,9 +1451,32 @@ const myTeam = () => (S.settings && S.settings.team) || '';
 const matchNotifOn = () => !!(S.settings.notif && S.settings.notif.matches && String(myTeam()).trim());
 function syncNotifPrefsToSW() { try { if ('caches' in window) caches.open('tpo-prefs').then((c) =>
   c.put('/notif-prefs', new Response(JSON.stringify(S.settings.notif || {}), { headers: { 'Content-Type': 'application/json' } }))).catch(() => {}); } catch (e) {} }
+/* v51: neutral app — each member picks their own team (or none/other).
+   Verified TheSportsDB IDs 2026-12-27: football/basketball per team. */
+const TEAM_INFO = {
+  'Παναθηναϊκός': { fc: '133746', bc: '135636', en: 'Panathinaikos', icon: '☘️' },
+  'Ολυμπιακός': { fc: '133754', bc: '135635', en: 'Olympiacos', icon: '🔴' },
+  'ΑΕΚ': { fc: '133753', bc: '135626', en: 'AEK', icon: '🟡' },
+  'ΠΑΟΚ': { fc: '133749', bc: '135637', en: 'PAOK', icon: '⚫' },
+  'Άρης': { fc: '133742', bc: '135628', en: 'Aris', icon: '⭐' }
+};
+const TEAM_CHOICES = ['Καμία ομάδα', 'Παναθηναϊκός', 'Ολυμπιακός', 'ΑΕΚ', 'ΠΑΟΚ', 'Άρης'];
+const teamInfo = () => TEAM_INFO[myTeam()] ||
+  (myTeam() && S.settings.teamIds ? { fc: S.settings.teamIds.fc || '', bc: S.settings.teamIds.bc || '',
+    en: S.settings.teamIds.en || myTeam(), icon: '⚽' } : null);
+let teamSearchResults = [];
+let teamSearchMsg = '';
+const teamIcon = () => (teamInfo() && teamInfo().icon) || '⚽';
+const teamCat = () => myTeam().toLowerCase();
+function isMyTeamName(name) {
+  const t = myTeam(); if (!t || !name) return false;
+  const en = teamInfo() ? teamInfo().en : t;
+  return new RegExp(en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(name) ||
+    String(name).toLowerCase().includes(t.toLowerCase());
+}
+const isMyTeamEvent = (e) => !!e && (isMyTeamName(e.strHomeTeam) || isMyTeamName(e.strAwayTeam));
 function catAllowed(c) {
-  if (c.cat === 'παναθηναϊκός') return myTeam() === 'Παναθηναϊκός';
-  if (c.cat === 'πόλο') return (S.feed && S.feed.interests || []).includes('πόλο') || myTeam() === 'Παναθηναϊκός';
+  if (c.cat === 'πόλο') return (feedState().interests || []).includes('πόλο');
   return true;
 }
 const CUSTOM_SUGGESTIONS = ['Μόδα','Ομορφιά','Μαγειρική','Ταξίδια','Αυτοκίνητα','Μουσική','Σινεμά','Υγεία'];
@@ -1446,7 +1486,7 @@ const customInterestCats = () => {
     label: term.toUpperCase(), base: 60, take: 3,
     reason: 'Επειδή σε ενδιαφέρει: ' + term })); } catch (e) { return []; }
 };
-const activeNewsCats = () => NEWS_CATS.filter(catAllowed).concat(customInterestCats());
+const activeNewsCats = () => (myTeam() ? [{ topic: myTeam(), cat: teamCat(), icon: teamIcon(), label: myTeam().toUpperCase(), base: 62, take: 4, reason: 'Επειδή ακολουθείς: ' + myTeam() }] : []).concat(NEWS_CATS.filter(catAllowed), customInterestCats());
 function timeAgo(pub) {
   const t = Date.parse(pub || ''); if (!t) return '';
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
@@ -1469,7 +1509,7 @@ let feedShuffle = 0;
    keyed by profile name, so George's feed is not mum's feed: each person
    picks interests once and the algorithm learns from their own ❤️/✕. */
 const INTERESTS = [
-  ['παναθηναϊκός','☘️ Παναθηναϊκός'],['πολιτική','🏛️ Πολιτική'],['κόσμος','🌍 Κόσμος'],
+  ['πολιτική','🏛️ Πολιτική'],['κόσμος','🌍 Κόσμος'],
   ['οικονομία','💶 Οικονομία'],['τεχνολογία','💻 Τεχνολογία'],['αθλητικά','🏆 Αθλητικά'],
   ['πόλο','🤽 Πόλο'],['fun facts','💡 Fun facts'],['βιβλία','📚 Φράσεις'],
   ['κουίζ','❓ Κουίζ'],['βίντεο','▶️ Βίντεο']
@@ -1638,8 +1678,8 @@ function buildFeed() {
     (S.cache.news[c.topic] || []).slice(0, take).forEach((n, i) => add(newsCard(n, c, i)));
   });
   // Fun facts + book quotes + IG tips (rotating, shuffle-able)
-  if (want('fun facts')) feedPick(FUN_FACTS, only === 'all' ? 5 : 14, daySeed * 3).forEach((x) => add({
-    id: 'fact-' + FUN_FACTS.indexOf(x), cat: 'fun facts', icon: '💡', label: 'FUN FACT · ' + x[0].toUpperCase(),
+  if (want('fun facts')) feedPick(visibleFunFacts(), only === 'all' ? 5 : 14, daySeed * 3).forEach((x) => add({
+    id: 'fact-' + x[1].slice(0, 24), cat: 'fun facts', icon: '💡', label: 'FUN FACT · ' + x[0].toUpperCase(),
     title: x[1], base: 44, reason: 'Για να μαθαίνεις κάτι νέο κάθε μέρα', kind: 'fact'
   }));
   if (want('βιβλία')) feedPick(BOOK_QUOTES, only === 'all' ? 3 : 12, daySeed * 5).forEach((x) => add({
@@ -1651,22 +1691,22 @@ function buildFeed() {
     title: x, nav: 'instagram', base: 40, reason: 'Για να μεγαλώσεις το Instagram σου'
   }));
   // Quiz + polls + videos
-  if (want('κουίζ')) feedPick(QUIZ, only === 'all' ? 2 : 8, daySeed * 11).forEach((q) => add({
-    id: 'quiz-' + QUIZ.indexOf(q), cat: 'κουίζ', icon: '❓', label: 'ΚΟΥΙΖ · ΣΚΟΡ ' + (f.quiz.score || 0),
+  if (want('κουίζ')) feedPick(visibleQuiz(), only === 'all' ? 2 : 8, daySeed * 11).forEach((q) => add({
+    id: 'quiz-' + q[0].slice(0, 24), cat: 'κουίζ', icon: '❓', label: 'ΚΟΥΙΖ · ΣΚΟΡ ' + (f.quiz.score || 0),
     title: q[0], quiz: q, base: 48, reason: 'Για να τεστάρεις τις γνώσεις σου', kind: 'quiz'
   }));
   if (only === 'all') {
     const nm0 = nextMatch();
-    if (nm0) add({ id: 'poll-match-' + (nm0.idEvent || nm0.dateEvent), cat: 'δημοσκόπηση', icon: '🗳️',
+    if (nm0 && myTeam()) add({ id: 'poll-match-' + (nm0.idEvent || nm0.dateEvent), cat: 'δημοσκόπηση', icon: '🗳️',
       label: 'ΔΗΜΟΣΚΟΠΗΣΗ · ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ',
       title: nm0.strHomeTeam + ' – ' + nm0.strAwayTeam + ': τι προβλέπεις;',
-      poll: ['☘️ Νίκη Παναθηναϊκού', '🤝 Ισοπαλία', '😬 Ήττα'], base: 57,
+      poll: [teamIcon() + ' Νίκη ' + myTeam(), '🤝 Ισοπαλία', '😬 Ήττα'], base: 57,
       reason: 'Η πρόβλεψή σου για τον αγώνα', kind: 'poll' });
     feedPick(POLLS, 1, daySeed * 13).forEach((pl) => add({
       id: pl[0], cat: 'δημοσκόπηση', icon: '🗳️', label: 'ΔΗΜΟΣΚΟΠΗΣΗ',
       title: pl[1], poll: pl[2], base: 46, reason: 'Πες τη γνώμη σου', kind: 'poll' }));
   }
-  if (want('βίντεο')) feedPick(VIDEOS, only === 'all' ? 2 : VIDEOS.length, daySeed * 17).forEach((v) => add({
+  if (want('βίντεο')) feedPick(visibleVideos(), only === 'all' ? 2 : visibleVideos().length, daySeed * 17).forEach((v) => add({
     id: 'video-' + VIDEOS.indexOf(v), cat: 'βίντεο', icon: '▶️', label: 'ΒΙΝΤΕΟ',
     title: v[0], sub: v[1], link: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(v[2]),
     base: 47, reason: 'Highlights για να δεις τώρα', kind: 'video'
@@ -1678,14 +1718,14 @@ function buildFeed() {
     add({ id: 'song-' + todayStr(), cat: 'μουσική', icon: '🎵', label: 'ΤΡΑΓΟΥΔΙ ΤΗΣ ΗΜΕΡΑΣ',
       title: song[0], sub: song[1], link: 'https://open.spotify.com/search/' + encodeURIComponent(song[0] + ' ' + song[1]),
       base: 49, reason: 'Το τραγούδι που σου διάλεξα σήμερα' });
-    if (S.cache.weather) add({ id: 'weather-' + todayStr(), cat: 'καιρός', icon: '🌊', label: 'ΒΟΥΛΙΑΓΜΕΝΗ',
+    if (S.cache.weather) add({ id: 'weather-' + todayStr(), cat: 'καιρός', icon: '🌊', label: (S.settings.place || 'ΚΑΙΡΟΣ').toUpperCase(),
       title: 'Καιρός και θάλασσα σήμερα', bodyHTML: weatherSummaryHTML(), nav: 'weather', base: 47,
-      reason: 'Για προπόνηση και βόλτα στη Βουλιαγμένη' });
+      reason: 'Ο καιρός στην πόλη σου' });
     const nm = nextMatch();
-    if (nm) add({ id: 'match-' + (nm.idEvent || nm.dateEvent), cat: 'παναθηναϊκός', icon: '☘️', label: 'ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ',
+    if (nm && myTeam()) add({ id: 'match-' + (nm.idEvent || nm.dateEvent), cat: teamCat(), icon: teamIcon(), label: 'ΕΠΟΜΕΝΟΣ ΑΓΩΝΑΣ',
       title: nm.strHomeTeam + ' – ' + nm.strAwayTeam,
       sub: (nm.strLeague || '') + ' · ' + fmtDateShort(nm.dateEvent) + (nm.strTime ? ' ' + String(nm.strTime).slice(0, 5) : '') + ' · ' + relDay(nm.dateEvent),
-      nav: 'matches', base: 59, reason: 'Επειδή ακολουθείς τον Παναθηναϊκό' });
+      nav: 'matches', base: 59, reason: 'Επειδή ακολουθείς: ' + myTeam() });
     const names = nameDaysOn(todayStr());
     const bsoon = S.birthdays.map((b) => ({ b, next: nextBirthday(b) }))
       .filter((x) => daysBetween(todayStr(), x.next) <= 7).sort((a, b) => a.next.localeCompare(b.next));
@@ -1781,7 +1821,7 @@ VIEWS.feed = () => {
   const cards = buildFeed();
   feedShown = new Set(cards.map((c) => c.id));
   const memory = feedFilter === 'all' ? sameDayCardHTML() : '';
-  const chips = '<div class="chips feed-filters">' + FEED_FILTERS.concat(customInterestCats().map((c) => [c.cat, '✨ ' + c.topic])).map((x) =>
+  const chips = '<div class="chips feed-filters">' + (myTeam() ? [['all','Όλα'],[teamCat(), teamIcon() + ' ' + myTeam()]].concat(FEED_FILTERS.slice(1)) : FEED_FILTERS).concat(customInterestCats().map((c) => [c.cat, '✨ ' + c.topic])).map((x) =>
     '<button class="chip' + (feedFilter === x[0] ? ' on' : '') + '" data-act="feed-filter" data-id="' +
     esc(x[0]) + '">' + esc(x[1]) + '</button>').join('') + '</div>';
   const loading = !cards.length && activeNewsCats().some((c) => !(S.cache.news[c.topic] || []).length);
@@ -1822,16 +1862,16 @@ function feedMoreCards() {
   const daySeed = dayOfYear(new Date()) + feedShuffle * 7;
   const only = feedFilter;
   const want = (cat) => only === 'all' || only === cat;
-  if (want('fun facts')) feedPick(FUN_FACTS, FUN_FACTS.length, daySeed * 3).forEach((x, i) => add({
-    id: 'fact-' + FUN_FACTS.indexOf(x), cat: 'fun facts', icon: '💡', label: 'FUN FACT · ' + x[0].toUpperCase(),
+  if (want('fun facts')) feedPick(visibleFunFacts(), FUN_FACTS.length, daySeed * 3).forEach((x, i) => add({
+    id: 'fact-' + x[1].slice(0, 24), cat: 'fun facts', icon: '💡', label: 'FUN FACT · ' + x[0].toUpperCase(),
     title: x[1], base: 44 - i * 0.1, reason: 'Για να μαθαίνεις κάτι νέο κάθε μέρα', kind: 'fact' }));
   if (want('βιβλία')) feedPick(BOOK_QUOTES, BOOK_QUOTES.length, daySeed * 5).forEach((x, i) => add({
     id: 'quote-' + BOOK_QUOTES.indexOf(x), cat: 'βιβλία', icon: '📚', label: 'ΦΡΑΣΗ ΑΠΟ ΒΙΒΛΙΟ',
     title: '«' + x[0] + '»', sub: x[1] + (x[2] ? ' · ' + x[2] : ''), base: 45 - i * 0.1, reason: 'Επειδή σου αρέσουν οι φράσεις', kind: 'quote' }));
-  if (want('κουίζ')) feedPick(QUIZ, QUIZ.length, daySeed * 11).forEach((q, i) => add({
-    id: 'quiz-' + QUIZ.indexOf(q), cat: 'κουίζ', icon: '❓', label: 'ΚΟΥΙΖ · ΣΚΟΡ ' + (f.quiz.score || 0),
+  if (want('κουίζ')) feedPick(visibleQuiz(), QUIZ.length, daySeed * 11).forEach((q, i) => add({
+    id: 'quiz-' + q[0].slice(0, 24), cat: 'κουίζ', icon: '❓', label: 'ΚΟΥΙΖ · ΣΚΟΡ ' + (f.quiz.score || 0),
     title: q[0], quiz: q, base: 48 - i * 0.1, reason: 'Για να τεστάρεις τις γνώσεις σου', kind: 'quiz' }));
-  if (want('βίντεο')) VIDEOS.forEach((v, i) => add({
+  if (want('βίντεο')) visibleVideos().forEach((v, i) => add({
     id: 'video-' + i, cat: 'βίντεο', icon: '▶️', label: 'ΒΙΝΤΕΟ', title: v[0], sub: v[1],
     link: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(v[2]),
     base: 47 - i, reason: 'Highlights για να δεις τώρα', kind: 'video' }));
@@ -1874,10 +1914,10 @@ function loadMoreFeed() {
 
 
 /* ---------- News ---------- */
-let newsTopic = 'Παναθηναϊκός';
+let newsTopic = 'Ελλάδα';
 let newsLoading = false;
 VIEWS.news = () => {
-  const topics = NEWS_CATS.map((c) => c.topic).concat(S.newsTopics.filter((t) => !activeNewsCats().some((c) => c.topic === t)));
+  const topics = activeNewsCats().map((c) => c.topic).concat(S.newsTopics.filter((t) => !activeNewsCats().some((c) => c.topic === t)));
   if (!topics.includes(newsTopic)) newsTopic = topics[0];
   const items = S.cache.news[newsTopic] || [];
   return '<div class="chips">' + topics.map((t) =>
@@ -1892,7 +1932,7 @@ VIEWS.news = () => {
         '<p><a target="_blank" rel="noopener" href="https://news.google.com/search?q=' + encodeURIComponent(newsTopic) + '&hl=el&gl=GR&ceid=GR:el">Google News: ' + esc(newsTopic) + '</a></p>') +
     updatedLine(S.cache.ts['news:' + newsTopic]) +
     '<button class="btn primary big" data-act="news-refresh" style="margin-top:10px">Ανανέωση ειδήσεων</button></div>' +
-    '<div class="card"><h3>Δικό σου θέμα</h3><input id="newTopic" placeholder="π.χ. EuroLeague, τεχνολογία, καιρός Βουλιαγμένη">' +
+    '<div class="card"><h3>Δικό σου θέμα</h3><input id="newTopic" placeholder="π.χ. EuroLeague, τεχνολογία, μόδα">' +
     '<button class="btn big" data-act="news-add-topic" style="margin-top:8px">Προσθήκη θέματος</button>' +
     (S.newsTopics.length ? '<div class="actions">' + S.newsTopics.map((t) =>
       '<button class="btn small-btn danger" data-act="news-del-topic" data-topic="' + esc(t) + '">✕ ' + esc(t) + '</button>').join('') + '</div>' : '') + '</div>';
@@ -2034,11 +2074,19 @@ async function fetchMatches(silent) {
   matchesState.loading = true;
   if (['home','matches'].includes(route) && !S.cache.matches) render();
   try {
-    const football = await teamEvents('133746'); // Panathinaikos FC
-    const basket = await teamEvents('135636');   // Panathinaikos BC
+    const ti = teamInfo();
+    let fcId = ti && ti.fc, bcId = ti && ti.bc;
+    if (myTeam() && !ti) { // other team typed by the member: look it up
+      fcId = await findTeamId(myTeam(), 'soccer');
+      bcId = await findTeamId(myTeam(), 'basketball');
+    }
+    const football = fcId ? await teamEvents(fcId) : { next: [], last: [] };
+    const basket = bcId ? await teamEvents(bcId) : { next: [], last: [] };
     let volley = { next: [], last: [] };
-    const volleyId = await findTeamId('Panathinaikos', 'volleyball');
-    if (volleyId && volleyId !== '133746' && volleyId !== '135636') volley = await teamEvents(volleyId);
+    if (myTeam()) {
+      const volleyId = await findTeamId(ti ? ti.en : myTeam(), 'volleyball');
+      if (volleyId && volleyId !== fcId && volleyId !== bcId) volley = await teamEvents(volleyId);
+    }
     let polo = { next: [], last: [] };
     const poloId = await findTeamId('Vouliagmeni');
     if (poloId) polo = await teamEvents(poloId);
@@ -2051,8 +2099,7 @@ async function fetchMatches(silent) {
     const basketTable = computeBasketStandings(gblEvents && gblEvents.events, season);
     const euroTable = computeEuroStandings(euroEvents && euroEvents.events, season);
     const euroAll = (euroEvents && euroEvents.events) || [];
-    const isPao = (e) => String(e.idHomeTeam) === '135636' || String(e.idAwayTeam) === '135636' ||
-      /panathinaikos/i.test(e.strHomeTeam + ' ' + e.strAwayTeam);
+    const isPao = (e) => (bcId && (String(e.idHomeTeam) === String(bcId) || String(e.idAwayTeam) === String(bcId))) || isMyTeamEvent(e);
     const euroPao = euroAll.filter(isPao).sort((a, b) =>
       String(a.dateEvent + a.strTime).localeCompare(String(b.dateEvent + b.strTime)));
     const euroFromTeam=[].concat(basket.next,basket.last).filter((e)=>String(e.idLeague)==='4546'); const euroPool=euroPao.concat(euroFromTeam.filter((e)=>!euroPao.some((x)=>x.idEvent===e.idEvent)));
@@ -3532,6 +3579,7 @@ function mpDayPart(dateStr, label) {
   return parts.join(' ');
 }
 function mpMatchPart() {
+  if (!myTeam()) return 'Δεν έχεις διαλέξει ομάδα ακόμα — διάλεξε από Ρυθμίσεις → Το προφίλ μου (Παναθηναϊκός, Ολυμπιακός, ΑΕΚ, ΠΑΟΚ, Άρης, άλλη ή καμία) και θα σου λέω τους αγώνες της.';
   const e = nextMatch();
   if (!e) { fetchMatches(true); return 'Φορτώνω τους αγώνες… ρώτα με ξανά σε λίγο ή πάτα Αγώνες.'; }
   const loc = eventLocal(e);
@@ -3542,12 +3590,16 @@ function mpStandingsPart(q) {
   const st = S.cache.standings;
   if (!st) { fetchMatches(true); return 'Φορτώνω τις βαθμολογίες… ρώτα με ξανά σε λίγο.'; }
   const out = [];
-  const sl = (st.superLeague || []).find((r) => /panathinaikos/i.test(r.strTeam || ''));
-  if (sl && !/μπασκετ|euro|ευρωλιγκ/.test(q)) out.push('⚽ Super League: ο Παναθηναϊκός είναι ' + sl.intRank + 'ος με ' + sl.intPoints + ' βαθμούς (' + sl.intPlayed + ' αγώνες).');
-  const gbl = normalizeBasketRows(st.basketLeague).find((r) => /panathinaikos/i.test(r.team || ''));
-  if (gbl && !/ποδοσφαιρ|super/.test(q)) out.push('🏀 Greek Basket League: ' + gbl.rank + 'ος με ' + gbl.points + ' βαθμούς (' + gbl.wins + ' νίκες – ' + gbl.losses + ' ήττες, μερική βαθμολογία δωρεάν πηγής).');
-  const euro = normalizeBasketRows(st.euroLeague).find((r) => /panathinaikos/i.test(r.team || ''));
-  if (euro && (/euro|ευρωλιγκ/.test(q) || !/μπασκετ|ποδοσφαιρ/.test(q))) out.push('🏆 EuroLeague: ' + euro.rank + 'ος με ' + euro.wins + ' νίκες – ' + euro.losses + ' ήττες (μερική βαθμολογία).');
+  const asked = Object.keys(TEAM_INFO).find((t) => q.includes(mpNorm(t))) || myTeam();
+  if (!asked) return 'Δεν έχεις διαλέξει ομάδα — ρώτα με για συγκεκριμένη ομάδα ή διάλεξε από Ρυθμίσεις → Το προφίλ μου (εκεί ψάχνεις και οποιαδήποτε ομάδα).';
+  const en = TEAM_INFO[asked] ? TEAM_INFO[asked].en : asked;
+  const isT = (name) => new RegExp(en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(name || '');
+  const sl = (st.superLeague || []).find((r) => isT(r.strTeam));
+  if (sl && !/μπασκετ|euro|ευρωλιγκ/.test(q)) out.push('⚽ Super League: ' + asked + ' είναι ' + sl.intRank + 'ος/η με ' + sl.intPoints + ' βαθμούς (' + sl.intPlayed + ' αγώνες).');
+  const gbl = normalizeBasketRows(st.basketLeague).find((r) => isT(r.team));
+  if (gbl && !/ποδοσφαιρ|super/.test(q)) out.push('🏀 Greek Basket League: ' + asked + ' ' + gbl.rank + 'ος/η με ' + gbl.points + ' βαθμούς (' + gbl.wins + ' νίκες – ' + gbl.losses + ' ήττες, μερική βαθμολογία δωρεάν πηγής).');
+  const euro = normalizeBasketRows(st.euroLeague).find((r) => isT(r.team));
+  if (euro && (/euro|ευρωλιγκ/.test(q) || !/μπασκετ|ποδοσφαιρ/.test(q))) out.push('🏆 EuroLeague: ' + asked + ' ' + euro.rank + 'ος με ' + euro.wins + ' νίκες – ' + euro.losses + ' ήττες (μερική βαθμολογία).');
   return out.length ? out.join(' ') : 'Δεν βρήκα βαθμολογία ακόμα — πάτα Αγώνες → Βαθμολογίες για ανανέωση.';
 }
 function mpantiAnswer(qRaw) {
@@ -3625,14 +3677,14 @@ function mpantiAnswer(qRaw) {
     if (nd) out += ' Σήμερα γιορτάζουν: ' + nd + '.';
     return out;
   }
-  if (has('παναθηναϊκ')) return mpMatchPart() + ' ' + mpStandingsPart(q);
+  if (has('παναθηναϊκ', 'ολυμπιακ', 'αεκ', 'παοκ')) return mpStandingsPart(q) + (myTeam() && q.includes(mpNorm(myTeam())) ? ' ' + mpMatchPart() : '');
   if (has('φωτογραφ', 'βίντεο', 'αρχεί')) return 'Στο 💬 Τσατ πάτα το 📎 κάτω αριστερά και διάλεξε φωτογραφία, βίντεο ή αρχείο. Για φωνητικό πάτα το 🎙️.';
   if (has('sos', 'κίνδυνο')) return 'Το 🆘 SOS είναι στο Τσατ (πάνω δεξιά) και στην Οικογένεια. Χτυπάει τα κινητά της οικογένειας με σειρήνα, και με κλειστή εφαρμογή όσους έχουν δώσει άδεια ειδοποιήσεων.';
   if (has('εγκατάστασ', 'android', 'samsung', 'iphone', 'αρχική οθόνη')) return 'Android/Chrome: τρεις τελείες ⋮ → «Εγκατάσταση εφαρμογής». Samsung Internet: μενού ≡ → «Προσθήκη σελίδας σε» → «Αρχική οθόνη». iPhone/Safari: Share → Add to Home Screen → Add. Αναλυτικά: Περισσότερα → Εγκατάσταση στο κινητό.';
   if (has('κωδικ', 'πρόσκληση')) return fam().code
     ? 'Ο κωδικός οικογένειάς σου είναι ' + fam().code + '. Τον βλέπεις μεγάλο στην Οικογένεια — από εκεί στέλνεις και πρόσκληση. Δώσε τον μόνο στην οικογένεια!'
     : 'Δεν είσαι ακόμα σε οικογένεια. Πήγαινε Οικογένεια → Δημιουργία οικογένειας, ή βάλε τον κωδικό που σου έδωσαν.';
-  if (has('fun fact', 'γεγονός', 'ξέρεις')) { const f = FUN_FACTS[Math.floor(Math.random() * FUN_FACTS.length)]; return '💡 ' + f[1]; }
+  if (has('fun fact', 'γεγονός', 'ξέρεις')) { const vf = visibleFunFacts(); const f = vf[Math.floor(Math.random() * vf.length)]; return '💡 ' + f[1]; }
   if (has('φράση')) return '«' + phraseOfDay() + '»';
   if (has('τραγούδι', 'μουσική')) { const sng = songOfDay(); return '🎵 Τραγούδι της ημέρας: ' + sng[0] + ' — ' + sng[1] + '. Θα το βρεις στην αρχική για να το ακούσεις στο Spotify.'; }
   if (has('ευχαριστ')) return 'Παρακαλώ! 😊 Ό,τι άλλο χρειαστείς, εδώ είμαι.';
@@ -4224,12 +4276,12 @@ VIEWS.tickets = () => '<div class="card"><h3>Εισιτήρια και εκδρ�
     (t.note ? ' · ' + esc(t.note) : '') + '</div></div>' +
     '<button class="btn small-btn danger" data-act="ticket-del" data-id="' + t.id + '">✕</button></div>').join('')
     : '<p class="muted">Τίποτα ακόμα.</p>') +
-  '<input id="ticketTitle" placeholder="π.χ. Παναθηναϊκός – Ολυμπιακός, ταξίδι Θεσσαλονίκη" style="margin-top:10px">' +
+  '<input id="ticketTitle" placeholder="π.χ. αγώνας της ομάδας μου, ταξίδι Θεσσαλονίκη" style="margin-top:10px">' +
   '<label>Ημερομηνία αγώνα / ταξιδιού</label><input type="date" id="ticketDate">' +
   '<label>Να μου θυμίσεις για εισιτήρια στις</label><input type="date" id="ticketRemind">' +
   '<input id="ticketNote" placeholder="Σημείωση (προαιρετικά)" style="margin-top:8px">' +
   '<button class="btn primary big" data-act="ticket-add" style="margin-top:8px">Προσθήκη</button></div>' +
-  '<div class="card"><h3>Επόμενος αγώνας</h3><div>' + matchLine(nextMatch()) + '</div></div>';
+  (myTeam() ? '<div class="card"><h3>Επόμενος αγώνας ' + esc(myTeam()) + '</h3><div>' + matchLine(nextMatch()) + '</div></div>' : '');
 
 /* ---------- Review ---------- */
 VIEWS.review = () => {
@@ -4294,7 +4346,19 @@ VIEWS.settings = () => {
   const n = S.settings.notif;
   const toggle = (key, label) => '<label><input type="checkbox" style="width:auto" data-notif="' + key + '"' + (n[key] ? ' checked' : '') + '> ' + label + '</label>';
   return '<div class="card"><h3>👤 Το προφίλ μου</h3>' +
-    '<label>Ομάδα μου</label><input id="profTeam" value="' + esc(S.settings.team||'') + '" placeholder="π.χ. Παναθηναϊκός (κενό = καμία)">' +
+    '<label>Ομάδα μου</label><select id="profTeamSelect">' + TEAM_CHOICES.map((t) => '<option' + ((S.settings.team || 'Καμία ομάδα') === t ? ' selected' : '') + '>' + t + '</option>').join('') +
+    '<option value="__other"' + (S.settings.team && !TEAM_CHOICES.includes(S.settings.team) ? ' selected' : '') + '>Άλλη ομάδα…</option></select>' +
+    '<input id="profTeam" value="' + esc(S.settings.team && !TEAM_CHOICES.includes(S.settings.team) ? S.settings.team : '') + '" placeholder="Γράψε άλλη ομάδα (μόνο αν διάλεξες «Άλλη ομάδα…»)" style="margin-top:6px">' +
+    '<div class="chips" style="margin-top:8px">' + ['Παναθηναϊκός','Ολυμπιακός','ΑΕΚ','ΠΑΟΚ','Άρης','Καμία ομάδα'].map((t) =>
+      '<button class="chip' + ((S.settings.team || 'Καμία ομάδα') === t ? ' on' : '') + '" data-act="team-chip" data-id="' + esc(t) + '">' + t + '</button>').join('') + '</div>' +
+    '<label>🔎 Ή ψάξε οποιαδήποτε ομάδα στον κόσμο</label>' +
+    '<div class="row" style="gap:8px"><input id="teamSearch" class="grow" placeholder="π.χ. Real Madrid, Liverpool, Fenerbahçe…">' +
+    '<button class="btn primary" data-act="team-search">Αναζήτηση</button></div>' +
+    (teamSearchMsg ? '<p class="muted small">' + esc(teamSearchMsg) + '</p>' : '') +
+    (teamSearchResults.length ? '<div>' + teamSearchResults.map((t, i) =>
+      '<button class="prio-row prio-link" data-act="team-pick" data-id="' + i + '"><span class="grow"><strong>' + esc(t.strTeam) + '</strong>' +
+      '<br><span class="muted small">' + esc(t.strSport || '') + (t.strLeague ? ' · ' + esc(t.strLeague) : '') + (t.strCountry ? ' · ' + esc(t.strCountry) : '') + '</span></span><span class="chev">›</span></button>').join('') + '</div>' : '') +
+    (myTeam() ? '<p class="small">Τρέχουσα ομάδα: <strong>' + teamIcon() + ' ' + esc(myTeam()) + '</strong> — αγώνες, ειδήσεις, feed και ειδοποιήσεις ακολουθούν αυτήν.</p>' : '<p class="muted small">Καμία ομάδα: δεν θα παίρνεις αγώνες/ειδήσεις ομάδας.</p>') +
     '<label>Πόλη καιρού</label><input id="profPlace" value="' + esc(S.settings.place||'') + '">' +
     '<label>Instagram (μόνο username, ποτέ κωδικός)</label><input id="profIg" value="' + esc(S.settings.igHandle||'') + '" placeholder="π.χ. to_onoma_sou">' +
     '<button class="btn primary big" data-act="profile-save" style="margin-top:8px">Αποθήκευση προφίλ</button>' +
@@ -4308,7 +4372,7 @@ VIEWS.settings = () => {
     toggle('tasks', 'Εκκρεμότητες και απαντήσεις') + toggle('birthdays', 'Γενέθλια') + toggle('nameDays', '🎉 Γιορτές — ειδοποίηση μία φορά την ημέρα (προαιρετικό)') +
     toggle('messages', '💬 Μηνύματα οικογένειας') + '<p class="small">🆘 SOS οικογένειας: <strong>πάντα ενεργό</strong> 🔒 — για ασφάλεια δεν κλείνει.</p>' +
     toggle('bills', 'Λογαριασμοί που λήγουν') +
-    toggle('matches', '☘️ Αγώνες & σκορ της ομάδας μου' + (S.settings.team ? ' (' + esc(S.settings.team) + ')' : ' — διάλεξε πρώτα ομάδα στο προφίλ')) +
+    toggle('matches', teamIcon() + ' Αγώνες & σκορ της ομάδας μου' + (S.settings.team ? ' (' + esc(S.settings.team) + ')' : ' — διάλεξε πρώτα ομάδα στο προφίλ')) +
     toggle('news', '📰 Ειδήσεις') +
     '<p class="muted small">Κάθε κινητό έχει τις δικές του επιλογές. Χωρίς ομάδα, δεν έρχονται ειδοποιήσεις αγώνων.</p>' +
     '<label>Υπενθύμιση γενεθλίων πόσες μέρες πριν</label>' +
@@ -4337,7 +4401,7 @@ VIEWS.settings = () => {
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες iPhone & Android</button></div>' +
     '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
     '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
-    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 👥 μέλη οικογένειας σε όλα τα κινητά, ειδοποιήσεις όπως τις διαλέγει ο καθένας (SOS πάντα), made by George Bourneles.</p>' +
+    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: ⚖️ ουδέτερη εφαρμογή — ο καθένας διαλέγει τη δική του ομάδα ή καμία, made by George Bourneles.</p>' +
     '<button class="btn big" data-nav-go="about">ℹ️ Σχετικά με την εφαρμογή</button>' +
     '<button class="btn big" data-act="welcome-show" style="margin-top:8px">👋 Ξενάγηση</button></div>';
 };
@@ -4517,11 +4581,11 @@ document.addEventListener('click', async (ev) => {
       const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ta Panta Ola//EL', 'BEGIN:VEVENT',
         'UID:' + (e.idEvent || uid()) + '@ta-panta-ola', 'DTSTAMP:' + start, 'DTSTART:' + start, 'DTEND:' + end,
         'SUMMARY:' + e.strHomeTeam + ' – ' + e.strAwayTeam,
-        'DESCRIPTION:' + (e.strLeague || 'Αγώνας Παναθηναϊκού'),
+        'DESCRIPTION:' + (e.strLeague || 'Αγώνας'),
         e.strVenue ? 'LOCATION:' + e.strVenue : '', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
       const blob = new Blob([ics], { type: 'text/calendar' });
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'agonas-panathinaikou.ics';
+      a.href = URL.createObjectURL(blob); a.download = 'agonas.ics';
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       toast('Ο αγώνας κατέβηκε για το ημερολόγιό σου.');
       break;
@@ -4529,7 +4593,7 @@ document.addEventListener('click', async (ev) => {
     case 'home-refresh': {
       if (homeRefreshing) break;
       homeRefreshing = true; render();
-      await Promise.all([fetchWeather(true), fetchMarine(true), fetchMatches(true), fetchNews('Παναθηναϊκός', true)]);
+      await Promise.all([fetchWeather(true), fetchMarine(true), fetchMatches(true), fetchNews(myTeam() || 'Ελλάδα', true)]);
       homeRefreshing = false; render(); toast('Όλα ανανεώθηκαν!');
       break;
     }
@@ -4626,7 +4690,7 @@ document.addEventListener('click', async (ev) => {
     case 'changelog-dismiss': S.settings.changelogSeen = APP_VERSION; save(); render(); break;
     case 'quick-note': openJournal('note'); break;
     case 'polo-news': {
-      const topic = 'Βουλιαγμένη πόλο';
+      const topic = 'Πόλο';
       if (!S.newsTopics.includes(topic)) { S.newsTopics.push(topic); save(); }
       newsTopic = topic; go('news'); fetchNews(topic);
       break;
@@ -4857,7 +4921,42 @@ document.addEventListener('click', async (ev) => {
         if (perm === 'granted') dueCheck();
         render(); }
       break;
-    case 'profile-save': S.settings.team=val('profTeam').trim(); if(!S.settings.team) S.settings.notif.matches=false; S.settings.place=val('profPlace').trim()||S.settings.place; S.settings.igHandle=val('profIg').trim().replace(/^@/,''); save(); toast('👤 Το προφίλ αποθηκεύτηκε.'); render(); break;
+    case 'team-chip': {
+      S.settings.team = id === 'Καμία ομάδα' ? '' : id; S.settings.teamIds = null;
+      if (!S.settings.team) S.settings.notif.matches = false;
+      teamSearchResults = []; teamSearchMsg = ''; S.cache.matches = null;
+      save(); fetchMatches(true); if (S.settings.team) fetchNews(S.settings.team, true);
+      toast(S.settings.team ? teamIcon() + ' Ομάδα σου: ' + S.settings.team : 'Καμία ομάδα — ουδέτερα.');
+      render(); break;
+    }
+    case 'team-search': {
+      const q = val('teamSearch'); if (q.length < 2) { toast('Γράψε όνομα ομάδας.'); break; }
+      teamSearchMsg = 'Ψάχνω…'; teamSearchResults = []; render();
+      try {
+        const data = await fetchJSON(TSDB + 'searchteams.php?t=' + encodeURIComponent(q));
+        teamSearchResults = ((data && data.teams) || []).filter((t) => /soccer|basketball/i.test(t.strSport || '')).slice(0, 12);
+        teamSearchMsg = teamSearchResults.length ? 'Διάλεξε την ομάδα σου:' : 'Δεν βρέθηκε ομάδα με αυτό το όνομα — δοκίμασε στα αγγλικά.';
+      } catch (e) { teamSearchMsg = 'Η αναζήτηση δεν φορτώθηκε. Έλεγξε τη σύνδεσή σου.'; }
+      render(); break;
+    }
+    case 'team-pick': {
+      const t = teamSearchResults[Number(id)]; if (!t) break;
+      const isBasket = /basketball/i.test(t.strSport || '');
+      S.settings.team = t.strTeam;
+      S.settings.teamIds = { fc: isBasket ? '' : t.idTeam, bc: isBasket ? t.idTeam : '', en: t.strTeam, sport: t.strSport || '' };
+      // try to find the same club in the other sport too
+      try {
+        const base = t.strTeam.replace(/\s+(BC|FC)$/i, '');
+        const other = await findTeamId(base, isBasket ? 'soccer' : 'basketball');
+        if (other && other !== t.idTeam) { if (isBasket) S.settings.teamIds.fc = other; else S.settings.teamIds.bc = other; }
+      } catch (e) {}
+      S.settings.notif.matches = true;
+      teamSearchResults = []; teamSearchMsg = ''; S.cache.matches = null;
+      save(); fetchMatches(true); fetchNews(S.settings.team, true);
+      toast('⚽ Ομάδα σου: ' + S.settings.team + ' — αγώνες, ειδήσεις και ειδοποιήσεις δικά της.');
+      render(); break;
+    }
+    case 'profile-save': { const sel=val('profTeamSelect'); const _prevTeam=S.settings.team; S.settings.team = sel==='__other' ? (val('profTeam').trim() || _prevTeam) : (sel==='Καμία ομάδα' ? '' : sel); if (S.settings.team !== _prevTeam) S.settings.teamIds = null; if(!S.settings.team) S.settings.notif.matches=false; S.cache.matches=null; fetchMatches(true); if(S.settings.team) fetchNews(S.settings.team,true); } S.settings.place=val('profPlace').trim()||S.settings.place; S.settings.igHandle=val('profIg').trim().replace(/^@/,''); save(); toast('👤 Το προφίλ αποθηκεύτηκε.'); render(); break;
     case 'lead-save':
       S.settings.birthdayLeadDays = Math.max(0, Math.min(30, Number(val('leadDays')) || 0));
       save(); toast('Αποθηκεύτηκε.'); break;
@@ -5205,7 +5304,7 @@ async function ptrRefresh() {
     jobs.push(fetchWeather(true), fetchMarine(true), fetchMatches(true));
   } else if (route === 'home') {
     jobs.push(fetchWeather(true), fetchMarine(true), fetchMatches(true),
-      fetchNews('Παναθηναϊκός', true));
+      fetchNews(myTeam() || 'Ελλάδα', true));
   } else if (route === 'matches') jobs.push(fetchMatches(true));
   else if (route === 'news') jobs.push(fetchNews(newsTopic, true));
   else if (route === 'weather') jobs.push(fetchWeather(true), fetchMarine(true));
@@ -5378,14 +5477,14 @@ async function threadSend() {
   } catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
 }
 
-/* ---------- v15: Παιχνίδια, Σχετικά, ξενάγηση, splash (by Bourneles Industries) ---------- */
+/* ---------- v15: Παιχνίδια, Σχετικά, ξενάγηση, splash (made by George Bourneles) ---------- */
 const buzz = (ms) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} };
 function gamesState() {
   if (!S.games || typeof S.games !== 'object') S.games = { memoryBest: null, reflexBest: null, plays: 0 };
   return S.games;
 }
 let gameTab = 'memory';
-const MEM_FACES = ['☘️','🤽','⚽','🏀','🌊','🎂','📸','🎵'];
+const MEM_FACES = ['⭐','🤽','⚽','🏀','🌊','🎂','📸','🎵'];
 let mem = null; // {deck:[], open:[], matched:[], moves, startedAt, elapsed, done, lock}
 let memTimer = null;
 function memStart() {
@@ -5539,9 +5638,10 @@ VIEWS.about = () => '<div class="card about-card"><img src="icon.svg" alt="" cla
   '<h2>Τα Πάντα Όλα</h2><p class="about-brand">' + BRAND + '</p>' +
   '<p class="muted">Έκδοση ' + APP_VERSION + '</p>' +
   '<p>Μία εφαρμογή για όλη τη μέρα και όλη την οικογένεια: ημερολόγιο και υπενθυμίσεις, ' +
-  'οικογενειακό τσατ με φωτογραφίες και βίντεο, κοινή πτέρυγα, αγώνες Παναθηναϊκού, ' +
-  'ειδήσεις από Ελλάδα και κόσμο, καιρός και θάλασσα Βουλιαγμένης, στόχοι, γενέθλια, ' +
-  'προσωπικό feed «Για σένα» και παιχνίδια με οικογενειακό σκορ.</p>' +
+  'οικογενειακό τσατ με φωτογραφίες και βίντεο, κοινή πτέρυγα, αγώνες και ειδήσεις ' +
+  'της ομάδας που διαλέγει ο καθένας (ή καμίας), ειδήσεις από Ελλάδα και κόσμο, ' +
+  'καιρός στην πόλη σου, στόχοι, γενέθλια, προσωπικό feed «Για σένα» και παιχνίδια ' +
+  'με οικογενειακό σκορ. Ουδέτερη για όλους — τίποτα δεν υποθέτει για σένα.</p>' +
   '<p class="muted small">🔒 Τα προσωπικά δεδομένα του καθενός μένουν μόνο στο κινητό του. ' +
   'Στην οικογένεια ταξιδεύουν μόνο το τσατ και τα κοινά, με μυστικό κωδικό.</p>' +
   '<button class="btn primary big" data-act="welcome-show">👋 Ξενάγηση στην εφαρμογή</button>' +
@@ -5549,7 +5649,7 @@ VIEWS.about = () => '<div class="card about-card"><img src="icon.svg" alt="" cla
   '<p class="brand-footer">Τα Πάντα Όλα · ' + BRAND + ' · έκδοση ' + APP_VERSION + '</p>';
 /* Welcome tour: 3 slides for new family members / first open. */
 const WELCOME_SLIDES = [
-  ['👋', 'Καλώς ήρθες στα «Τα Πάντα Όλα»!', 'Η εφαρμογή της οικογένειάς μας, by Bourneles Industries. Όλα όσα χρειάζεσαι, σε ένα μέρος.'],
+  ['👋', 'Καλώς ήρθες στα «Τα Πάντα Όλα»!', 'Η εφαρμογή της οικογένειάς μας, made by George Bourneles. Όλα όσα χρειάζεσαι, σε ένα μέρος — και η ομάδα, η πόλη και τα ενδιαφέροντα είναι δική σου επιλογή.'],
   ['👨‍👩‍👦‍👦', 'Οικογένεια & κοινή πτέρυγα', 'Τσατ με φωτογραφίες και βίντεο, κοινό ημερολόγιο, κοινά ψώνια και ανακοινώσεις για όλους.'],
   ['🔔', 'Τα δικά σου, μόνο δικά σου', 'Υπενθυμίσεις, σημειώσεις, στόχοι και γενέθλια μένουν μόνο στο κινητό σου. Και για διάλειμμα: 🎮 Παιχνίδια!']
 ];
@@ -5615,7 +5715,7 @@ function startApp() {
   fetchWeather(true);
   fetchMarine(true);
   fetchMatches(true);
-  fetchNews('Παναθηναϊκός', true);
+  fetchNews(myTeam() || 'Ελλάδα', true);
   fetchNews('Ελλάδα', true);
   setTimeout(dueCheck, 1500);
   setTimeout(reminderCheck, 1200);
@@ -5668,7 +5768,7 @@ if ('serviceWorker' in navigator) {
 
 /* ---------- v19: first-open personal setup wizard ---------- */
 const SETUP_CITIES = [['Αθήνα',37.9838,23.7275],['Βουλιαγμένη',37.8086,23.7838],['Θεσσαλονίκη',40.6401,22.9444],['Πάτρα',38.2466,21.7346],['Ηράκλειο',35.3387,25.1442],['Λάρισα',39.639,22.4191],['Ιωάννινα',39.665,20.8537]];
-const SETUP_TEAMS = ['Παναθηναϊκός','Ολυμπιακός','ΑΕΚ','ΠΑΟΚ','Άρης','Καμία ομάδα'];
+const SETUP_TEAMS = ['Καμία ομάδα','Παναθηναϊκός','Ολυμπιακός','ΑΕΚ','ΠΑΟΚ','Άρης'];
 const AVATAR_COLORS = ['#16a34a','#db2777','#2563eb','#f59e0b','#7c3aed','#0891b2','#dc2626'];
 function maybeNotifPrefsPrompt() {
   if (S.settings.notifPrefsSeenV49 || document.getElementById('notifPrefsOverlay') || document.getElementById('setupOverlay')) return;
@@ -5683,7 +5783,7 @@ function maybeNotifPrefsPrompt() {
     row('sos', '🆘 SOS οικογένειας — πάντα ενεργό 🔒', true, true) +
     row('birthdays', '🎂 Γενέθλια', !!n.birthdays) +
     row('nameDays', '🎉 Γιορτές (μία φορά την ημέρα)', n.nameDays === true) +
-    row('matches', '☘️ Αγώνες & σκορ της ομάδας μου' + (S.settings.team ? ' (' + esc(S.settings.team) + ')' : ' — δεν έχεις διαλέξει ομάδα'), matchNotifOn()) +
+    row('matches', teamIcon() + ' Αγώνες & σκορ της ομάδας μου' + (S.settings.team ? ' (' + esc(S.settings.team) + ')' : ' — δεν έχεις διαλέξει ομάδα'), matchNotifOn()) +
     row('news', '📰 Ειδήσεις', !!n.news) +
     '<button class="btn primary big" id="notifPrefsSave" style="margin-top:14px">✅ Αποθήκευση επιλογών</button></div>';
   document.body.appendChild(ov);
@@ -5702,7 +5802,8 @@ function maybeSetupWizard() {
     '<p class="muted small">Φτιάξε την εφαρμογή δική σου σε 30 δευτερόλεπτα. Όλα μένουν μόνο στο κινητό σου.</p>' +
     '<label>Το όνομά σου</label><input id="setupName" placeholder="π.χ. Μαρία">' +
     '<label>Πόλη για τον καιρό</label><select id="setupCity">' + SETUP_CITIES.map((c) => '<option>' + c[0] + '</option>').join('') + '</select>' +
-    '<label>Αγαπημένη ομάδα (προαιρετικά)</label><select id="setupTeam">' + SETUP_TEAMS.map((t) => '<option>' + t + '</option>').join('') + '</select>' +
+    '<label>Αγαπημένη ομάδα (προαιρετικά — προεπιλογή καμία)</label><select id="setupTeam">' + SETUP_TEAMS.map((t) => '<option>' + t + '</option>').join('') + '<option value="__other">Άλλη ομάδα…</option></select>' +
+    '<input id="setupTeamOther" placeholder="Γράψε άλλη ομάδα (μόνο αν διάλεξες «Άλλη ομάδα…»)" style="margin-top:6px">' +
     '<label>Instagram username (προαιρετικά, χωρίς κωδικό ποτέ)</label><input id="setupIg" placeholder="π.χ. maria.pap" autocapitalize="none">' +
     '<label>Χρώμα προφίλ</label><div class="chips" id="setupColors">' + AVATAR_COLORS.map((c, i) =>
       '<button type="button" class="color-dot' + (i === 0 ? ' on' : '') + '" data-color="' + c + '" style="background:' + c + '" aria-label="Χρώμα"></button>').join('') + '</div>' +
@@ -5732,7 +5833,7 @@ function maybeSetupWizard() {
       if (name && !fam().name) fam().name = name;
       S.settings.place = city[0]; S.settings.lat = city[1]; S.settings.lon = city[2];
       S.cache.weather = null; S.cache.marine = null;
-      S.settings.team = team === 'Καμία ομάδα' ? '' : team;
+      S.settings.team = team === 'Καμία ομάδα' ? '' : team === '__other' ? (document.getElementById('setupTeamOther').value || '').trim() : team;
       S.settings.notif.matches = !!S.settings.team;
       if (/^[A-Za-z0-9._]{1,30}$/.test(ig)) S.settings.igHandle = ig;
       S.settings.avatarColor = color;
