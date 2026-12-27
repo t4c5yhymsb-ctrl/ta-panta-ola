@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'ta-panta-ola-v45';
+const CACHE = 'ta-panta-ola-v47';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -47,9 +47,8 @@ self.addEventListener('push', (event) => {
     vibrate: d.sos ? [600,200,600,200,600,200,600] : [200,100,200],
     requireInteraction: !!d.sos, data: { sos: !!d.sos, from: d.from || '' } };
   event.waitUntil((async () => {
-    const wins = await clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const selfTest = String(d.id || '').startsWith('selftest-');
-    if (!d.sos && !selfTest && wins.some((w) => w.visibilityState === 'visible' && w.focused)) return; // app open: local notify handles it; SOS/self-test always show
+    // Always show: dedupe by tag only. Suppressing when app looked focused
+    // caused missing/late alerts on locked phones.
     const existing = await self.registration.getNotifications({ tag: opts.tag });
     if (existing.length) return;
     await self.registration.showNotification(d.title, opts);
