@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 47;
+const APP_VERSION = 48;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -131,7 +131,7 @@ const DEFAULT_STATE = {
   settings: {
     pinHash: '', budget: 0, lat: 37.9838, lon: 23.7275, place: 'Αθήνα', team: '', avatarColor: '', setupDone: false, songPref: 'όλα',
     notif: { tasks: true, birthdays: true, nameDays: false, bills: true, matches: true, news: false },
-    birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0, welcomeSeen: false, igHandle: '', mpantiVoice: false
+    birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0, welcomeSeen: false, igHandle: '', mpantiVoice: false, mpantiVoiceName: ''
   },
   cache: { weather: null, marine: null, air: null, matches: null, standings: null, news: {}, ts: {} }
 };
@@ -671,9 +671,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 46</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 48</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-    '<p class="small" style="margin:4px 0">💬 <strong>DM ειδοποιήσεις μόνο στον παραλήπτη</strong> · 🎙️ φωνητικός και πιο έξυπνος Μπάντι · 👟 προκλήσεις βημάτων · 📸 οικογενειακές αναμνήσεις «σαν σήμερα».</p></div>' : '';
+     '<p class="small" style="margin:4px 0">🎙️ <strong>Καλύτερη φωνή Μπάντι</strong> — διάλεξε ελληνική φωνή και πάτα «Δοκίμασε τη φωνή» στον Μπάντι.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
      '<div class="hero-date">' + greeting + (myName() ? ', ' + esc(myName()) : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -3564,16 +3564,92 @@ function mpantiAnswer(qRaw) {
   if (has('ευχαριστ')) return 'Παρακαλώ! 😊 Ό,τι άλλο χρειαστείς, εδώ είμαι.';
   return 'Αυτό δεν το ξέρω ακόμα — είμαι ο Μπάντι της εφαρμογής και απαντάω από τα δικά σου στοιχεία. Δοκίμασε σύνθετα: «Τι έχω αύριο και τι καιρό θα κάνει;», «Πόσα ξόδεψα αυτόν τον μήνα;», «Πώς πάει ο στόχος μου;», «Ποιος προηγείται στα βήματα;»';
 }
+function mpantiGreekVoices() {
+  if (!('speechSynthesis' in window)) return [];
+  const all = window.speechSynthesis.getVoices() || [];
+  return all.filter((v) => /^el(?:[-_]|$)/i.test(v.lang || '') || /greek|ελλην/i.test(v.name || ''));
+}
+function mpantiVoiceScore(v) {
+  const n = String(v.name || '').toLowerCase();
+  let score = 0;
+  if (/^el[-_]gr$/i.test(v.lang || '')) score += 40; else if (/^el/i.test(v.lang || '')) score += 25;
+  if (/natural|neural|premium|enhanced|wavenet|online/.test(n)) score += 50;
+  if (/siri/.test(n)) score += 35;
+  if (/google/.test(n)) score += 25;
+  if (/microsoft/.test(n)) score += 15;
+  // Known male Greek voices first (Μπάντι), female names lower.
+  if (/nikos|νίκος|dimitris|δημήτρης|giorgos|γιώργος|yannis|γιάννης|male|άνδρας|man\b/.test(n)) score += 30;
+  if (/melina|μελίνα|elena|ελένη|athina|αθηνά|maria|μαρία|female|γυναίκα|woman/.test(n)) score -= 10;
+  if (/compact|eloquence|novelty|robot|zarvox|whisper|bad news|good news|bells|organ|trinoids|cellos|boing|bubbles|deranged|hysterical|pipe organ/.test(n)) score -= 80;
+  if (v.default) score += 5;
+  if (v.localService) score += 5;
+  return score;
+}
+function mpantiBestVoice() {
+  const voices = mpantiGreekVoices().slice().sort((a, b) => mpantiVoiceScore(b) - mpantiVoiceScore(a));
+  if (!voices.length) return null;
+  const chosen = S.settings.mpantiVoiceName && voices.find((v) => v.name === S.settings.mpantiVoiceName);
+  return chosen || voices[0];
+}
+function mpantiCleanForSpeech(text) {
+  let t = String(text || '');
+  t = t.replace(/https?:\/\/\S+/g, ' ');
+  t = t.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'); // markdown links
+  t = t.replace(/[*_`#>~|]/g, ' ');
+  // Strip emojis / pictographs / dingbats / variation selectors / ZWJ sequences
+  try { t = t.replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]/gu, ' '); } catch (e) { t = t.replace(/[^\p{L}\p{N}\s.,;:!?«»()\-–—/%€°]/gu, ' '); }
+  t = t.replace(/€/g, ' ευρώ ').replace(/%/g, ' τοις εκατό ').replace(/°C/g, ' βαθμούς ').replace(/°/g, ' βαθμούς ');
+  t = t.replace(/\s*[•·▪◦]\s*/g, ', ').replace(/\s*[—–]\s*/g, ', ').replace(/\s*\/\s*/g, ' ή ');
+  t = t.replace(/([0-9])\.([0-9]{3}\b)/g, '$1$2'); // 1.250 -> 1250 for TTS
+  t = t.replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/,{2,}/g, ',').trim();
+  if (t && !/[.!?;]$/.test(t)) t += '.';
+  return t;
+}
 function mpantiSpeak(text) {
   try {
     if (!('speechSynthesis' in window)) return;
+    const clean = mpantiCleanForSpeech(text);
+    if (!clean) return;
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(String(text).replace(/[🤖💬🎂🎉👨‍👩‍👦‍👦📅🛒👟💶🎯⚽🏀🏆🌊💡🎵🆘👋]/g, ''));
-    u.lang = 'el-GR'; u.rate = 1;
-    const v = (window.speechSynthesis.getVoices() || []).find((x) => /^el/i.test(x.lang || ''));
-    if (v) u.voice = v;
-    window.speechSynthesis.speak(u);
+    const voice = mpantiBestVoice();
+    // Speak sentence by sentence: natural pauses, no giant utterance cut-off.
+    const parts = clean.match(/[^.!?;]+[.!?;]*/g) || [clean];
+    const chunks = [];
+    parts.forEach((part) => {
+      let rest = part.trim();
+      while (rest.length > 180) {
+        let cut = rest.lastIndexOf(',', 180);
+        if (cut < 60) cut = rest.lastIndexOf(' ', 180);
+        if (cut < 60) cut = 180;
+        chunks.push(rest.slice(0, cut + 1).trim());
+        rest = rest.slice(cut + 1).trim();
+      }
+      if (rest) chunks.push(rest);
+    });
+    chunks.forEach((chunk) => {
+      const u = new SpeechSynthesisUtterance(chunk);
+      u.lang = (voice && voice.lang) || 'el-GR';
+      u.rate = 0.95; u.pitch = 0.9; u.volume = 1;
+      if (voice) u.voice = voice;
+      window.speechSynthesis.speak(u);
+    });
   } catch (e) {}
+}
+if ('speechSynthesis' in window && window.speechSynthesis.addEventListener) {
+  window.speechSynthesis.addEventListener('voiceschanged', () => { if (route === 'mpanti') render(); });
+}
+function mpantiVoicePickerHTML() {
+  if (!('speechSynthesis' in window)) return '<p class="muted small" style="margin:10px 0 0">Αυτό το κινητό δεν υποστηρίζει φωνή εδώ.</p>';
+  const voices = mpantiGreekVoices().slice().sort((a, b) => mpantiVoiceScore(b) - mpantiVoiceScore(a));
+  const best = mpantiBestVoice();
+  if (!voices.length) return '<p class="muted small" style="margin:10px 0 0">Δεν βρέθηκε ελληνική φωνή ακόμα. Πάτα «Δοκίμασε τη φωνή» — αν ακούγεται ξενική, κατέβασε ελληνική φωνή από τις Ρυθμίσεις του κινητού (iPhone: Settings → Accessibility → Spoken Content → Voices → Greek).</p>' +
+    '<div class="actions"><button class="btn" data-act="mpanti-voice-test">🔊 Δοκίμασε τη φωνή</button></div>';
+  const opts = voices.map((v) => '<option value="' + esc(v.name) + '"' + (best && v.name === best.name ? ' selected' : '') + '>' +
+    esc(v.name) + ' (' + esc(v.lang || 'el') + ')' + (voices[0] && v.name === voices[0].name ? ' ⭐ καλύτερη' : '') + '</option>').join('');
+  return '<label style="margin-top:12px">Φωνή του Μπάντι</label>' +
+    '<select id="mpantiVoiceSelect" aria-label="Φωνή του Μπάντι">' + opts + '</select>' +
+    '<div class="actions"><button class="btn primary" data-act="mpanti-voice-test">🔊 Δοκίμασε τη φωνή</button></div>' +
+    '<p class="muted small" style="margin:6px 0 0">Η επιλογή σου μένει αποθηκευμένη σε αυτό το κινητό. Για πιο φυσική φωνή στο iPhone: Settings → Accessibility → Spoken Content → Voices → Greek, κατέβασε την ενισχυμένη (Enhanced).</p>';
 }
 VIEWS.mpanti = () => {
   const chips = ['Τι έχω αύριο και τι καιρό θα κάνει;', 'Πόσα ξόδεψα αυτόν τον μήνα;', 'Πώς πάει ο στόχος μου;',
@@ -3587,7 +3663,8 @@ VIEWS.mpanti = () => {
   return '<div class="card"><div class="row"><span class="grow"><strong>🎙️ Φωνητικός Μπάντι</strong><br>' +
     '<span class="muted small">Πάτα το 🎙️ και μίλα. Με ανοιχτή τη φωνή, σου απαντάω και προφορικά στα ελληνικά.</span></span>' +
     '<button class="btn' + (S.settings.mpantiVoice ? ' primary' : '') + '" data-act="mpanti-voice-toggle">' +
-    (S.settings.mpantiVoice ? '🔊 Φωνή ανοιχτή' : '🔇 Φωνή κλειστή') + '</button></div></div>' +
+    (S.settings.mpantiVoice ? '🔊 Φωνή ανοιχτή' : '🔇 Φωνή κλειστή') + '</button></div>' +
+    mpantiVoicePickerHTML() + '</div>' +
     bubbles +
     '<div class="chips" style="margin-top:10px">' + chips.map((c) =>
       '<button class="chip" data-act="mpanti-ask" data-id="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' +
@@ -3626,6 +3703,8 @@ function mpantiListen() {
 }
 
 AFTER.mpanti = () => {
+  const vsel = document.getElementById('mpantiVoiceSelect');
+  if (vsel) vsel.addEventListener('change', () => { S.settings.mpantiVoiceName = vsel.value; save(); toast('🎙️ Φωνή αποθηκεύτηκε. Πάτα «Δοκίμασε τη φωνή».'); });
   const txt = document.getElementById('mpantiText');
   if (txt) txt.addEventListener('keydown', (e) => { if (e.key === 'Enter') mpantiAsk(txt.value); });
 };
@@ -4181,7 +4260,7 @@ VIEWS.settings = () => {
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες iPhone & Android</button></div>' +
     '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
     '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
-    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 💬 DM ειδοποιήσεις μόνο στον παραλήπτη, 🎙️ φωνητικός/εξυπνότερος Μπάντι, 👟 βήματα, 📸 αναμνήσεις, 🔕 γιορτές χωρίς επανάληψη.</p>' +
+    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 🎙️ καλύτερη φωνή Μπάντι με επιλογή ελληνικής φωνής και δοκιμή.</p>' +
     '<button class="btn big" data-nav-go="about">ℹ️ Σχετικά με την εφαρμογή</button>' +
     '<button class="btn big" data-act="welcome-show" style="margin-top:8px">👋 Ξενάγηση</button></div>';
 };
@@ -4883,6 +4962,11 @@ document.addEventListener('click', async (ev) => {
     case 'mpanti-ask': mpantiAsk(id); break;
     case 'mpanti-send': mpantiAsk(val('mpantiText')); break;
     case 'mpanti-mic': mpantiListen(); break;
+    case 'mpanti-voice-test': {
+      const sel = document.getElementById('mpantiVoiceSelect');
+      if (sel && sel.value) { S.settings.mpantiVoiceName = sel.value; save(); }
+      mpantiSpeak('Γεια σου' + (myName() ? ' ' + myName() : '') + '! Είμαι ο Μπάντι. Έτσι θα σου μιλάω από εδώ και πέρα, καθαρά και ήρεμα.');
+      break; }
     case 'mpanti-voice-toggle': S.settings.mpantiVoice = !S.settings.mpantiVoice; save();
       if (!S.settings.mpantiVoice && 'speechSynthesis' in window) window.speechSynthesis.cancel();
       toast(S.settings.mpantiVoice ? '🔊 Ο Μπάντι θα σου απαντάει και με φωνή.' : '🔇 Φωνή κλειστή.'); render(); break;
