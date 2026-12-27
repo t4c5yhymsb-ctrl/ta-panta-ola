@@ -1,5 +1,5 @@
 'use strict';
-const CACHE = 'ta-panta-ola-v48';
+const CACHE = 'ta-panta-ola-v49';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -9,7 +9,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== 'tpo-prefs').map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -51,6 +51,10 @@ self.addEventListener('push', (event) => {
     // caused missing/late alerts on locked phones.
     const existing = await self.registration.getNotifications({ tag: opts.tag });
     if (existing.length) return;
+    if (!d.sos) { // SOS is mandatory and bypasses prefs; messages respect this phone's choice
+      try { const c = await caches.open('tpo-prefs'); const r = await c.match('/notif-prefs');
+        if (r) { const prefs = await r.json(); if (prefs && prefs.messages === false) return; } } catch (e) {}
+    }
     await self.registration.showNotification(d.title, opts);
   })());
 });

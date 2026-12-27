@@ -1,6 +1,7 @@
 // Τα Πάντα Όλα — Web Push relay (Cloudflare Worker, free tier)
 // Bindings: KV namespace SUBS. Secrets: VAPID_PRIVATE (base64url), VAPID_PUBLIC, VAPID_SUBJECT (mailto:...)
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const normName = (n) => String(n||'').normalize('NFC').replace(/\s+/g,' ').trim().toLocaleLowerCase('el-GR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const b64d = (s) => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0));
 async function vapidJWT(env, aud) {
   const enc = new TextEncoder();
@@ -57,7 +58,7 @@ export default {
       const key = 'fam:' + data.family;
       const list = JSON.parse(await env.SUBS.get(key) || '[]');
       const entry = { endpoint: sub.endpoint, keys: sub.keys, name: data.name || '' };
-      const ix = list.findIndex(s => s.endpoint === entry.endpoint || (entry.name && s.name === entry.name));
+      const ix = list.findIndex(s => s.endpoint === entry.endpoint); // one entry per device endpoint; same-name devices coexist
       if (ix >= 0) list[ix] = entry; else list.push(entry);
       await env.SUBS.put(key, JSON.stringify(list.slice(-20)));
       return Response.json({ ok:true, count:list.length, devices:list.length }, { headers: cors });
@@ -73,8 +74,8 @@ export default {
       const list = JSON.parse(await env.SUBS.get('fam:' + data.family) || '[]');
       const payload = JSON.stringify({ title: data.title, body: data.body, sos: !!data.sos, from: data.from || '', id: data.id || '' });
       let sent = 0;
-      for (const sub of list) { if (data.from && sub.name && sub.name === data.from) continue; if (data.to && sub.name !== data.to) continue; try { const r = await sendPush(env, sub, payload); if (r.ok || r.status===201) sent++; } catch(e){} }
-      return Response.json({ ok:true, sent, total:list.length }, { headers: cors });
+      let gone=0, failed=0; for (const sub of list) { if (data.from && sub.name && normName(sub.name) === normName(data.from)) continue; if (data.to && normName(sub.name) !== normName(data.to)) continue; try { const r = await sendPush(env, sub, payload); if (r.ok || r.status===201) sent++; else if (r.status===404||r.status===410) gone++; else failed++; } catch(e){ failed++; } }
+      return Response.json({ ok:true, sent, gone, failed, total:list.length }, { headers: cors });
     }
     return new Response('Τα Πάντα Όλα push relay', { headers: cors });
   }

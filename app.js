@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 48;
+const APP_VERSION = 49;
 const BRAND = 'by Bourneles Industries';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -130,7 +130,7 @@ const DEFAULT_STATE = {
   feedProfiles: {}, feedProfileKey: '',
   settings: {
     pinHash: '', budget: 0, lat: 37.9838, lon: 23.7275, place: 'Αθήνα', team: '', avatarColor: '', setupDone: false, songPref: 'όλα',
-    notif: { tasks: true, birthdays: true, nameDays: false, bills: true, matches: true, news: false },
+    notif: { tasks: true, birthdays: true, nameDays: false, bills: true, matches: false, news: false, messages: true, sos: true },
     birthdayLeadDays: 3, changelogSeen: 0, lastBackup: 0, welcomeSeen: false, igHandle: '', mpantiVoice: false, mpantiVoiceName: ''
   },
   cache: { weather: null, marine: null, air: null, matches: null, standings: null, news: {}, ts: {} }
@@ -145,6 +145,11 @@ function loadState() {
     merged.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE.settings)), parsed.settings || {});
     merged.settings.notif = Object.assign({}, DEFAULT_STATE.settings.notif, (parsed.settings || {}).notif || {});
     if (!merged.settings.nameDaysDefaultOffV47) { merged.settings.notif.nameDays = false; merged.settings.nameDaysDefaultOffV47 = true; }
+    // v49: never assume Panathinaikos. No team chosen -> no match/news notifications.
+    if (!merged.settings.matchNotifV49) { merged.settings.matchNotifV49 = true;
+      if (!String(merged.settings.team || '').trim()) { merged.settings.notif.matches = false; merged.settings.notif.news = false; } }
+    if (merged.settings.notif.messages == null) merged.settings.notif.messages = true;
+    if (merged.settings.notif.sos == null) merged.settings.notif.sos = true;
     merged.cache = Object.assign({ weather: null, marine: null, air: null, matches: null, standings: null, news: {}, ts: {} }, parsed.cache || {});
     if (!merged.usage || typeof merged.usage !== 'object') merged.usage = {};
     if (!Array.isArray(merged.instagram)) merged.instagram = [];
@@ -1425,6 +1430,9 @@ const FEED_FILTERS = [
 ];
 let feedFilter = 'all';
 const myTeam = () => (S.settings && S.settings.team) || '';
+const matchNotifOn = () => !!(S.settings.notif && S.settings.notif.matches && String(myTeam()).trim());
+function syncNotifPrefsToSW() { try { if ('caches' in window) caches.open('tpo-prefs').then((c) =>
+  c.put('/notif-prefs', new Response(JSON.stringify(S.settings.notif || {}), { headers: { 'Content-Type': 'application/json' } }))).catch(() => {}); } catch (e) {} }
 function catAllowed(c) {
   if (c.cat === 'παναθηναϊκός') return myTeam() === 'Παναθηναϊκός';
   if (c.cat === 'πόλο') return (S.feed && S.feed.interests || []).includes('πόλο') || myTeam() === 'Παναθηναϊκός';
@@ -2093,7 +2101,7 @@ async function fetchMatches(silent) {
   }
 }
 function checkScoreChanges(prev, now) {
-  if (!prev || !S.settings.notif.matches) return;
+  if (!prev || !matchNotifOn()) return;
   const collect = (m) => [].concat(m.footballNext||[],m.basketNext||[],m.euroNext||[],m.volleyNext||[],m.footballLast||[],m.basketLast||[],m.euroLast||[]);
   const before = {};
   collect(prev).forEach((e) => { before[e.idEvent] = e.intHomeScore + '-' + e.intAwayScore; });
@@ -2380,25 +2388,41 @@ async function famAnnounceProfile(force) {
   const f = fam(); if (!f.code || !f.name) return;
   if (!force && Date.now() - _announceAt < 15000) return;
   _announceAt = Date.now(); famDiag.lastAnnounce = _announceAt;
-  famRememberMember(f.name);
-  try { await famPublish({ type: 'profile', id: uid(), from: f.name,
-    phone: (f.phones && f.phones[f.name]) || '', birthday: f.myBirthday || '', ts: Date.now() }); } catch (e) {}
+  famRememberMember(f.name); famRosterBackupSave();
+  try { await famPublish({ type: 'profile', id: uid(), from: f.name, members: famMembers().slice(0, 30),
+    phone: (f.phones && f.phones[f.name]) || '', birthday: f.myBirthday || '', ts: Date.now() }); }
+  catch (e) { _announceAt = 0; } // v49: failed announce must not throttle the retry
 }
 let _reqAt = 0;
 async function famRequestProfiles() {
   const f = fam(); if (!f.code || !f.name) return;
   if (Date.now() - _reqAt < 15000) return;
   _reqAt = Date.now(); famDiag.lastRequest = _reqAt;
-  try { await famPublish({ type: 'profile-request', id: uid(), from: f.name, ts: Date.now() }); } catch (e) {}
+  try { await famPublish({ type: 'profile-request', id: uid(), from: f.name, members: famMembers().slice(0, 30), ts: Date.now() }); } catch (e) { _reqAt = 0; }
 }
 const famNormName = (name) => String(name || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+// v49: accent/case-insensitive identity key so «Μαμά»/«Μαμα»/« ΜΑΜΑ » are one person, never hidden/split.
+const famNameKey = (name) => famNormName(name).toLocaleLowerCase('el-GR').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const famRosterKey = () => 'tpo-family-members-' + famNormCode(fam().code);
+function famRosterBackupLoad() {
+  try { const a = JSON.parse(localStorage.getItem(famRosterKey()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function famRosterBackupSave() {
+  try { if (fam().code) localStorage.setItem(famRosterKey(), JSON.stringify(famMembers())); } catch (e) {}
+}
 function famRememberMember(name) {
   name = famNormName(name);
   if (!name) return false;
   const f = fam(); f.members = Array.isArray(f.members) ? f.members : [];
-  const key = name.toLocaleLowerCase('el-GR');
-  if (!f.members.some((n) => famNormName(n).toLocaleLowerCase('el-GR') === key)) { f.members.push(name); return true; }
+  const key = famNameKey(name);
+  if (!f.members.some((n) => famNameKey(n) === key)) { f.members.push(name); return true; }
   return false;
+}
+// v49 gossip: every outgoing family payload carries the roster this phone knows.
+// Mother sees everyone -> her next announce/message carries everyone -> George merges all.
+function famWithRoster(obj) {
+  try { if (!obj.dm && fam().code) obj.members = famMembers().slice(0, 30); } catch (e) {}
+  return obj;
 }
 async function famRefreshMembers(manual) {
   const f = fam(); if (!f.code || !f.name) return;
@@ -2409,11 +2433,15 @@ async function famRefreshMembers(manual) {
   _announceAt = 0; _reqAt = 0;
   await famAnnounceProfile(true);
   await famRequestProfiles();
-  setTimeout(async () => { await famPoll(true); if (route === 'chat' || route === 'family') render(); }, 2500);
+  // v49: several rounds — a member who opens the app a few seconds later still answers.
+  [2500, 6000, 12000].forEach((ms) => setTimeout(async () => {
+    _reqAt = 0; await famRequestProfiles(); await famPoll(true, true);
+    if (route === 'chat' || route === 'family') render();
+  }, ms));
   if (route === 'chat' || route === 'family') render();
   if (manual) { const ms = famMembers();
-    toast(ms.length > 1 ? '👥 Μέλη: ' + ms.join(' · ')
-      : '👥 Φαίνεσαι μόνο εσύ. Έλεγξε ότι η μαμά έχει τον ΙΔΙΟ κωδικό ' + f.code + ' και διάλεξε όνομα.'); }
+    toast(ms.length > 1 ? '👥 Μέλη: ' + ms.join(' · ') + ' — ψάχνω κι άλλο για 12″, κράτα την εφαρμογή ανοιχτή και στα δύο κινητά.'
+      : '👥 Φαίνεσαι μόνο εσύ. Άνοιξε την εφαρμογή και στο άλλο κινητό, έλεγξε ΙΔΙΟ κωδικό ' + f.code + ' και όνομα.'); }
 }
 const DEFAULT_PUSH_SERVER = 'https://ta-panta-ola-push.55jt89wjj4.workers.dev';
 const pushServer = () => (S.settings.pushServer || DEFAULT_PUSH_SERVER).replace(/\/$/, '');
@@ -2435,7 +2463,8 @@ async function pushRegisterSubscription(sub, silent) {
       const r = await fetch(server + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       lastStatus = r.status;
       const txt = await r.text().catch(() => '');
-      S.settings.pushDiag = Object.assign({}, S.settings.pushDiag, { subscribeAt: Date.now(), subscribeStatus: r.status, subscribeBody: txt.slice(0, 120) });
+      let _cnt=null; try{const _j=JSON.parse(txt); _cnt=(_j.count!=null?_j.count:(_j.devices!=null?_j.devices:null));}catch(e){}
+      S.settings.pushDiag = Object.assign({}, S.settings.pushDiag, { subscribeAt: Date.now(), subscribeStatus: r.status, subscribeBody: txt.slice(0, 120), subscribeCount: _cnt });
       if (r.ok) { S.settings.pushSub = json; S.settings.pushRegisteredAt = Date.now(); save(); return true; } save();
     } catch (e) { lastStatus = 0; }
   }
@@ -2497,6 +2526,24 @@ async function pushNotifyFamily(title, body, sos, msgId, opts) {
     return { ok: r.ok, sent, total: data.total, status: r.status };
   } catch (e) { return { ok: false, sent: 0, status: 0 }; }
 }
+async function pushForceReregister() {
+  // v49: kill any stale subscription (old VAPID/endpoint) and register a fresh one.
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) { toast('🔕 Εδώ δεν υποστηρίζεται push. Άνοιξε από το εικονίδιο στην αρχική οθόνη.'); return false; }
+  let perm = (typeof Notification !== 'undefined') ? Notification.permission : 'denied';
+  if (perm === 'default') perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('🔕 Δεν δόθηκε άδεια ειδοποιήσεων. iPhone: Settings → Notifications → Τα Πάντα Όλα → Allow Notifications.'); return false; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const old = await reg.pushManager.getSubscription();
+    if (old) { try { await old.unsubscribe(); } catch (e) {} }
+    const sub = await pushGetSubscription(reg);
+    const ok = await pushRegisterSubscription(sub, false);
+    S.settings.pushDiag = Object.assign({}, S.settings.pushDiag, { forceAt: Date.now(), forceOk: !!ok, endpointHost: (() => { try { return new URL(sub.endpoint).host; } catch (e) { return ''; } })() });
+    save(); syncNotifPrefsToSW();
+    toast(ok ? '✅ Νέα εγγραφή ειδοποιήσεων έγινε σε αυτό το κινητό!' : '⚠️ Η νέα εγγραφή δεν έφτασε στον server — έλεγξε ίντερνετ και ξαναπάτα.');
+    render(); return ok;
+  } catch (e) { toast('⚠️ Απέτυχε η εγγραφή: ' + e.message); return false; }
+}
 async function pushSelfTest() {
   if (!fam().code || !fam().name) { toast('Πρώτα μπες στην οικογένεια και διάλεξε όνομα.'); return; }
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -2509,10 +2556,17 @@ async function pushSelfTest() {
     const sub = await pushGetSubscription(reg);
     const ok = await pushRegisterSubscription(sub, false);
     if (!ok) { render(); return; }
-    const res = await pushNotifyFamily('🔔 Δοκιμή ειδοποίησης', 'Αν βλέπεις αυτό, οι ειδοποιήσεις δουλεύουν σε αυτό το κινητό! — Τα Πάντα Όλα',
+    let res = await pushNotifyFamily('🔔 Δοκιμή ειδοποίησης', 'Αν βλέπεις αυτό, οι ειδοποιήσεις δουλεύουν σε αυτό το κινητό! — Τα Πάντα Όλα',
       false, 'selftest-' + Date.now(), { includeSelf: true });
-    toast(res.sent > 0 ? '✅ Η δοκιμή στάλθηκε σε ' + res.sent + ' συσκευή/ές — κοίτα πάνω στην οθόνη!'
-      : '⚠️ Ο διακομιστής δεν έστειλε σε καμία συσκευή (sent=0). Πάτα 🔍 Έλεγχος και δες την εγγραφή.');
+    if (!(res.sent > 0)) { // stale subscription: force fresh one and retry once
+      const okF = await pushForceReregister();
+      if (okF) res = await pushNotifyFamily('🔔 Δοκιμή ειδοποίησης', 'Αν βλέπεις αυτό, οι ειδοποιήσεις δουλεύουν σε αυτό το κινητό! — Τα Πάντα Όλα',
+        false, 'selftest-' + Date.now(), { includeSelf: true });
+    }
+    S.settings.pushDiag = Object.assign({}, S.settings.pushDiag, { selfTestAt: Date.now(), selfTestSent: res.sent || 0, selfTestTotal: (res.total != null ? res.total : null) });
+    save();
+    toast(res.sent > 0 ? '✅ Η δοκιμή στάλθηκε σε ' + res.sent + ' συσκευή/ές — κλείδωσε το κινητό και ζήτα μήνυμα για τελική δοκιμή!'
+      : '⚠️ sent=0: ο server δεν βρήκε συσκευή. Δες την κάρτα 🔍 Έλεγχος οικογένειας και πάτα «Νέα εγγραφή ειδοποιήσεων».');
   } catch (e) { toast('⚠️ Η δοκιμή απέτυχε: ' + e.message); }
   render();
 }
@@ -2555,7 +2609,7 @@ async function famPollDMs() {
   for (const peer of famMembers().filter((n) => n !== f.name)) {
     try {
       const topic = await famDMTopic(peer);
-      const res = await famFetchTimeout('https://ntfy.sh/' + topic + '/json?poll=1&since=12h', {}, 10000);
+      const res = await famFetchTimeout('https://ntfy.sh/' + topic + '/json?poll=1&since=all', {}, 10000);
       if (!res.ok) continue;
       const txt = await res.text(); const msgs = [];
       txt.split('\n').forEach((line) => { try { const ev = JSON.parse(line);
@@ -2576,10 +2630,13 @@ function famMerge(list) {
     if (!['chat','shared','comment','sos','profile','profile-request'].includes(m.type)) return;
     if (m.from && famRememberMember(m.from)) memberAdded = true;
     if (m.dm && famRememberMember(m.dm)) memberAdded = true;
+    if (Array.isArray(m.members)) m.members.forEach((n) => { if (famRememberMember(n)) memberAdded = true; });
+    if (Array.isArray(m.tags)) m.tags.forEach((n) => { if (famRememberMember(n)) memberAdded = true; });
+    if (m.type === 'shared' && m.kind === 'birthday' && m.name && famRememberMember(m.name)) memberAdded = true;
     if (m.type === 'profile' && m.from) { const nm = famNormName(m.from); famDiag.lastProfileSeen[nm] = Math.max(famDiag.lastProfileSeen[nm] || 0, m.ts || Date.now()); if (m.phone) { fam().phones = fam().phones || {}; fam().phones[nm] = m.phone; } if (m.birthday) { fam().birthdays = fam().birthdays || {}; fam().birthdays[nm] = m.birthday; } }
     if (m.type === 'profile' || m.type === 'profile-request') {
       // presence only — never stored (spam/lag), but always answered
-      if (m.type === 'profile-request' && !famSameName(m.from, f.name) && Date.now()-(m.ts||0) < 5*60000) setTimeout(() => famAnnounceProfile(false), 300);
+      if (m.type === 'profile-request' && !famSameName(m.from, f.name) && Date.now()-(m.ts||0) < 5*60000) setTimeout(() => famAnnounceProfile(true), 300); // v49 force: own recent announce must not block answering
       return;
     }
     if (seen.has(m.id)) return;
@@ -2587,7 +2644,7 @@ function famMerge(list) {
     seen.add(m.id); f.msgs.push(m); added++;
     if (m.type === 'chat' && m.from && !famSameName(m.from,f.name) && Date.now()-(m.ts||0) < 10*60000) {
       if (route !== 'family' && route !== 'chat') toast('💬 ' + m.from + ': ' + String(m.text || '📎 συνημμένο').slice(0, 60));
-      if ((document.hidden || route !== 'chat') && typeof notify === 'function') {
+      if ((document.hidden || route !== 'chat') && S.settings.notif.messages !== false && typeof notify === 'function') {
         notify('💬 ' + m.from + ' · Οικογένεια', String(m.text || '📎 Σου έστειλε συνημμένο').slice(0, 120), { tag: 'msg-' + m.id, msgId: m.id });
       }
       try { if (navigator.setAppBadge) navigator.setAppBadge(Math.max(1,famUnread())); } catch (e) {}
@@ -2596,9 +2653,10 @@ function famMerge(list) {
       const tagged = Array.isArray(m.tags) && m.tags.some((t)=>famSameName(t,f.name));
       toast((tagged ? '🏷️ ' + m.from + ' σε έκανε tag: ' : '💬 Σχόλιο από ' + m.from + ': ') +
         String(m.text || '').slice(0, 60));
-      if (document.hidden || tagged) notify(tagged ? '🏷️ Tag από ' + m.from : '💬 Σχόλιο από ' + m.from, String(m.text || '').slice(0, 120), { tag: 'msg-' + m.id, msgId: m.id });
+      if ((document.hidden || tagged) && S.settings.notif.messages !== false) notify(tagged ? '🏷️ Tag από ' + m.from : '💬 Σχόλιο από ' + m.from, String(m.text || '').slice(0, 120), { tag: 'msg-' + m.id, msgId: m.id });
     }
   });
+  if (memberAdded) famRosterBackupSave();
   if (memberAdded && !added) { save(); if (route === 'family' || route === 'chat') render(); }
   if (added) {
     f.msgs.sort((a, b) => (a.ts || 0) - (b.ts || 0));
@@ -2718,7 +2776,7 @@ async function famPublish(obj) {
   if (!fam().code) throw new Error('no-family');
   if (obj.dm) return famPublishDM(obj);
   await famEnsureTopic();
-  const clean = Object.assign({}, obj); delete clean._status; const _isRetry=!!clean._retry; delete clean._retry;
+  const clean = famWithRoster(Object.assign({}, obj)); delete clean._status; const _isRetry=!!clean._retry; delete clean._retry;
   if (JSON.stringify(clean).length > 6000) throw new Error('too-big');
   // push starts in parallel, never blocks the send
   let pushPromise = null;
@@ -2736,7 +2794,7 @@ async function famPoll(silent, force) {
   _famPollAt = Date.now();
   await famEnsureTopic();
   try {
-    const res = await famFetchTimeout('https://ntfy.sh/' + famTopic + '/json?poll=1&since=12h', {}, 10000);
+    const res = await famFetchTimeout('https://ntfy.sh/' + famTopic + '/json?poll=1&since=all', {}, 10000);
     if (!res.ok) throw new Error('ntfy ' + res.status);
     const text = await res.text();
     const msgs = text.split('\n').filter(Boolean).map((line) => {
@@ -2812,9 +2870,16 @@ function famDiagHTML() {
   const pushOk = ('serviceWorker' in navigator) && ('PushManager' in window);
   const members = famMembers();
   const row = (k, v) => '<div class="item"><span class="grow muted small">' + k + '</span><strong class="small" style="text-align:right">' + v + '</strong></div>';
-  return '<div class="card"><h3>🔍 Έλεγχος οικογένειας</h3>' +
+  const verdict = !standalone ? '⚠️ Άνοιξε την εφαρμογή από το εικονίδιο στην αρχική οθόνη — αλλιώς το iPhone δεν δίνει push.'
+    : perm !== 'granted' ? '⚠️ Λείπει άδεια ειδοποιήσεων σε αυτό το κινητό.'
+    : !famDiag.subHost ? '⚠️ Δεν υπάρχει εγγραφή push σε αυτό το κινητό — πάτα «Νέα εγγραφή ειδοποιήσεων».'
+    : pd.selfTestAt && !(pd.selfTestSent > 0) ? '⚠️ Η τελευταία δοκιμή έστειλε σε 0 συσκευές — πάτα «Νέα εγγραφή» και ξαναδοκίμασε.'
+    : pd.selfTestSent > 0 ? '✅ Η δοκιμή έφτασε σε ' + pd.selfTestSent + ' συσκευή/ές. Τελικός έλεγχος: κλείδωσε το κινητό και ζήτα μήνυμα.'
+    : 'ℹ️ Πάτα «Δοκίμασε ειδοποίηση σε εμένα» για να δεις αν χτυπάει.';
+  return '<div class="card"><h3>🔍 Έλεγχος οικογένειας</h3><p><strong>' + verdict + '</strong></p>' +
     '<p class="muted small">Σύγκρινε αυτά σε όλα τα κινητά: πρέπει να έχουν <strong>τον ίδιο κωδικό</strong> και ο καθένας <strong>το όνομά του</strong>. ' +
     'Για ειδοποιήσεις κλειστής εφαρμογής: εφαρμογή στην αρχική οθόνη + άδεια ειδοποιήσεων. Αν αργούν: κλείσε Focus/Μην ενοχλείτε και αθόρυβο, και στις Ρυθμίσεις iPhone → Ειδοποιήσεις → Τα Πάντα Όλα βάλε Άμεση παράδοση. Πάτα «Δοκίμασε ειδοποίηση σε εμένα», κλείδωσε το κινητό και δες πόσο γρήγορα χτυπάει.</p>' +
+    row('📦 Έκδοση εφαρμογής', String(APP_VERSION)) +
     row('🔑 Κωδικός οικογένειας', esc(f.code || '—')) +
     row('📡 Κανάλι (topic)', esc(famTopic ? famTopic.slice(0, 22) + '…' : '— πάτα Έλεγχος')) +
     row('👤 Το όνομά μου', esc(f.name || '— ΔΕΝ διάλεξες όνομα!')) +
@@ -2830,10 +2895,13 @@ function famDiagHTML() {
     row('🔔 Άδεια ειδοποιήσεων', perm === 'granted' ? '✅ δόθηκε' : '⚠️ ' + esc(perm)) +
     row('📬 Εγγραφή push σε αυτό το κινητό', famDiag.subCheckedAt ? (famDiag.subHost ? '✅ ' + esc(famDiag.subHost) : '❌ καμία') : '— πάτα Έλεγχος') +
     row('🖥️ Τελευταία εγγραφή στον server', pd.subscribeAt ? (pd.subscribeStatus + ' · ' + famClock(pd.subscribeAt) + (pd.subscribeBody ? ' · ' + esc(pd.subscribeBody) : '')) : '— ποτέ') +
-    row('📨 Τελευταία ειδοποίηση που έστειλα', pd.notifyAt ? ('χτύπησαν ' + (pd.notifySent || 0) + ' συσκευές · ' + famClock(pd.notifyAt)) : '— ποτέ') +
+    row('📨 Τελευταία ειδοποίηση που έστειλα', pd.notifyAt ? ('χτύπησαν ' + (pd.notifySent || 0) + ' συσκευές' + (pd.notifyTotal != null ? ' από ' + pd.notifyTotal + ' εγγεγραμμένες' : '') + ' · ' + famClock(pd.notifyAt)) : '— ποτέ') +
+    row('🔔 Τελευταία δοκιμή σε εμένα', pd.selfTestAt ? ('sent=' + (pd.selfTestSent || 0) + (pd.selfTestTotal != null ? ' / total=' + pd.selfTestTotal : '') + ' · ' + famClock(pd.selfTestAt)) : '— ποτέ') +
+    row('♻️ Τελευταία νέα εγγραφή', pd.forceAt ? ((pd.forceOk ? '✅ ' : '❌ ') + famClock(pd.forceAt)) : '— ποτέ') +
     '<button class="btn big" data-act="fam-diag" style="margin-top:10px">🔍 Έλεγχος τώρα</button>' +
     '<button class="btn big" data-act="fam-refresh-members" style="margin-top:8px">🔄 Ανανέωση μελών</button>' +
     '<button class="btn primary big" data-act="fam-push-self" style="margin-top:8px">🔔 Δοκίμασε ειδοποίηση σε εμένα</button>' +
+    '<button class="btn big" data-act="push-force" style="margin-top:8px">♻️ Νέα εγγραφή ειδοποιήσεων (διόρθωση)</button>' +
     (perm !== 'granted' ? '<button class="btn big" data-act="push-enable" style="margin-top:8px">🔔 Ενεργοποίηση ειδοποιήσεων</button>' : '') +
     '</div>';
 }
@@ -3109,7 +3177,7 @@ AFTER.family = () => {
   const f = fam();
   if (f.code && f.name) {
     f.lastSeen = Date.now(); save();
-    famConnect(); pushAutoReregister();
+    famConnect(); pushAutoReregister(); famAnnounceProfile(); famRequestProfiles(); // v49: family view announces too
     if (!famDiag.subCheckedAt) famDiagRefresh().then(() => { if (route === 'family') render(); });
     const input = document.getElementById('famFileInput');
     if (input) input.onchange = () => { if (input.files && input.files[0]) famSendFile(input.files[0]); input.value = ''; };
@@ -3121,12 +3189,17 @@ AFTER.family = () => {
 let famRecorder = null, famRecChunks = [], famRecStart = 0, sosAudio = null, sosTimer = null;
 function famMembers() {
   const f = fam(); const byKey = new Map();
-  const add = (n) => { const nm = famNormName(n); if (nm) byKey.set(nm.toLocaleLowerCase('el-GR'), nm); };
+  const add = (n) => { const nm = famNormName(n); if (nm && !byKey.has(famNameKey(nm))) byKey.set(famNameKey(nm), nm); };
+  add(f.name);
   (f.members || []).forEach(add);
-  (f.msgs || []).forEach((m) => { add(m.from); add(m.dm); });
+  famRosterBackupLoad().forEach(add); // v49: survives state overwrite/quota loss
+  (f.msgs || []).forEach((m) => { add(m.from); add(m.dm);
+    if (Array.isArray(m.members)) m.members.forEach(add);
+    if (Array.isArray(m.tags)) m.tags.forEach(add);
+    if (m.type === 'shared' && m.kind === 'birthday') add(m.name); });
   Object.keys(f.phones || {}).forEach(add);
   Object.keys(f.birthdays || {}).forEach(add);
-  add(f.name);
+  Object.keys(famDiag.lastProfileSeen || {}).forEach(add);
   return Array.from(byKey.values());
 }
 function famCodeCardHTML() {
@@ -4232,8 +4305,11 @@ VIEWS.settings = () => {
       : '<button class="btn" data-act="push-enable">🔔 Ενεργοποίηση ειδοποιήσεων</button>') +
     '<p class="muted small">Κατάσταση: ' + ('Notification' in window ? esc(Notification.permission) : 'δεν υποστηρίζεται εδώ') + '</p>' +
     toggle('tasks', 'Εκκρεμότητες και απαντήσεις') + toggle('birthdays', 'Γενέθλια') + toggle('nameDays', '🎉 Γιορτές — ειδοποίηση μία φορά την ημέρα (προαιρετικό)') +
-    toggle('bills', 'Λογαριασμοί που λήγουν') + toggle('matches', 'Αλλαγή σκορ Παναθηναϊκού') +
-    toggle('news', 'Ειδήσεις') +
+    toggle('messages', '💬 Μηνύματα οικογένειας') + '<p class="small">🆘 SOS οικογένειας: <strong>πάντα ενεργό</strong> 🔒 — για ασφάλεια δεν κλείνει.</p>' +
+    toggle('bills', 'Λογαριασμοί που λήγουν') +
+    toggle('matches', '☘️ Αγώνες & σκορ της ομάδας μου' + (S.settings.team ? ' (' + esc(S.settings.team) + ')' : ' — διάλεξε πρώτα ομάδα στο προφίλ')) +
+    toggle('news', '📰 Ειδήσεις') +
+    '<p class="muted small">Κάθε κινητό έχει τις δικές του επιλογές. Χωρίς ομάδα, δεν έρχονται ειδοποιήσεις αγώνων.</p>' +
     '<label>Υπενθύμιση γενεθλίων πόσες μέρες πριν</label>' +
     '<input type="number" id="leadDays" value="' + S.settings.birthdayLeadDays + '" min="0" max="30">' +
     '<button class="btn" data-act="lead-save" style="margin-top:8px">Αποθήκευση</button></div>' +
@@ -4260,12 +4336,12 @@ VIEWS.settings = () => {
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες iPhone & Android</button></div>' +
     '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
     '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
-    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 🎙️ καλύτερη φωνή Μπάντι με επιλογή ελληνικής φωνής και δοκιμή.</p>' +
+    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 👥 τα μέλη της οικογένειας εμφανίζονται σε όλα τα κινητά — η λίστα μελών ταξιδεύει με κάθε μήνυμα.</p>' +
     '<button class="btn big" data-nav-go="about">ℹ️ Σχετικά με την εφαρμογή</button>' +
     '<button class="btn big" data-act="welcome-show" style="margin-top:8px">👋 Ξενάγηση</button></div>';
 };
 AFTER.settings = () => {
-  $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); toast('Αποθηκεύτηκε.'); });
+  $$('[data-notif]').forEach((c) => c.onchange = () => { S.settings.notif[c.dataset.notif] = c.checked; save(); syncNotifPrefsToSW(); toast('Αποθηκεύτηκε για αυτό το κινητό.'); });
 };
 VIEWS.install = () => {
   const ua = navigator.userAgent || '';
@@ -4363,7 +4439,7 @@ function dueCheck() {
     S.tickets.filter((x) => !x.booked && x.remindDate && x.remindDate <= t)
       .forEach((x) => queue('tickets', 'Εισιτήρια: ' + x.title, 'Ώρα να κλείσεις εισιτήρια'));
   }
-  if (S.settings.notif.matches) {
+  if (matchNotifOn()) {
     const nm = nextMatch();
     const _loc=nm?eventLocal(nm):null; if (nm && _loc.date === t) queue('matchToday', 'Αγώνας σήμερα', nm.strHomeTeam + ' – ' + nm.strAwayTeam + (_loc.time ? ' στις ' + _loc.time : ''));
   }
@@ -4780,7 +4856,7 @@ document.addEventListener('click', async (ev) => {
         if (perm === 'granted') dueCheck();
         render(); }
       break;
-    case 'profile-save': S.settings.team=val('profTeam').trim(); S.settings.place=val('profPlace').trim()||S.settings.place; S.settings.igHandle=val('profIg').trim().replace(/^@/,''); save(); toast('👤 Το προφίλ αποθηκεύτηκε.'); render(); break;
+    case 'profile-save': S.settings.team=val('profTeam').trim(); if(!S.settings.team) S.settings.notif.matches=false; S.settings.place=val('profPlace').trim()||S.settings.place; S.settings.igHandle=val('profIg').trim().replace(/^@/,''); save(); toast('👤 Το προφίλ αποθηκεύτηκε.'); render(); break;
     case 'lead-save':
       S.settings.birthdayLeadDays = Math.max(0, Math.min(30, Number(val('leadDays')) || 0));
       save(); toast('Αποθηκεύτηκε.'); break;
@@ -4980,6 +5056,7 @@ document.addEventListener('click', async (ev) => {
     case 'fam-retry': famConnect(); famPoll(false); break;
     case 'fam-diag': await famDiagnostics(); break;
     case 'fam-push-self': await pushSelfTest(); break;
+    case 'push-force': await pushForceReregister(); break;
     case 'fam-notif': case 'fam-notif-test': await testNotification(); break;
     case 'fam-ntfy-topic': {
       if (fam().code) await famEnsureTopic();
@@ -5240,12 +5317,17 @@ const famComments = (targetId) => fam().msgs
   .sort((x, y) => (x.ts || 0) - (y.ts || 0));
 function famMembers() {
   const f = fam(); const byKey = new Map();
-  const add = (n) => { const nm = famNormName(n); if (nm) byKey.set(nm.toLocaleLowerCase('el-GR'), nm); };
+  const add = (n) => { const nm = famNormName(n); if (nm && !byKey.has(famNameKey(nm))) byKey.set(famNameKey(nm), nm); };
+  add(f.name);
   (f.members || []).forEach(add);
-  (f.msgs || []).forEach((m) => { add(m.from); add(m.dm); });
+  famRosterBackupLoad().forEach(add); // v49: survives state overwrite/quota loss
+  (f.msgs || []).forEach((m) => { add(m.from); add(m.dm);
+    if (Array.isArray(m.members)) m.members.forEach(add);
+    if (Array.isArray(m.tags)) m.tags.forEach(add);
+    if (m.type === 'shared' && m.kind === 'birthday') add(m.name); });
   Object.keys(f.phones || {}).forEach(add);
   Object.keys(f.birthdays || {}).forEach(add);
-  add(f.name);
+  Object.keys(famDiag.lastProfileSeen || {}).forEach(add);
   return Array.from(byKey.values());
 }
 let threadTargetId = null;
@@ -5587,6 +5669,31 @@ if ('serviceWorker' in navigator) {
 const SETUP_CITIES = [['Αθήνα',37.9838,23.7275],['Βουλιαγμένη',37.8086,23.7838],['Θεσσαλονίκη',40.6401,22.9444],['Πάτρα',38.2466,21.7346],['Ηράκλειο',35.3387,25.1442],['Λάρισα',39.639,22.4191],['Ιωάννινα',39.665,20.8537]];
 const SETUP_TEAMS = ['Παναθηναϊκός','Ολυμπιακός','ΑΕΚ','ΠΑΟΚ','Άρης','Καμία ομάδα'];
 const AVATAR_COLORS = ['#16a34a','#db2777','#2563eb','#f59e0b','#7c3aed','#0891b2','#dc2626'];
+function maybeNotifPrefsPrompt() {
+  if (S.settings.notifPrefsSeenV49 || document.getElementById('notifPrefsOverlay') || document.getElementById('setupOverlay')) return;
+  if (!S.settings.setupDone) return; // after setup wizard; next open/update asks
+  const n = S.settings.notif;
+  const ov = document.createElement('div'); ov.id = 'notifPrefsOverlay'; ov.className = 'setup-overlay';
+  const row = (key, label, checked, disabled) => '<label style="display:block;padding:10px 0;border-bottom:1px solid var(--line,#eee)">' +
+    '<input type="checkbox" style="width:auto" data-npref="' + key + '"' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '') + '> ' + label + '</label>';
+  ov.innerHTML = '<div class="setup-box"><h2>🔔 Τι ειδοποιήσεις θες;</h2>' +
+    '<p class="muted small">Διάλεξε εσύ — κάθε κινητό έχει τις δικές του επιλογές. Αλλάζουν όποτε θες από Ρυθμίσεις → Ειδοποιήσεις.</p>' +
+    row('messages', '💬 Μηνύματα οικογένειας', n.messages !== false) +
+    row('sos', '🆘 SOS οικογένειας — πάντα ενεργό 🔒', true, true) +
+    row('birthdays', '🎂 Γενέθλια', !!n.birthdays) +
+    row('nameDays', '🎉 Γιορτές (μία φορά την ημέρα)', n.nameDays === true) +
+    row('matches', '☘️ Αγώνες & σκορ της ομάδας μου' + (S.settings.team ? ' (' + esc(S.settings.team) + ')' : ' — δεν έχεις διαλέξει ομάδα'), matchNotifOn()) +
+    row('news', '📰 Ειδήσεις', !!n.news) +
+    '<button class="btn primary big" id="notifPrefsSave" style="margin-top:14px">✅ Αποθήκευση επιλογών</button></div>';
+  document.body.appendChild(ov);
+  document.getElementById('notifPrefsSave').onclick = () => {
+    ov.querySelectorAll('[data-npref]').forEach((c) => { if (c.dataset.npref !== 'sos') S.settings.notif[c.dataset.npref] = c.checked; });
+    S.settings.notif.sos = true; // mandatory for everyone
+    if (!String(S.settings.team || '').trim()) S.settings.notif.matches = false;
+    S.settings.notifPrefsSeenV49 = true; save(); syncNotifPrefsToSW(); ov.remove();
+    toast('🔔 Οι ειδοποιήσεις σου αποθηκεύτηκαν για αυτό το κινητό.');
+  };
+}
 function maybeSetupWizard() {
   if (S.settings.setupDone || document.getElementById('setupOverlay')) return;
   const ov = document.createElement('div'); ov.id = 'setupOverlay'; ov.className = 'setup-overlay';
@@ -5625,6 +5732,7 @@ function maybeSetupWizard() {
       S.settings.place = city[0]; S.settings.lat = city[1]; S.settings.lon = city[2];
       S.cache.weather = null; S.cache.marine = null;
       S.settings.team = team === 'Καμία ομάδα' ? '' : team;
+      S.settings.notif.matches = !!S.settings.team;
       if (/^[A-Za-z0-9._]{1,30}$/.test(ig)) S.settings.igHandle = ig;
       S.settings.avatarColor = color;
       if (interests.size) { S.feed.interests = Array.from(interests); S.feed.interestsSet = true; }
@@ -5640,6 +5748,8 @@ function maybeSetupWizard() {
 }
 hideSplash();
 setTimeout(maybeSetupWizard, 1600);
+setTimeout(maybeNotifPrefsPrompt, 2600);
+syncNotifPrefsToSW();
 if (S.settings.pinHash) {
   $('#lock').classList.remove('hidden');
   const tryUnlock = async () => {
