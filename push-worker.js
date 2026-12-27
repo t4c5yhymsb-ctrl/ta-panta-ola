@@ -47,9 +47,39 @@ async function sendPush(env, sub, payload) {
 }
 export default {
   async fetch(req, env) {
-    const cors = { 'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Methods':'POST,OPTIONS', 'Access-Control-Allow-Headers':'Content-Type' };
+    const cors = { 'Access-Control-Allow-Origin':'*', 'Access-Control-Allow-Methods':'GET,POST,OPTIONS', 'Access-Control-Allow-Headers':'Content-Type' };
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const path = new URL(req.url).pathname;
+    if (path === '/upload' && req.method === 'POST') {
+      try {
+        const form = await req.formData();
+        const file = form.get('file');
+        if (!file) return Response.json({ error:'no file' }, { status:400, headers: cors });
+        for (const [endpoint, extra] of [['https://catbox.moe/user/api.php',{}],['https://litterbox.catbox.moe/resources/internals/api.php',{time:'72h'}]]) {
+          try {
+            const fd = new FormData();
+            fd.append('reqtype','fileupload');
+            for (const k in extra) fd.append(k, extra[k]);
+            fd.append('fileToUpload', file, file.name || 'file');
+            const r = await fetch(endpoint, { method:'POST', body: fd });
+            const text = (await r.text()).trim();
+            if (r.ok && /^https:\/\//.test(text)) return Response.json({ ok:true, url:text }, { headers: cors });
+          } catch(e) {}
+        }
+        return Response.json({ error:'upload failed' }, { status:502, headers: cors });
+      } catch(e) { return Response.json({ error:'bad upload' }, { status:400, headers: cors }); }
+    }
+    if (path === '/media' && req.method === 'GET') {
+      const u = new URL(req.url).searchParams.get('u') || '';
+      let target; try { target = new URL(u); } catch(e) { return new Response('bad', { status:400, headers: cors }); }
+      const okHosts = ['files.catbox.moe','litterbox.catbox.moe','tmpfiles.org','filebin.net','storage.filebin.net'];
+      if (!okHosts.includes(target.hostname)) return new Response('host not allowed', { status:403, headers: cors });
+      const r = await fetch(target.toString(), { headers: { 'User-Agent':'TaPantaOla/1.0' } });
+      const h = new Headers(cors);
+      h.set('Content-Type', r.headers.get('Content-Type') || 'application/octet-stream');
+      const cd = r.headers.get('Content-Disposition'); if (cd) h.set('Content-Disposition', cd);
+      return new Response(r.body, { status: r.status, headers: h });
+    }
     const data = await req.json().catch(() => ({}));
     if (path === '/subscribe') {
       const sub = data.sub || data; // flat {family,name,endpoint,keys} (deployed contract)

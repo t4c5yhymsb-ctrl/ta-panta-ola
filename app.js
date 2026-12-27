@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 51;
+const APP_VERSION = 52;
 const BRAND = 'made by George Bourneles';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -2986,17 +2986,34 @@ const famSize = (n) => {
   return (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
 };
 const famDlBtn = (url, name, kind) => '<button class="btn small-btn fam-dl" data-act="fam-download" data-url="' + esc(url) +
-  '" data-name="' + esc(name || 'αρχείο') + '" data-kind="' + esc(kind || 'file') + '">⬇️ Κατέβασε</button>';
+  '" data-name="' + esc(name || 'αρχείο') + '" data-kind="' + esc(kind || 'file') + '">⬇️ Κατέβασε</button>' +
+  ' <a class="btn small-btn fam-dl" href="' + esc(url) + '" target="_blank" rel="noopener">↗ Άνοιξε</a>';
+/* Old tmpfiles links point to an HTML page, not the file: resolve the
+   real direct /dl/<token>/ URL from that page when media fails to load. */
+window.famMediaError = async (el) => {
+  const url = el.dataset.src || el.src || '';
+  if (el.dataset.fixed) { el.outerHTML = '<a class="fam-file" href="' + url + '" target="_blank" rel="noopener">📎 Άνοιξε το αρχείο</a>'; return; }
+  el.dataset.fixed = '1';
+  try {
+    const m = url.match(/tmpfiles\.org\/(?:dl\/)?([A-Za-z0-9]+)\/(.+)$/);
+    if (m) {
+      const page = await (await fetch('https://tmpfiles.org/' + m[1] + '/' + m[2])).text();
+      const hit = page.match(/href="(https:\/\/tmpfiles\.org\/dl\/[^"]+)"/);
+      if (hit) { el.src = hit[1]; if (el.tagName === 'VIDEO') el.load(); return; }
+    }
+  } catch (e) {}
+  el.outerHTML = '<a class="fam-file" href="' + url + '" target="_blank" rel="noopener">📎 Άνοιξε το αρχείο</a>';
+};
 function famAttachmentHTML(a) {
   if (!a || !a.url || !/^https:\/\//.test(a.url)) return '';
   if (a.kind === 'image') {
     return '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' +
-      '<img class="fam-img" src="' + esc(a.url) + '" alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy" decoding="async"></a>' +
+      '<img class="fam-img" src="' + esc(a.url) + '" data-src="' + esc(a.url) + '" alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy" decoding="async" onerror="famMediaError(this)"></a>' +
       '<div>' + famDlBtn(a.url, a.name || 'φωτογραφία.jpg', 'image') + '</div>';
   }
   if (a.kind === 'audio') return '<div class="fam-voice">🎙️<audio src="' + esc(a.url) + '" controls preload="metadata"></audio>' + (a.dur ? '<span class="muted small">' + a.dur + '″</span>' : '') + '</div><div>' + famDlBtn(a.url, a.name || 'φωνητικό.m4a', 'audio') + '</div>';
   if (a.kind === 'video') {
-    return '<video class="fam-video" src="' + esc(a.url) + '" controls playsinline preload="metadata"></video>' +
+    return '<video class="fam-video" src="' + esc(a.url) + '" data-src="' + esc(a.url) + '" controls playsinline preload="metadata" onerror="famMediaError(this)"></video>' +
       '<div>' + famDlBtn(a.url, a.name || 'βίντεο.mp4', 'video') + '</div>';
   }
   return '<a class="fam-file" href="' + esc(a.url) + '" target="_blank" rel="noopener" download>' +
@@ -3007,7 +3024,9 @@ function famAttachmentHTML(a) {
 async function famDownload(url, name, kind) {
   toast('⬇️ Κατεβαίνει…');
   try {
-    const res = await fetch(url); if (!res.ok) throw new Error('dl');
+    let res;
+    try { res = await fetch(url); if (!res.ok) throw new Error('dl'); }
+    catch (e1) { res = await fetch(pushServer() + '/media?u=' + encodeURIComponent(url)); if (!res.ok) throw new Error('dl2'); }
     const blob = await res.blob();
     const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -3072,7 +3091,7 @@ function famAlbumPhotos(){ return fam().msgs.filter(m=>((m.type==='chat'&&!m.dm&
 function famAlbumHTML(){ const ph=famAlbumPhotos();
   return famMemoriesHTML() + '<div class="card"><h3>📸 Οικογενειακό άλμπουμ</h3><p class="muted small">Φωτογραφίες από το τσατ και όσες ανεβάζετε εδώ. Πάτα για μεγάλη προβολή.</p>'+
   '<button class="btn primary big" data-act="fam-album-add">📸 Πρόσθεσε φωτογραφία στο άλμπουμ</button><input type="file" id="famAlbumInput" accept="image/*" class="hidden">'+
-  (ph.length?'<div class="album-grid">'+ph.map(m=>{const u=m.attachment?m.attachment.url:m.url;return '<div class="album-item"><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="" loading="lazy" decoding="async"></a><span>'+esc(m.from||'')+' · '+famTime(m.ts)+'</span>'+famDlBtn(u,'φωτογραφία.jpg','image')+'</div>';}).join('')+'</div>':'<p class="muted small">Καμία φωτογραφία ακόμα. Στείλε μία στο τσατ ή πρόσθεσέ την εδώ!</p>')+'</div>'; }
+  (ph.length?'<div class="album-grid">'+ph.map(m=>{const u=m.attachment?m.attachment.url:m.url;return '<div class="album-item"><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" data-src="'+esc(u)+'" alt="" loading="lazy" decoding="async" onerror="famMediaError(this)"></a><span>'+esc(m.from||'')+' · '+famTime(m.ts)+'</span>'+famDlBtn(u,'φωτογραφία.jpg','image')+'</div>';}).join('')+'</div>':'<p class="muted small">Καμία φωτογραφία ακόμα. Στείλε μία στο τσατ ή πρόσθεσέ την εδώ!</p>')+'</div>'; }
 function famStepsState(){ const wk=famWeekKey(); const latest={};
   famSharedItems('steps').forEach((x)=>{ if(!x.from||!/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')) return;
     const k=famNormName(x.from).toLocaleLowerCase('el-GR')+'|'+x.date;
@@ -3095,7 +3114,7 @@ function famMemoriesHTML(){ const mem=famMemories(); const y=new Date().getFullY
   if(!mem.length) return '<div class="card"><h3>📸 Αναμνήσεις οικογένειας — σαν σήμερα</h3><p class="muted small">Όταν υπάρξουν φωτογραφίες οικογένειας από την ίδια μέρα προηγούμενων χρόνων, θα εμφανίζονται εδώ αυτόματα. Οι φωτογραφίες από προσωπικά μηνύματα δεν μπαίνουν ποτέ εδώ.</p></div>';
   return '<div class="card"><h3>📸 Σαν σήμερα — αναμνήσεις οικογένειας</h3><div class="album-grid">'+
    mem.map((m)=>{ const u=m.attachment?m.attachment.url:m.url; const yrs=y-new Date(m.ts).getFullYear();
-    return '<div class="album-item"><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="" loading="lazy" decoding="async"></a><span>'+esc(m.from||'')+' · πριν '+(yrs===1?'1 χρόνο':yrs+' χρόνια')+' · '+famTime(m.ts)+'</span>'+famDlBtn(u,'ανάμνηση.jpg','image')+'</div>'; }).join('')+'</div></div>'; }
+    return '<div class="album-item"><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" data-src="'+esc(u)+'" alt="" loading="lazy" decoding="async" onerror="famMediaError(this)"></a><span>'+esc(m.from||'')+' · πριν '+(yrs===1?'1 χρόνο':yrs+' χρόνια')+' · '+famTime(m.ts)+'</span>'+famDlBtn(u,'ανάμνηση.jpg','image')+'</div>'; }).join('')+'</div></div>'; }
 function famChallengeHTML(){ const wk=famWeekKey(); const games=[['memory','🧠 Μνήμη'],['reflex','⚡ Αντίδραση'],['quiz','❓ Κουίζ']];
   const chal=games[parseInt(wk.replace(/-/g,''),10)%3];
   const pts={}; const _seenScore=new Set(); famSharedItems('score').filter(x=>famWeekKey(x.ts)===wk&&(!x.game||x.game===chal[0])).forEach(x=>{ if(_seenScore.has(x.id))return; _seenScore.add(x.id); pts[x.from]=(pts[x.from]||0)+Math.min(Number(x.points)||10,100);});
@@ -3463,34 +3482,40 @@ async function famDownscaleImage(file) {
   } catch (e) { return file; }
 }
 async function famUpload(file) {
+  const safeName = (file.name || 'file').replace(/[^A-Za-z0-9._-]/g, '_').slice(-60) || 'file';
   const hosts = [
-    async () => { // catbox.moe — permanent, 200 MB
+    async () => { // filebin.net — CORS *, direct inline URL (img/video work)
+      const bin = 'tp' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      const url = 'https://filebin.net/' + bin + '/' + encodeURIComponent(safeName);
+      const res = await fetch(url, { method: 'POST', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' } });
+      if (!res.ok) throw new Error('filebin');
+      return url;
+    },
+    async () => { // our Cloudflare Worker proxy -> catbox (no CORS problem)
+      const fd = new FormData(); fd.append('file', file, safeName);
+      const res = await fetch(pushServer() + '/upload', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data || !/^https:\/\//.test(data.url || '')) throw new Error('worker');
+      return data.url;
+    },
+    async () => { // catbox.moe direct
       const fd = new FormData();
       fd.append('reqtype', 'fileupload');
-      fd.append('fileToUpload', file);
+      fd.append('fileToUpload', file, safeName);
       const res = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: fd });
       const text = (await res.text()).trim();
       if (!res.ok || !/^https:\/\//.test(text)) throw new Error('catbox');
       return text;
     },
-    async () => { // tmpfiles.org — CORS *, 100 MB, short retention
-      const fd = new FormData();
-      fd.append('file', file);
+    async () => { // tmpfiles.org — resolve the real direct link from its page
+      const fd = new FormData(); fd.append('file', file, safeName);
       const res = await fetch('https://tmpfiles.org/api/v1/upload', { method: 'POST', body: fd });
       const data = await res.json();
-      const url = data && data.data && data.data.url;
-      if (!res.ok || !url) throw new Error('tmpfiles');
-      return url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
-    },
-    async () => { // litterbox — 72h
-      const fd = new FormData();
-      fd.append('reqtype', 'fileupload');
-      fd.append('time', '72h');
-      fd.append('fileToUpload', file);
-      const res = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', { method: 'POST', body: fd });
-      const text = (await res.text()).trim();
-      if (!res.ok || !/^https:\/\//.test(text)) throw new Error('litterbox');
-      return text;
+      const pageUrl = data && data.data && data.data.url;
+      if (!res.ok || !pageUrl) throw new Error('tmpfiles');
+      const page = await (await fetch(pageUrl)).text();
+      const hit = page.match(/href="(https:\/\/tmpfiles\.org\/dl\/[^"]+)"/);
+      return hit ? hit[1] : pageUrl;
     }
   ];
   let lastErr = null;
@@ -4401,7 +4426,7 @@ VIEWS.settings = () => {
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες iPhone & Android</button></div>' +
     '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
     '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
-    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: ⚖️ ουδέτερη εφαρμογή — ο καθένας διαλέγει τη δική του ομάδα ή καμία, made by George Bourneles.</p>' +
+    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 📷 φωτογραφίες και βίντεο που ανοίγουν και κατεβαίνουν κανονικά, made by George Bourneles.</p>' +
     '<button class="btn big" data-nav-go="about">ℹ️ Σχετικά με την εφαρμογή</button>' +
     '<button class="btn big" data-act="welcome-show" style="margin-top:8px">👋 Ξενάγηση</button></div>';
 };
