@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 52;
+const APP_VERSION = 53;
 const BRAND = 'made by George Bourneles';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -684,9 +684,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 51</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 53</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-     '<p class="small" style="margin:4px 0">⚖️ <strong>Ουδέτερη για όλους</strong> — ο καθένας διαλέγει τη δική του ομάδα — Παναθηναϊκός, Ολυμπιακός, ΑΕΚ, ΠΑΟΚ ή οποιαδήποτε ομάδα στον κόσμο με αναζήτηση, ή καμία και βλέπει μόνο τα δικά της: αγώνες, ειδήσεις, feed και ειδοποιήσεις. Αλλάζει από Ρυθμίσεις → Το προφίλ μου (εκεί ψάχνεις και οποιαδήποτε ομάδα).</p></div>' : '';
+     '<p class="small" style="margin:4px 0">🔐 <strong>Κρυπτογράφηση οικογένειας</strong> — μηνύματα, προσωπικά μηνύματα, σχόλια, κοινά και αρχεία (φωτογραφίες, βίντεο, φωνητικά) κρυπτογραφούνται στο κινητό σου πριν φύγουν. Μόνο η οικογένειά σου με τον ίδιο κωδικό τα διαβάζει. Όλοι πρέπει να ανοίξετε την εφαρμογή για να πάρετε την έκδοση 53. Τα παλιά μηνύματα και αρχεία μένουν όπως ήταν.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
      '<div class="hero-date">' + greeting + (myName() ? ', ' + esc(myName()) : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -2431,6 +2431,80 @@ async function famTopicFor(code) {
   const hex = await sha256('family:' + famNormCode(code));
   return 'tapantaola-' + hex.slice(0, 32);
 }
+/* ---------- v53: end-to-end encryption ----------
+   AES-GCM-256, key derived from the family code (PBKDF2-SHA256, 150k).
+   Wire envelope is minimal: {enc:1,id,ts,iv,ct} — no sender, no type,
+   no text, no attachment URL visible to MQTT/ntfy/push. Files are
+   encrypted byte-for-byte before upload; the host only stores ciphertext
+   named file.bin. Old plaintext messages/files stay readable (compat). */
+const _b64u = (buf) => { const b = new Uint8Array(buf); let t = '';
+  for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+  return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const _unb64u = (t) => { t = String(t || '').replace(/-/g, '+').replace(/_/g, '/');
+  while (t.length % 4) t += '=';
+  const bin = atob(t); const b = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return b; };
+let _famKeyCache = { code: '', promise: null };
+function famKey() {
+  const code = famNormCode(fam().code);
+  if (!code || !crypto.subtle) return Promise.reject(new Error('no-key'));
+  if (_famKeyCache.code !== code) {
+    _famKeyCache = { code, promise: (async () => {
+      const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey(
+        { name: 'PBKDF2', salt: new TextEncoder().encode('ta-panta-ola-family-v53'), iterations: 150000, hash: 'SHA-256' },
+        base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    })() };
+  }
+  return _famKeyCache.promise;
+}
+async function famEncryptObj(obj) {
+  const key = await famKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const aad = new TextEncoder().encode('tpo53:' + obj.id);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad }, key,
+    new TextEncoder().encode(JSON.stringify(obj)));
+  return { enc: 1, id: obj.id, ts: obj.ts || Date.now(), iv: _b64u(iv), ct: _b64u(ct) };
+}
+async function famDecryptObj(env) {
+  const key = await famKey();
+  const aad = new TextEncoder().encode('tpo53:' + env.id);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: _unb64u(env.iv), additionalData: aad }, key, _unb64u(env.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function famEncryptFile(file) {
+  const key = await famKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, await file.arrayBuffer());
+  return { blob: new File([ct], 'file.bin', { type: 'application/octet-stream' }),
+    enc: { iv: _b64u(iv), mime: file.type || 'application/octet-stream' } };
+}
+async function famFetchBytes(url) {
+  try { const r = await fetch(url); if (r.ok) return await r.arrayBuffer(); throw new Error('fetch'); }
+  catch (e) { const r = await fetch(pushServer() + '/media?u=' + encodeURIComponent(url));
+    if (!r.ok) throw new Error('fetch2'); return r.arrayBuffer(); }
+}
+async function famDecryptFileBlob(url, enc, name) {
+  const key = await famKey();
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: _unb64u(enc.iv) }, key, await famFetchBytes(url));
+  return new File([pt], name || 'αρχείο', { type: enc.mime || 'application/octet-stream' });
+}
+const _encBlobCache = new Map(); // url -> blob: URL of decrypted media (this session only)
+async function famEncMediaURL(url, enc, name) {
+  if (_encBlobCache.has(url)) return _encBlobCache.get(url);
+  const file = await famDecryptFileBlob(url, enc, name);
+  const u = URL.createObjectURL(file); _encBlobCache.set(url, u); return u;
+}
+function famHydrateEncMedia() {
+  document.querySelectorAll('[data-enc-media]').forEach((el) => {
+    if (el.dataset.encDone) return; el.dataset.encDone = '1';
+    const url = el.dataset.encMedia, iv = el.dataset.encIv, mime = el.dataset.encMime || '';
+    famEncMediaURL(url, { iv, mime }, 'media').then((u) => {
+      if (el.tagName === 'IMG' || el.tagName === 'VIDEO' || el.tagName === 'AUDIO') { el.src = u; if (el.load) el.load(); }
+      const a = el.closest('a[data-enc-link]'); if (a) { a.href = u; }
+    }).catch(() => { el.outerHTML = '<span class="muted small">🔒 Δεν αποκρυπτογραφήθηκε — έλεγξε ίντερνετ και ίδιο κωδικό οικογένειας.</span>'; });
+  });
+}
 let _announceAt = 0;
 async function famAnnounceProfile(force) {
   const f = fam(); if (!f.code || !f.name) return;
@@ -2637,19 +2711,19 @@ async function famPublishDM(obj) {
   const topic = await famDMTopic(obj.dm);
   const clean = Object.assign({}, obj); delete clean._status;
   if (JSON.stringify(clean).length > 6000) throw new Error('too-big');
+  const wire = await famEncryptObj(clean); // v53: only ciphertext leaves the phone
   const ntfy = (async () => {
-    const res = await famFetchTimeout('https://ntfy.sh/' + topic, { method: 'POST', body: JSON.stringify(clean) }, 5000);
+    const res = await famFetchTimeout('https://ntfy.sh/' + topic, { method: 'POST', body: JSON.stringify(wire) }, 5000);
     if (!res.ok) throw new Error('dm ' + res.status);
     return true;
   })();
   // v46: worker filters by recipient (to) — DM push goes ONLY to that member.
-  const _push = pushNotifyFamily('💬 ' + (obj.from || fam().name),
-    String(obj.text || (obj.attachment ? 'Σου έστειλε συνημμένο' : 'Προσωπικό μήνυμα')).slice(0, 120),
+  const _push = pushNotifyFamily('💬 Προσωπικό μήνυμα', 'Έχεις νέο κρυπτογραφημένο μήνυμα στην οικογένεια.',
     false, obj.id, { to: obj.dm });
-  await famRaceSend([famMqttPublish(clean, topic), ntfy]);
+  await famRaceSend([famMqttPublish(wire, topic), ntfy]);
   _push.catch(() => {});
   // DM alerts topic is per-pair; ASCII header only (Greek headers throw)
-  famFetchTimeout('https://ntfy.sh/' + topic + '-alerts', { method:'POST', headers:{'Title':'DM','Priority':'4','Tags':'speech_balloon'}, body:String(obj.text||'Attachment').slice(0,200) },10000).catch(()=>{});
+  famFetchTimeout('https://ntfy.sh/' + topic + '-alerts', { method:'POST', headers:{'Title':'DM','Priority':'4','Tags':'speech_balloon'}, body:'New encrypted message' },10000).catch(()=>{});
   famMerge([clean]);
 }
 async function famPollDMs() {
@@ -2667,8 +2741,20 @@ async function famPollDMs() {
   }
 }
 const famInviteLink = () => location.origin + location.pathname + '#family=' + fam().code;
+const _decrypting = new Set();
 function famMerge(list) {
   const f = fam();
+  // v53: decrypt envelopes first; old plaintext passes through unchanged.
+  const plain = [];
+  (list || []).forEach((m) => {
+    if (m && m.enc === 1 && m.id && m.ct) {
+      if (f.msgs.some((x) => x.id === m.id) || _decrypting.has(m.id)) return;
+      _decrypting.add(m.id);
+      famDecryptObj(m).then((obj) => { _decrypting.delete(m.id); if (obj && obj.id === m.id) famMerge([obj]); })
+        .catch(() => { _decrypting.delete(m.id); });
+    } else plain.push(m);
+  });
+  list = plain;
   if (f.msgs.some((m) => m.type === 'profile' || m.type === 'profile-request'))
     f.msgs = f.msgs.filter((m) => m.type !== 'profile' && m.type !== 'profile-request');
   const seen = new Set(f.msgs.map((m) => m.id));
@@ -2813,8 +2899,8 @@ async function famAlertPublish(obj) {
     await famEnsureTopic();
     let title = '', body = '', prio = '4', tags = 'speech_balloon';
     if (obj.type === 'sos') { title = 'SOS'; body = 'Χρειάζεται βοήθεια τώρα! Άνοιξε τα Τα Πάντα Όλα.'; prio = '5'; tags = 'rotating_light,sos'; }
-    else if (obj.type === 'chat') { title = 'Family'; body = String(obj.text || 'Σου έστειλε συνημμένο').slice(0, 200); }
-    else if (obj.type === 'comment') { title = 'Comment'; body = String(obj.text || '').slice(0, 200); tags = 'speech_balloon'; }
+    else if (obj.type === 'chat') { title = 'Family'; body = 'New encrypted message'; }
+    else if (obj.type === 'comment') { title = 'Comment'; body = 'New encrypted comment'; tags = 'speech_balloon'; }
     else return;
     await famFetchTimeout('https://ntfy.sh/' + famTopic + '-alerts',
       { method: 'POST', headers: { 'Title': title, 'Priority': prio, 'Tags': tags }, body }, 10000);
@@ -2829,9 +2915,11 @@ async function famPublish(obj) {
   // push starts in parallel, never blocks the send
   let pushPromise = null;
   if (clean.type === 'sos' && !_isRetry) pushPromise = pushNotifyFamily('🆘 SOS από ' + (clean.from || 'οικογένεια'), 'Χρειάζεται βοήθεια τώρα!', true, clean.id);
-  else if (clean.type === 'chat' && !clean.dm && !clean.noPush && !_isRetry) pushPromise = pushNotifyFamily('💬 ' + (clean.from || 'Οικογένεια'), String(clean.text || 'Συνημμένο').slice(0, 120), false, clean.id);
+  else if (clean.type === 'chat' && !clean.dm && !clean.noPush && !_isRetry) pushPromise = pushNotifyFamily('💬 Οικογένεια', 'Έχεις νέο κρυπτογραφημένο μήνυμα.', false, clean.id);
+  else if (clean.type === 'comment' && !_isRetry) pushPromise = pushNotifyFamily('💬 Οικογένεια', 'Νέο κρυπτογραφημένο σχόλιο.', false, clean.id);
   famAlertPublish(clean);
-  await famRaceSend([famMqttPublish(clean), famNtfyPublish(clean)]);
+  const wire = await famEncryptObj(clean); // v53
+  await famRaceSend([famMqttPublish(wire), famNtfyPublish(wire)]);
   famMerge([clean]);
   return pushPromise;
 }
@@ -2928,6 +3016,7 @@ function famDiagHTML() {
     '<p class="muted small">Σύγκρινε αυτά σε όλα τα κινητά: πρέπει να έχουν <strong>τον ίδιο κωδικό</strong> και ο καθένας <strong>το όνομά του</strong>. ' +
     'Για ειδοποιήσεις κλειστής εφαρμογής: εφαρμογή στην αρχική οθόνη + άδεια ειδοποιήσεων. Αν αργούν: κλείσε Focus/Μην ενοχλείτε και αθόρυβο, και στις Ρυθμίσεις iPhone → Ειδοποιήσεις → Τα Πάντα Όλα βάλε Άμεση παράδοση. Πάτα «Δοκίμασε ειδοποίηση σε εμένα», κλείδωσε το κινητό και δες πόσο γρήγορα χτυπάει.</p>' +
     row('📦 Έκδοση εφαρμογής', String(APP_VERSION)) +
+    row('🔐 Κρυπτογράφηση', '✅ μηνύματα, DM, σχόλια, κοινά και αρχεία (AES-GCM)') +
     row('🔑 Κωδικός οικογένειας', esc(f.code || '—')) +
     row('📡 Κανάλι (topic)', esc(famTopic ? famTopic.slice(0, 22) + '…' : '— πάτα Έλεγχος')) +
     row('👤 Το όνομά μου', esc(f.name || '— ΔΕΝ διάλεξες όνομα!')) +
@@ -2985,9 +3074,12 @@ const famSize = (n) => {
   if (n < 1048576) return Math.round(n / 1024) + ' KB';
   return (n / 1048576).toFixed(1).replace('.', ',') + ' MB';
 };
-const famDlBtn = (url, name, kind) => '<button class="btn small-btn fam-dl" data-act="fam-download" data-url="' + esc(url) +
-  '" data-name="' + esc(name || 'αρχείο') + '" data-kind="' + esc(kind || 'file') + '">⬇️ Κατέβασε</button>' +
-  ' <a class="btn small-btn fam-dl" href="' + esc(url) + '" target="_blank" rel="noopener">↗ Άνοιξε</a>';
+const famDlBtn = (url, name, kind, enc) => '<button class="btn small-btn fam-dl" data-act="fam-download" data-url="' + esc(url) +
+  '" data-name="' + esc(name || 'αρχείο') + '" data-kind="' + esc(kind || 'file') + '"' +
+  (enc ? ' data-enc-iv="' + esc(enc.iv) + '" data-enc-mime="' + esc(enc.mime || '') + '"' : '') + '>⬇️ Κατέβασε</button>' +
+  (enc ? ' <button class="btn small-btn fam-dl" data-act="fam-open-enc" data-url="' + esc(url) + '" data-name="' + esc(name || 'αρχείο') +
+    '" data-enc-iv="' + esc(enc.iv) + '" data-enc-mime="' + esc(enc.mime || '') + '">↗ Άνοιξε</button>'
+    : ' <a class="btn small-btn fam-dl" href="' + esc(url) + '" target="_blank" rel="noopener">↗ Άνοιξε</a>');
 /* Old tmpfiles links point to an HTML page, not the file: resolve the
    real direct /dl/<token>/ URL from that page when media fails to load. */
 window.famMediaError = async (el) => {
@@ -3006,28 +3098,40 @@ window.famMediaError = async (el) => {
 };
 function famAttachmentHTML(a) {
   if (!a || !a.url || !/^https:\/\//.test(a.url)) return '';
+  const enc = a.enc && a.enc.iv ? a.enc : null;
+  const cached = enc ? _encBlobCache.get(a.url) : null;
+  const src = cached || (enc ? '' : a.url);
+  const encAttrs = enc && !cached ? ' data-enc-media="' + esc(a.url) + '" data-enc-iv="' + esc(enc.iv) + '" data-enc-mime="' + esc(enc.mime || '') + '"' : '';
+  if (enc && !cached) setTimeout(famHydrateEncMedia, 30);
   if (a.kind === 'image') {
-    return '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' +
-      '<img class="fam-img" src="' + esc(a.url) + '" data-src="' + esc(a.url) + '" alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy" decoding="async" onerror="famMediaError(this)"></a>' +
-      '<div>' + famDlBtn(a.url, a.name || 'φωτογραφία.jpg', 'image') + '</div>';
+    return '<a href="' + esc(src || '#') + '"' + (enc ? ' data-enc-link="1"' : ' target="_blank" rel="noopener"') + '>' +
+      '<img class="fam-img" src="' + esc(src) + '" data-src="' + esc(a.url) + '"' + encAttrs + ' alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy" decoding="async"' + (enc ? '' : ' onerror="famMediaError(this)"') + '></a>' +
+      (enc ? '<div class="muted small">🔒 Κρυπτογραφημένη φωτογραφία</div>' : '') +
+      '<div>' + famDlBtn(a.url, a.name || 'φωτογραφία.jpg', 'image', enc) + '</div>';
   }
-  if (a.kind === 'audio') return '<div class="fam-voice">🎙️<audio src="' + esc(a.url) + '" controls preload="metadata"></audio>' + (a.dur ? '<span class="muted small">' + a.dur + '″</span>' : '') + '</div><div>' + famDlBtn(a.url, a.name || 'φωνητικό.m4a', 'audio') + '</div>';
+  if (a.kind === 'audio') return '<div class="fam-voice">🎙️<audio src="' + esc(src) + '"' + encAttrs + ' controls preload="metadata"></audio>' + (a.dur ? '<span class="muted small">' + a.dur + '″</span>' : '') + '</div><div>' + famDlBtn(a.url, a.name || 'φωνητικό.m4a', 'audio', enc) + '</div>';
   if (a.kind === 'video') {
-    return '<video class="fam-video" src="' + esc(a.url) + '" data-src="' + esc(a.url) + '" controls playsinline preload="metadata" onerror="famMediaError(this)"></video>' +
-      '<div>' + famDlBtn(a.url, a.name || 'βίντεο.mp4', 'video') + '</div>';
+    return '<video class="fam-video" src="' + esc(src) + '" data-src="' + esc(a.url) + '"' + encAttrs + ' controls playsinline preload="metadata"' + (enc ? '' : ' onerror="famMediaError(this)"') + '></video>' +
+      (enc ? '<div class="muted small">🔒 Κρυπτογραφημένο βίντεο</div>' : '') +
+      '<div>' + famDlBtn(a.url, a.name || 'βίντεο.mp4', 'video', enc) + '</div>';
   }
-  return '<a class="fam-file" href="' + esc(a.url) + '" target="_blank" rel="noopener" download>' +
-    '<span class="fam-file-ic">📄</span><span class="grow"><strong>' + esc(a.name || 'Αρχείο') + '</strong>' +
-    '<br><span class="muted small">' + famSize(a.size) + ' · πάτα για κατέβασμα</span></span><span class="chev">›</span></a>' +
-    '<div>' + famDlBtn(a.url, a.name || 'αρχείο', 'file') + '</div>';
+  return '<button class="fam-file" data-act="' + (enc ? 'fam-open-enc' : 'fam-download') + '" data-url="' + esc(a.url) + '" data-name="' + esc(a.name || 'αρχείο') + '" data-kind="file"' +
+    (enc ? ' data-enc-iv="' + esc(enc.iv) + '" data-enc-mime="' + esc(enc.mime || '') + '"' : '') + ' style="width:100%;text-align:left">' +
+    '<span class="fam-file-ic">' + (enc ? '🔒' : '📄') + '</span><span class="grow"><strong>' + esc(a.name || 'Αρχείο') + '</strong>' +
+    '<br><span class="muted small">' + famSize(a.size) + ' · πάτα για άνοιγμα</span></span><span class="chev">›</span></button>' +
+    '<div>' + famDlBtn(a.url, a.name || 'αρχείο', 'file', enc) + '</div>';
 }
-async function famDownload(url, name, kind) {
+async function famDownload(url, name, kind, enc) {
   toast('⬇️ Κατεβαίνει…');
   try {
-    let res;
-    try { res = await fetch(url); if (!res.ok) throw new Error('dl'); }
-    catch (e1) { res = await fetch(pushServer() + '/media?u=' + encodeURIComponent(url)); if (!res.ok) throw new Error('dl2'); }
-    const blob = await res.blob();
+    let blob;
+    if (enc && enc.iv) blob = await famDecryptFileBlob(url, enc, name); // v53
+    else {
+      let res;
+      try { res = await fetch(url); if (!res.ok) throw new Error('dl'); }
+      catch (e1) { res = await fetch(pushServer() + '/media?u=' + encodeURIComponent(url)); if (!res.ok) throw new Error('dl2'); }
+      blob = await res.blob();
+    }
     const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], title: name });
@@ -3040,6 +3144,7 @@ async function famDownload(url, name, kind) {
     toast('✅ Κατέβηκε!');
   } catch (e) {
     if (e && e.name === 'AbortError') return;
+    if (enc && enc.iv) { toast('🔒 Δεν αποκρυπτογραφήθηκε — έλεγξε ίντερνετ και ίδιο κωδικό οικογένειας.'); return; }
     window.open(url, '_blank');
     toast('Άνοιξε το αρχείο — κράτα πατημένο και διάλεξε Αποθήκευση / Share → Save Image.');
   }
@@ -3088,10 +3193,14 @@ function famFamilyBirthdays(){ const f=fam(); const out=[]; const seen=new Set()
   return out.sort((a,b)=>nextBirthday(a).localeCompare(nextBirthday(b))); }
 function famWeekKey(ts){ const d=new Date(ts||Date.now()); const mon=new Date(d); mon.setDate(d.getDate()-((d.getDay()+6)%7)); return dstr(mon); }
 function famAlbumPhotos(){ return fam().msgs.filter(m=>((m.type==='chat'&&!m.dm&&m.attachment&&m.attachment.kind==='image'&&/^https:\/\//.test(m.attachment.url||''))||(m.type==='shared'&&m.kind==='photo'&&/^https:\/\//.test(m.url||'')))).slice().reverse(); }
+function famPhotoEnc(m){ return (m.attachment&&m.attachment.enc)||m.enc||null; }
+function famPhotoHTML(m,label){ const u=m.attachment?m.attachment.url:m.url; const enc=famPhotoEnc(m);
+  const cached=enc?_encBlobCache.get(u):null; if(enc&&!cached) setTimeout(famHydrateEncMedia,30);
+  return '<div class="album-item"><a href="'+esc(cached||(enc?'#':u))+'"'+(enc?' data-enc-link="1"':' target="_blank" rel="noopener"')+'><img src="'+esc(cached||(enc?'':u))+'" data-src="'+esc(u)+'"'+(enc&&!cached?' data-enc-media="'+esc(u)+'" data-enc-iv="'+esc(enc.iv)+'" data-enc-mime="'+esc(enc.mime||'')+'"':'')+' alt="" loading="lazy" decoding="async"'+(enc?'':' onerror="famMediaError(this)"')+'></a><span>'+label+'</span>'+famDlBtn(u,'φωτογραφία.jpg','image',enc)+'</div>'; }
 function famAlbumHTML(){ const ph=famAlbumPhotos();
   return famMemoriesHTML() + '<div class="card"><h3>📸 Οικογενειακό άλμπουμ</h3><p class="muted small">Φωτογραφίες από το τσατ και όσες ανεβάζετε εδώ. Πάτα για μεγάλη προβολή.</p>'+
   '<button class="btn primary big" data-act="fam-album-add">📸 Πρόσθεσε φωτογραφία στο άλμπουμ</button><input type="file" id="famAlbumInput" accept="image/*" class="hidden">'+
-  (ph.length?'<div class="album-grid">'+ph.map(m=>{const u=m.attachment?m.attachment.url:m.url;return '<div class="album-item"><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" data-src="'+esc(u)+'" alt="" loading="lazy" decoding="async" onerror="famMediaError(this)"></a><span>'+esc(m.from||'')+' · '+famTime(m.ts)+'</span>'+famDlBtn(u,'φωτογραφία.jpg','image')+'</div>';}).join('')+'</div>':'<p class="muted small">Καμία φωτογραφία ακόμα. Στείλε μία στο τσατ ή πρόσθεσέ την εδώ!</p>')+'</div>'; }
+  (ph.length?'<div class="album-grid">'+ph.map(m=>famPhotoHTML(m,esc(m.from||'')+' · '+famTime(m.ts))).join('')+'</div>':'<p class="muted small">Καμία φωτογραφία ακόμα. Στείλε μία στο τσατ ή πρόσθεσέ την εδώ!</p>')+'</div>'; }
 function famStepsState(){ const wk=famWeekKey(); const latest={};
   famSharedItems('steps').forEach((x)=>{ if(!x.from||!/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')) return;
     const k=famNormName(x.from).toLocaleLowerCase('el-GR')+'|'+x.date;
@@ -3113,8 +3222,7 @@ function famMemories(){ const now=new Date(); const md=pad(now.getMonth()+1)+'-'
 function famMemoriesHTML(){ const mem=famMemories(); const y=new Date().getFullYear();
   if(!mem.length) return '<div class="card"><h3>📸 Αναμνήσεις οικογένειας — σαν σήμερα</h3><p class="muted small">Όταν υπάρξουν φωτογραφίες οικογένειας από την ίδια μέρα προηγούμενων χρόνων, θα εμφανίζονται εδώ αυτόματα. Οι φωτογραφίες από προσωπικά μηνύματα δεν μπαίνουν ποτέ εδώ.</p></div>';
   return '<div class="card"><h3>📸 Σαν σήμερα — αναμνήσεις οικογένειας</h3><div class="album-grid">'+
-   mem.map((m)=>{ const u=m.attachment?m.attachment.url:m.url; const yrs=y-new Date(m.ts).getFullYear();
-    return '<div class="album-item"><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" data-src="'+esc(u)+'" alt="" loading="lazy" decoding="async" onerror="famMediaError(this)"></a><span>'+esc(m.from||'')+' · πριν '+(yrs===1?'1 χρόνο':yrs+' χρόνια')+' · '+famTime(m.ts)+'</span>'+famDlBtn(u,'ανάμνηση.jpg','image')+'</div>'; }).join('')+'</div></div>'; }
+   mem.map((m)=>famPhotoHTML(m,esc(m.from||'')+' · πριν '+((y-new Date(m.ts).getFullYear())===1?'1 χρόνο':(y-new Date(m.ts).getFullYear())+' χρόνια')+' · '+famTime(m.ts))).join('')+'</div></div>'; }
 function famChallengeHTML(){ const wk=famWeekKey(); const games=[['memory','🧠 Μνήμη'],['reflex','⚡ Αντίδραση'],['quiz','❓ Κουίζ']];
   const chal=games[parseInt(wk.replace(/-/g,''),10)%3];
   const pts={}; const _seenScore=new Set(); famSharedItems('score').filter(x=>famWeekKey(x.ts)===wk&&(!x.game||x.game===chal[0])).forEach(x=>{ if(_seenScore.has(x.id))return; _seenScore.add(x.id); pts[x.from]=(pts[x.from]||0)+Math.min(Number(x.points)||10,100);});
@@ -3360,9 +3468,9 @@ async function famToggleVoice() {
       famRecorder = null; render();
       toast('🎙️ Ανεβαίνει το φωνητικό…');
       try {
-        const url = await famUpload(file);
+        const up = await famUpload(file);
         const vm = { type: 'chat', id: uid(), from: fam().name, text: '', ts: Date.now(),
-          attachment: { url, kind: 'audio', name: 'φωνητικό', size: file.size, dur } };
+          attachment: { url: up.url, enc: up.enc, kind: 'audio', name: 'φωνητικό', size: file.size, dur } };
         if (chatConv !== 'group' && chatConv !== 'list') vm.dm = chatConv;
         await famPublish(vm);
         toast('✅ Το φωνητικό στάλθηκε!');
@@ -3395,7 +3503,7 @@ VIEWS.chat = () => {
         (unread ? '<span class="badge">' + unread + '</span>' : '') + '<span class="chev">›</span></button>';
     };
     return '<div class="chat-head"><span class="grow"><strong style="font-size:20px">💬 Μηνύματα</strong>' +
-      '<br><span class="muted small">Ομάδα οικογένειας ή προσωπικό μήνυμα</span><br><span class="made-by-mini">made by George Bourneles</span></span>' +
+      '<br><span class="muted small">🔐 Κρυπτογραφημένα μηνύματα και αρχεία</span><br><span class="made-by-mini">made by George Bourneles</span></span>' +
       '<button class="btn small-btn" data-act="fam-refresh-members">🔄 Ανανέωση μελών</button>' +
       '<button class="btn small-btn primary" data-act="fam-invite">↗ Πρόσκληση</button>' +
       '<button class="btn small-btn sos-mini" data-act="fam-sos">🆘 SOS</button></div>' +
@@ -3482,7 +3590,10 @@ async function famDownscaleImage(file) {
   } catch (e) { return file; }
 }
 async function famUpload(file) {
-  const safeName = (file.name || 'file').replace(/[^A-Za-z0-9._-]/g, '_').slice(-60) || 'file';
+  // v53: encrypt bytes first — host stores only ciphertext as file.bin
+  const sealed = await famEncryptFile(file);
+  file = sealed.blob;
+  const safeName = 'file.bin';
   const hosts = [
     async () => { // filebin.net — CORS *, direct inline URL (img/video work)
       const bin = 'tp' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -3520,7 +3631,7 @@ async function famUpload(file) {
   ];
   let lastErr = null;
   for (const host of hosts) {
-    try { return await host(); } catch (e) { lastErr = e; }
+    try { return { url: await host(), enc: sealed.enc }; } catch (e) { lastErr = e; }
   }
   throw lastErr || new Error('upload');
 }
@@ -3537,9 +3648,9 @@ async function famSendFile(file) {
   toast('📎 Ανεβαίνει…');
   try {
     const toSend = kind === 'image' ? await famDownscaleImage(file) : file;
-    const url = await famUpload(toSend);
+    const up = await famUpload(toSend);
     const am = { type: 'chat', id: uid(), from: f.name, text: '', ts: Date.now(),
-      attachment: { url, kind, name: file.name || (kind === 'image' ? 'φωτογραφία.jpg' : 'αρχείο'), size: toSend.size } };
+      attachment: { url: up.url, enc: up.enc, kind, name: file.name || (kind === 'image' ? 'φωτογραφία.jpg' : 'αρχείο'), size: toSend.size } };
     if (chatConv !== 'group' && chatConv !== 'list') am.dm = chatConv;
     await famPublish(am);
     toast('✅ Στάλθηκε στην οικογένεια!');
@@ -4426,7 +4537,7 @@ VIEWS.settings = () => {
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες iPhone & Android</button></div>' +
     '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
     '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
-    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 📷 φωτογραφίες και βίντεο που ανοίγουν και κατεβαίνουν κανονικά, made by George Bourneles.</p>' +
+    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 🔐 κρυπτογράφηση μηνυμάτων και αρχείων οικογένειας, made by George Bourneles.</p>' +
     '<button class="btn big" data-nav-go="about">ℹ️ Σχετικά με την εφαρμογή</button>' +
     '<button class="btn big" data-act="welcome-show" style="margin-top:8px">👋 Ξενάγηση</button></div>';
 };
@@ -5125,7 +5236,14 @@ document.addEventListener('click', async (ev) => {
     }
     case 'ig-handle-change': S.settings.igHandle = ''; save(); render(); break;
     case 'fam-send': await famSendChat(); break;
-    case 'fam-download': await famDownload(el.dataset.url, el.dataset.name, el.dataset.kind); break;
+    case 'fam-download': await famDownload(el.dataset.url, el.dataset.name, el.dataset.kind,
+      el.dataset.encIv ? { iv: el.dataset.encIv, mime: el.dataset.encMime || '' } : null); break;
+    case 'fam-open-enc': {
+      try { toast('🔓 Αποκρυπτογραφείται…');
+        const u = await famEncMediaURL(el.dataset.url, { iv: el.dataset.encIv, mime: el.dataset.encMime || '' }, el.dataset.name);
+        window.open(u, '_blank');
+      } catch (e) { toast('🔒 Δεν αποκρυπτογραφήθηκε — έλεγξε ίντερνετ και ίδιο κωδικό οικογένειας.'); }
+      break; }
     case 'chat-open': chatConv = id; showParticipants = false; chatLimit = 30; window._chatConvShown = null; render(); window.scrollTo(0, document.body.scrollHeight); famPollDMs(); break;
     case 'chat-list': chatConv = 'list'; showParticipants = false; window._chatConvShown = null; render(); break;
     case 'chat-participants': showParticipants = true; render(); break;
@@ -5229,7 +5347,7 @@ document.addEventListener('click', async (ev) => {
     case 'fam-event-add': {
       const title = val('famEventTitle'); const date = val('famEventDate'); const time = val('famEventTime');
       if (!title || !date) { toast('Βάλε τι και πότε.'); break; } if(date<todayStr()){ toast('Η ημερομηνία πέρασε — βάλε μελλοντική.'); break; }
-      try { await famPublish({ type: 'shared', kind: 'event', id: uid(), from: fam().name, title, date, time, ts: Date.now() }); pushNotifyFamily('📅 Κοινό ημερολόγιο', title+' · '+fmtDate(date)+(time?' '+time:''), false, 'event-'+date+'-'+title); toast('📅 Μπήκε στο κοινό ημερολόγιο και ειδοποιήθηκε η οικογένεια!'); }
+      try { await famPublish({ type: 'shared', kind: 'event', id: uid(), from: fam().name, title, date, time, ts: Date.now() }); pushNotifyFamily('📅 Κοινό ημερολόγιο', 'Νέο κρυπτογραφημένο γεγονός στο κοινό ημερολόγιο.', false, 'event-'+date); toast('📅 Μπήκε στο κοινό ημερολόγιο και ειδοποιήθηκε η οικογένεια!'); }
       catch (e) { toast('⚠️ Δεν στάλθηκε. Έλεγξε το ίντερνετ.'); }
       break;
     }
@@ -5249,7 +5367,7 @@ document.addEventListener('click', async (ev) => {
       try { await famAnnounceProfile(); toast('🎂 Τα γενέθλιά σου μπήκαν για όλη την οικογένεια!'); } catch(e){ toast('🎂 Αποθηκεύτηκαν· θα σταλούν όταν συνδεθείς.'); }
       render(); break;
     }
-    case 'fam-album-add': { const inp=document.getElementById('famAlbumInput'); if(inp){ inp.onchange=async()=>{ const file=inp.files&&inp.files[0]; if(!file)return; try{ toast('⏳ Ανεβαίνει η φωτογραφία…'); const up=await famUpload(file); await famPublish({type:'shared',kind:'photo',id:uid(),from:fam().name,url:up,ts:Date.now()}); toast('📸 Μπήκε στο οικογενειακό άλμπουμ!'); render(); }catch(e){ toast('⚠️ Δεν ανέβηκε. Έλεγξε το ίντερνετ.'); } }; inp.click(); } break; }
+    case 'fam-album-add': { const inp=document.getElementById('famAlbumInput'); if(inp){ inp.onchange=async()=>{ const file=inp.files&&inp.files[0]; if(!file)return; try{ toast('⏳ Ανεβαίνει η φωτογραφία…'); const up=await famUpload(file); await famPublish({type:'shared',kind:'photo',id:uid(),from:fam().name,url:up.url,enc:up.enc,ts:Date.now()}); toast('📸 Μπήκε στο οικογενειακό άλμπουμ!'); render(); }catch(e){ toast('⚠️ Δεν ανέβηκε. Έλεγξε το ίντερνετ.'); } }; inp.click(); } break; }
     case 'quiz-share': {
       const f=fam(); if(!f.code||!f.name){ toast('Μπες πρώτα στην Οικογένεια.'); go('family'); break; }
       const sc=(feedState().quiz&&feedState().quiz.score)||0; const _qid='quiz-'+famWeekKey()+'-'+famNormName(f.name).toLocaleLowerCase('el-GR'); if(fam().msgs.some((m)=>m.id===_qid)){ toast('Έστειλες ήδη σκορ κουίζ αυτή την εβδομάδα.'); break; }
