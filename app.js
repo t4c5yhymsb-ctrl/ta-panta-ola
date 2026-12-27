@@ -1,7 +1,7 @@
 'use strict';
 /* Τα Πάντα Όλα — standalone PWA. All data lives in localStorage on this device. */
 const LS_KEY = 'ta-panta-ola-state-v1';
-const APP_VERSION = 53;
+const APP_VERSION = 54;
 const BRAND = 'made by George Bourneles';
 const $ = (s, el) => (el || document).querySelector(s);
 const $$ = (s, el) => Array.from((el || document).querySelectorAll(s));
@@ -444,7 +444,8 @@ function trackUsage(r) {
 }
 function go(r, arg) {
   route = r; routeArg = arg || null;
-  trackUsage(r);
+  try { trackUsage(r); } catch (e) {}
+  const _v = $('#view'); if (_v) _v._lastHTML = null; // v54: navigation always re-renders
   const t = TITLES[r] || TITLES.home;
   $('#pageTitle').textContent = t[0]; $('#pageSub').textContent = t[1];
   $('#backBtn').classList.toggle('hidden', ['home','chat','calendar','feed','more'].includes(r));
@@ -459,7 +460,12 @@ function render(animate) {
   const ae = document.activeElement;
   const keep = (ae && ae.id && /INPUT|TEXTAREA/.test(ae.tagName) && v.contains(ae))
     ? { id: ae.id, value: ae.value, start: ae.selectionStart, end: ae.selectionEnd } : null;
-  const _html = fn();
+  let _html;
+  try { _html = fn(); } catch (e) { // v54: a broken section must never trap George
+    _html = '<div class="card"><h3>⚠️ Κάτι κόλλησε σε αυτή την ενότητα</h3>' +
+      '<p class="muted">Πάτα ξανά το κουμπί κάτω ή γύρνα στην Αρχική. Τα δεδομένα σου είναι ασφαλή.</p>' +
+      '<button class="btn primary big" data-nav-go="home">⌂ Αρχική</button></div>';
+  }
   if (v._lastHTML === _html && !keep) return;
   const _sy = window.scrollY || 0;
   const _scrolledUp = ['chat','family'].includes(route) &&
@@ -646,7 +652,7 @@ function priorityCardHTML() {
       relDay(x.next) + ' · ' + fmtDateShort(x.next) + '</span></span><span class="chev">›</span></button>'));
   const nm = nextMatch();
   if (nm && nm.dateEvent === t && myTeam()) {
-    rows.push('<button class="prio-row prio-link" data-nav-go="matches"><span class="prio-ic"> + teamIcon() + </span>' +
+    rows.push('<button class="prio-row prio-link" data-nav-go="matches"><span class="prio-ic">' + teamIcon() + '</span>' +
       '<span class="grow"><strong>Αγώνας ' + esc(myTeam()) + ' σήμερα!</strong><br><span class="muted small">' +
       esc(nm.strHomeTeam) + ' – ' + esc(nm.strAwayTeam) + (nm.strTime ? ' · ' + esc(String(nm.strTime).slice(0, 5)) : '') +
       '</span></span><span class="chev">›</span></button>');
@@ -674,7 +680,7 @@ function backupCardHTML() {
 VIEWS.home = () => {
   const now = new Date();
   const hour = now.getHours();
-  const greeting = hour < 12 ? 'Καλημέρα' : hour < 17 ? 'Καλημέρα' : hour < 22 ? 'Καλησπέρα' : 'Καληνύχτα';
+  const greeting = hour < 12 ? 'Καλημέρα' : hour < 17 ? 'Καλό μεσημέρι' : hour < 22 ? 'Καλησπέρα' : 'Καληνύχτα';
   const nm = nextMatch();
   const menu = HOME_ESSENTIALS.map((r) => [r, SECTIONS[r][0], SECTIONS[r][1], SECTIONS[r][3],
     r === 'lists' ? pendingItems().length : 0])
@@ -684,9 +690,9 @@ VIEWS.home = () => {
     : '<span class="muted">' + esc(matchesState.error || 'Δεν φορτώθηκαν αγώνες ακόμα.') + '</span>' +
       '<div class="actions"><button class="btn small-btn" data-act="matches-refresh">Δοκίμασε ξανά</button></div>';
   const changelog = (S.settings.changelogSeen || 0) < APP_VERSION ?
-    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 53</h3>' +
+    '<div class="card changelog-card"><div class="row"><h3 class="grow">✨ Τι νέο στην έκδοση 54</h3>' +
     '<button class="btn small-btn" data-act="changelog-dismiss" aria-label="Κλείσιμο">✕</button></div>' +
-     '<p class="small" style="margin:4px 0">🔐 <strong>Κρυπτογράφηση οικογένειας</strong> — μηνύματα, προσωπικά μηνύματα, σχόλια, κοινά και αρχεία (φωτογραφίες, βίντεο, φωνητικά) κρυπτογραφούνται στο κινητό σου πριν φύγουν. Μόνο η οικογένειά σου με τον ίδιο κωδικό τα διαβάζει. Όλοι πρέπει να ανοίξετε την εφαρμογή για να πάρετε την έκδοση 53. Τα παλιά μηνύματα και αρχεία μένουν όπως ήταν.</p></div>' : '';
+     '<p class="small" style="margin:4px 0">🛠️ <strong>Διορθώσεις</strong> — η αρχική καθαρίστηκε, το «Για σένα» ανοίγει κανονικά και οι φωτογραφίες/βίντεο της οικογένειας φαίνονται και κατεβαίνουν ξανά (κρυπτογραφημένα όπως πριν). Όλοι κλείστε τελείως την εφαρμογή και ανοίξτε την ξανά για την έκδοση 54.</p></div>' : '';
   return '' + changelog +
   '<div class="card hero">' +
      '<div class="hero-date">' + greeting + (myName() ? ', ' + esc(myName()) : '') + ' · ' + DAYS[now.getDay()] + ' ' + now.getDate() + ' ' + MONTHS_GEN[now.getMonth()] +
@@ -704,7 +710,7 @@ VIEWS.home = () => {
   priorityCardHTML() +
   backupCardHTML() +
   '<button class="weather-strip" data-nav-go="weather"><span class="weather-ic">☀</span><span class="grow">' + weatherSummaryHTML() + '</span><span class="chev">›</span></button>' +
-  ((nm && myTeam()) ? '<button class="card next-match" data-nav-go="matches" style="width:100%;text-align:left"><h3>' + teamIcon() + ' Επόμενος αγώνας ' + esc(myTeam()) + '</h3>' + matchBody + '</button>' : '') +
+  ((nm && myTeam()) ? '<div class="card next-match" data-nav-go="matches" role="button" tabindex="0" style="cursor:pointer"><h3>' + teamIcon() + ' Επόμενος αγώνας ' + esc(myTeam()) + '</h3>' + matchBody + '</div>' : '') +
   (S.savedPhrases.length ? '<div class="card"><h3>💾 Αποθηκευμένες φράσεις</h3>' + S.savedPhrases.slice(-5).reverse().map((x)=>'<p class="small">«'+esc(x)+'»</p>').join('') + '</div>' : '') +
   '<p class="brand-footer">Τα Πάντα Όλα · made by George Bourneles · έκδοση ' + APP_VERSION + '</p>';
 };
@@ -1707,7 +1713,7 @@ function buildFeed() {
       title: pl[1], poll: pl[2], base: 46, reason: 'Πες τη γνώμη σου', kind: 'poll' }));
   }
   if (want('βίντεο')) feedPick(visibleVideos(), only === 'all' ? 2 : visibleVideos().length, daySeed * 17).forEach((v) => add({
-    id: 'video-' + VIDEOS.indexOf(v), cat: 'βίντεο', icon: '▶️', label: 'ΒΙΝΤΕΟ',
+    id: 'video-' + v[0].slice(0,24), cat: 'βίντεο', icon: '▶️', label: 'ΒΙΝΤΕΟ',
     title: v[0], sub: v[1], link: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(v[2]),
     base: 47, reason: 'Highlights για να δεις τώρα', kind: 'video'
   }));
@@ -2480,20 +2486,33 @@ async function famEncryptFile(file) {
     enc: { iv: _b64u(iv), mime: file.type || 'application/octet-stream' } };
 }
 async function famFetchBytes(url) {
-  try { const r = await fetch(url); if (r.ok) return await r.arrayBuffer(); throw new Error('fetch'); }
-  catch (e) { const r = await fetch(pushServer() + '/media?u=' + encodeURIComponent(url));
-    if (!r.ok) throw new Error('fetch2'); return r.arrayBuffer(); }
+  const tries = [url, pushServer() + '/media?u=' + encodeURIComponent(url)];
+  // old tmpfiles page links: resolve direct first via worker proxy page fetch
+  const m = String(url).match(/tmpfiles\.org\/(?:dl\/)?([A-Za-z0-9]+)\/(.+)$/);
+  if (m && !url.includes('/dl/')) tries.unshift(pushServer() + '/media?u=' + encodeURIComponent('https://tmpfiles.org/dl/' + m[1] + '/' + m[2]));
+  let lastErr = null;
+  for (const u of tries) {
+    try {
+      const r = await fetch(u);
+      if (!r.ok) throw new Error('http' + r.status);
+      const ct = (r.headers.get('Content-Type') || '').toLowerCase();
+      const buf = await r.arrayBuffer();
+      if (ct.includes('text/html') || buf.byteLength < 17) throw new Error('not-file');
+      return buf;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('fetch');
 }
 async function famDecryptFileBlob(url, enc, name) {
   const key = await famKey();
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: _unb64u(enc.iv) }, key, await famFetchBytes(url));
   return new File([pt], name || 'αρχείο', { type: enc.mime || 'application/octet-stream' });
 }
-const _encBlobCache = new Map(); // url -> blob: URL of decrypted media (this session only)
+const _encBlobCache = new Map(); const _encFileCache = new Map(); // url -> decrypted blob URL / File (session only)
 async function famEncMediaURL(url, enc, name) {
   if (_encBlobCache.has(url)) return _encBlobCache.get(url);
   const file = await famDecryptFileBlob(url, enc, name);
-  const u = URL.createObjectURL(file); _encBlobCache.set(url, u); return u;
+  const u = URL.createObjectURL(file); _encBlobCache.set(url, u); _encFileCache.set(url, file); return u;
 }
 function famHydrateEncMedia() {
   document.querySelectorAll('[data-enc-media]').forEach((el) => {
@@ -2502,7 +2521,7 @@ function famHydrateEncMedia() {
     famEncMediaURL(url, { iv, mime }, 'media').then((u) => {
       if (el.tagName === 'IMG' || el.tagName === 'VIDEO' || el.tagName === 'AUDIO') { el.src = u; if (el.load) el.load(); }
       const a = el.closest('a[data-enc-link]'); if (a) { a.href = u; }
-    }).catch(() => { el.outerHTML = '<span class="muted small">🔒 Δεν αποκρυπτογραφήθηκε — έλεγξε ίντερνετ και ίδιο κωδικό οικογένειας.</span>'; });
+    }).catch(() => { el.dataset.encDone = ''; el.outerHTML = '<button class="btn small-btn" data-act="fam-media-retry">🔒 Δεν φορτώθηκε — πάτα για ξανά</button>'; });
   });
 }
 let _announceAt = 0;
@@ -3105,13 +3124,13 @@ function famAttachmentHTML(a) {
   if (enc && !cached) setTimeout(famHydrateEncMedia, 30);
   if (a.kind === 'image') {
     return '<a href="' + esc(src || '#') + '"' + (enc ? ' data-enc-link="1"' : ' target="_blank" rel="noopener"') + '>' +
-      '<img class="fam-img" src="' + esc(src) + '" data-src="' + esc(a.url) + '"' + encAttrs + ' alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy" decoding="async"' + (enc ? '' : ' onerror="famMediaError(this)"') + '></a>' +
+      '<img class="fam-img"' + (src ? ' src="' + esc(src) + '"' : '') + ' data-src="' + esc(a.url) + '"' + encAttrs + ' alt="' + esc(a.name || 'φωτογραφία') + '" loading="lazy" decoding="async"' + (enc ? '' : ' onerror="famMediaError(this)"') + '></a>' +
       (enc ? '<div class="muted small">🔒 Κρυπτογραφημένη φωτογραφία</div>' : '') +
       '<div>' + famDlBtn(a.url, a.name || 'φωτογραφία.jpg', 'image', enc) + '</div>';
   }
   if (a.kind === 'audio') return '<div class="fam-voice">🎙️<audio src="' + esc(src) + '"' + encAttrs + ' controls preload="metadata"></audio>' + (a.dur ? '<span class="muted small">' + a.dur + '″</span>' : '') + '</div><div>' + famDlBtn(a.url, a.name || 'φωνητικό.m4a', 'audio', enc) + '</div>';
   if (a.kind === 'video') {
-    return '<video class="fam-video" src="' + esc(src) + '" data-src="' + esc(a.url) + '"' + encAttrs + ' controls playsinline preload="metadata"' + (enc ? '' : ' onerror="famMediaError(this)"') + '></video>' +
+    return '<video class="fam-video"' + (src ? ' src="' + esc(src) + '"' : '') + ' data-src="' + esc(a.url) + '"' + encAttrs + ' controls playsinline preload="metadata"' + (enc ? '' : ' onerror="famMediaError(this)"') + '></video>' +
       (enc ? '<div class="muted small">🔒 Κρυπτογραφημένο βίντεο</div>' : '') +
       '<div>' + famDlBtn(a.url, a.name || 'βίντεο.mp4', 'video', enc) + '</div>';
   }
@@ -3132,11 +3151,13 @@ async function famDownload(url, name, kind, enc) {
       catch (e1) { res = await fetch(pushServer() + '/media?u=' + encodeURIComponent(url)); if (!res.ok) throw new Error('dl2'); }
       blob = await res.blob();
     }
-    const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+    const file = (enc && _encFileCache.get(url)) || new File([blob], name, { type: blob.type || 'application/octet-stream' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: name });
-      toast('✅ Διάλεξε «Αποθήκευση εικόνας/βίντεο» για να μπει στις Φωτογραφίες σου.');
-      return;
+      try {
+        await navigator.share({ files: [file], title: name });
+        toast('✅ Διάλεξε «Αποθήκευση εικόνας/βίντεο» για να μπει στις Φωτογραφίες σου.');
+        return;
+      } catch (se) { if (se && se.name === 'AbortError') return; /* gesture lost after decrypt: fall through to download/open */ }
     }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
@@ -3144,7 +3165,7 @@ async function famDownload(url, name, kind, enc) {
     toast('✅ Κατέβηκε!');
   } catch (e) {
     if (e && e.name === 'AbortError') return;
-    if (enc && enc.iv) { toast('🔒 Δεν αποκρυπτογραφήθηκε — έλεγξε ίντερνετ και ίδιο κωδικό οικογένειας.'); return; }
+    if (enc && enc.iv) { const u = _encBlobCache.get(url); if (u) { window.open(u, '_blank'); toast('Άνοιξε το αρχείο — κράτα πατημένο και διάλεξε Αποθήκευση.'); } else toast('🔒 Δεν κατέβηκε — έλεγξε ίντερνετ, ίδιο κωδικό οικογένειας και ξαναδοκίμασε.'); return; }
     window.open(url, '_blank');
     toast('Άνοιξε το αρχείο — κράτα πατημένο και διάλεξε Αποθήκευση / Share → Save Image.');
   }
@@ -3594,29 +3615,33 @@ async function famUpload(file) {
   const sealed = await famEncryptFile(file);
   file = sealed.blob;
   const safeName = 'file.bin';
+  const verify = async (url) => { // v54: never accept a host URL that does not serve the exact bytes
+    const buf = await famFetchBytes(url);
+    if (buf.byteLength !== file.size) throw new Error('verify-size');
+    return url;
+  };
   const hosts = [
-    async () => { // filebin.net — CORS *, direct inline URL (img/video work)
-      const bin = 'tp' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-      const url = 'https://filebin.net/' + bin + '/' + encodeURIComponent(safeName);
-      const res = await fetch(url, { method: 'POST', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' } });
-      if (!res.ok) throw new Error('filebin');
-      return url;
-    },
-    async () => { // our Cloudflare Worker proxy -> catbox (no CORS problem)
+    async () => { // our Cloudflare Worker proxy -> catbox/litterbox (direct file URL)
       const fd = new FormData(); fd.append('file', file, safeName);
       const res = await fetch(pushServer() + '/upload', { method: 'POST', body: fd });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data || !/^https:\/\//.test(data.url || '')) throw new Error('worker');
-      return data.url;
+      return verify(data.url);
     },
-    async () => { // catbox.moe direct
-      const fd = new FormData();
-      fd.append('reqtype', 'fileupload');
-      fd.append('fileToUpload', file, safeName);
-      const res = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: fd });
+    async () => { // 0x0.st — direct URL
+      const fd = new FormData(); fd.append('file', file, safeName);
+      const res = await fetch('https://0x0.st', { method: 'POST', body: fd });
       const text = (await res.text()).trim();
-      if (!res.ok || !/^https:\/\//.test(text)) throw new Error('catbox');
-      return text;
+      if (!res.ok || !/^https:\/\//.test(text)) throw new Error('0x0');
+      return verify(text.split(/\s/)[0]);
+    },
+    async () => { // uguu.se — direct URL
+      const fd = new FormData(); fd.append('files[]', file, safeName);
+      const res = await fetch('https://uguu.se/upload.php', { method: 'POST', body: fd });
+      const data = await res.json().catch(() => null);
+      const u = data && data.files && data.files[0] && data.files[0].url;
+      if (!res.ok || !u) throw new Error('uguu');
+      return verify(u);
     },
     async () => { // tmpfiles.org — resolve the real direct link from its page
       const fd = new FormData(); fd.append('file', file, safeName);
@@ -3626,7 +3651,15 @@ async function famUpload(file) {
       if (!res.ok || !pageUrl) throw new Error('tmpfiles');
       const page = await (await fetch(pageUrl)).text();
       const hit = page.match(/href="(https:\/\/tmpfiles\.org\/dl\/[^"]+)"/);
-      return hit ? hit[1] : pageUrl;
+      if (!hit) throw new Error('tmpfiles-direct');
+      return verify(hit[1]);
+    },
+    async () => { // filebin.net last — only if GET serves the exact bytes
+      const bin = 'tp' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      const url = 'https://filebin.net/' + bin + '/' + encodeURIComponent(safeName);
+      const res = await fetch(url, { method: 'POST', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' } });
+      if (!res.ok) throw new Error('filebin');
+      return verify(url);
     }
   ];
   let lastErr = null;
@@ -4537,7 +4570,7 @@ VIEWS.settings = () => {
     '<div class="card"><h3>Εγκατάσταση</h3><button class="btn big" data-nav-go="install">Οδηγίες iPhone & Android</button></div>' +
     '<div class="card about-card"><img src="icon.svg" alt="" class="about-icon">' +
     '<h3>Τα Πάντα Όλα</h3><p class="about-brand">' + BRAND + '</p>' +
-    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 🔐 κρυπτογράφηση μηνυμάτων και αρχείων οικογένειας, made by George Bourneles.</p>' +
+    '<p class="muted small">Έκδοση ' + APP_VERSION + ' · Τι νέο: 🛠️ διορθώσεις αρχικής, «Για σένα» και φωτογραφιών/βίντεο οικογένειας, made by George Bourneles.</p>' +
     '<button class="btn big" data-nav-go="about">ℹ️ Σχετικά με την εφαρμογή</button>' +
     '<button class="btn big" data-act="welcome-show" style="margin-top:8px">👋 Ξενάγηση</button></div>';
 };
@@ -5236,6 +5269,7 @@ document.addEventListener('click', async (ev) => {
     }
     case 'ig-handle-change': S.settings.igHandle = ''; save(); render(); break;
     case 'fam-send': await famSendChat(); break;
+    case 'fam-media-retry': render(); setTimeout(famHydrateEncMedia, 50); break;
     case 'fam-download': await famDownload(el.dataset.url, el.dataset.name, el.dataset.kind,
       el.dataset.encIv ? { iv: el.dataset.encIv, mime: el.dataset.encMime || '' } : null); break;
     case 'fam-open-enc': {
@@ -5866,7 +5900,8 @@ function startApp() {
   setInterval(() => { if(!document.hidden && ['home','matches','briefing'].includes(route)) fetchMatches(true); }, 60000);
   setInterval(dueCheck, 30 * 60000);
 }
-$$('#tabbar button').forEach((b) => b.onclick = () => go(b.dataset.nav));
+$$('#tabbar button').forEach((b) => b.addEventListener('click', () => go(b.dataset.nav)));
+document.addEventListener('click', (ev) => { const t = ev.target.closest && ev.target.closest('#tabbar [data-nav]'); if (t) go(t.dataset.nav); });
 $('#backBtn').onclick = () => go(['reminder','journal','money','search','weather','news','instagram','family','chat'].includes(route) ? 'home' : 'more');
 $('#searchBtn').onclick = () => go('search');
 

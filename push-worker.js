@@ -72,7 +72,7 @@ export default {
     if (path === '/media' && req.method === 'GET') {
       const u = new URL(req.url).searchParams.get('u') || '';
       let target; try { target = new URL(u); } catch(e) { return new Response('bad', { status:400, headers: cors }); }
-      const okHosts = ['files.catbox.moe','litterbox.catbox.moe','tmpfiles.org','filebin.net','storage.filebin.net'];
+      const okHosts = ['files.catbox.moe','litterbox.catbox.moe','tmpfiles.org','filebin.net','storage.filebin.net','0x0.st','uguu.se','a.uguu.se','d.uguu.se'];
       if (!okHosts.includes(target.hostname)) return new Response('host not allowed', { status:403, headers: cors });
       const r = await fetch(target.toString(), { headers: { 'User-Agent':'TaPantaOla/1.0' } });
       const h = new Headers(cors);
