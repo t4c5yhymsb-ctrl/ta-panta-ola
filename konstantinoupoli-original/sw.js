@@ -1,5 +1,5 @@
 // Offline cache για την έκδοση Safari. Αύξησε το version σε κάθε δημοσίευση.
-const CACHE = "konstantinoupoli-original-v3";
+const CACHE = "konstantinoupoli-original-v4";
 const ASSETS = ["./", "./index.html", "./local-backend.js", "./manifest.webmanifest", "./icon.svg",
   "./assets/index-6kpts1dy.js", "./assets/index-ngwzb8z9.css"];
 self.addEventListener("install", (e) => {
