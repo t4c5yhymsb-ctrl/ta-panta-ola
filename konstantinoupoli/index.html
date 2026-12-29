@@ -1,97 +1,200 @@
 <!DOCTYPE html><html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Κωνσταντινούπολη 1-4 Ιανουαρίου</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f2347">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Κων/πολη"><link rel="apple-touch-icon" href="icon.svg">
-<style>*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#eef2f7;color:#17233b;padding-bottom:110px}
-.hero{position:relative;height:300px;background:url('https://www.geografikoi.gr/wp-content/uploads/2026/01/sultanahmet-1024x649.jpg') center/cover}
-.hero:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 35%,rgba(10,25,55,.88))}
-.hero div{position:absolute;z-index:2;left:22px;right:22px;bottom:24px;color:#fff}
-.hero h1{margin:0;font-size:42px;letter-spacing:-.5px}.hero p{margin:6px 0 0;font-size:19px;opacity:.92}
-main{padding:18px;max-width:760px;margin:auto}
-.card{background:#fff;border-radius:24px;padding:20px;margin:14px 0;box-shadow:0 8px 28px rgba(20,40,80,.10);border:1px solid #e3eaf4}
-.progress{height:14px;background:#e6edf7;border-radius:99px;overflow:hidden;margin:12px 0}.progress i{display:block;height:100%;background:linear-gradient(90deg,#1e78dc,#1a9e4b);border-radius:99px}
-.menu{display:flex;gap:16px;align-items:center;width:100%;text-align:left;padding:20px;margin:14px 0;border:1px solid #e3eaf4;border-radius:24px;background:#fff;box-shadow:0 8px 28px rgba(20,40,80,.10);cursor:pointer;color:#17233b}
-.menu .ic{font-size:34px;width:62px;height:62px;border-radius:18px;background:#eef4ff;display:flex;align-items:center;justify-content:center;flex:none}
+<title>Κωνσταντινούπολη 1–4 Ιανουαρίου</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f2347">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Κων/πολη"><link rel="apple-touch-icon" href="icon.svg">
+<style>
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f3f5f8;color:#1b1f2a;padding-bottom:120px}
+.hero{position:relative;height:300px;background:url('https://www.geografikoi.gr/wp-content/uploads/2026/01/sultanahmet-1024x649.jpg') center/cover;display:flex;align-items:flex-end}
+.hero:after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.8),rgba(0,0,0,.2) 55%,transparent)}
+.hero-in{position:relative;z-index:2;padding:26px 22px;color:#fff;width:100%;max-width:800px;margin:auto}
+.hero .kicker{font-size:14px;font-weight:800;letter-spacing:2px;text-transform:uppercase;opacity:.9}
+.hero h1{margin:4px 0;font-size:30px;white-space:nowrap;letter-spacing:-1px;line-height:1.05}
+.hero p{margin:0;font-size:19px;opacity:.94}
+.hchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.hchip{background:rgba(255,255,255,.18);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.35);color:#fff;font-weight:700;font-size:15px;padding:9px 13px;border-radius:99px}
+main{padding:18px;max-width:800px;margin:auto}
+.card{background:#fff;border-radius:24px;padding:20px;margin:14px 0;box-shadow:0 8px 28px rgba(20,40,80,.09);border:1px solid #e3eaf4}
+.prog-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.prog-head b{font-size:21px}.prog-head span{font-size:26px;font-weight:900;color:#13294f}
+.progress{height:14px;background:#e6edf7;border-radius:99px;overflow:hidden;margin:12px 0 4px}
+.progress i{display:block;height:100%;background:linear-gradient(90deg,#1e78dc,#1a9e4b);border-radius:99px;transition:width .4s}
+.menu{display:flex;gap:16px;align-items:center;width:100%;text-align:left;padding:20px;margin:14px 0;border:1px solid #e3eaf4;border-radius:24px;background:#fff;box-shadow:0 8px 28px rgba(20,40,80,.09);cursor:pointer;color:#17233b;font-family:inherit}
+.menu:active{transform:scale(.99)}
+.menu .ic{font-size:32px;width:62px;height:62px;border-radius:18px;display:flex;align-items:center;justify-content:center;flex:none}
 .menu b{font-size:24px;display:block}.menu small{font-size:16px;color:#61708c;display:block;margin-top:4px;line-height:1.35}
-.chips{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.chip{border:0;color:#fff;font-weight:800;font-size:17px;padding:14px 16px;border-radius:16px;cursor:pointer;box-shadow:0 6px 18px rgba(20,40,80,.18)}
+.menu .cnt{margin-left:auto;background:#13294f;color:#fff;font-weight:900;font-size:16px;min-width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;padding:0 10px;flex:none}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.chip{border:0;color:#fff;font-weight:800;font-size:17px;padding:14px 16px;border-radius:16px;cursor:pointer;box-shadow:0 6px 18px rgba(20,40,80,.18);font-family:inherit}
+.chip small{opacity:.85;font-weight:700}
 .num{display:inline-flex;width:46px;height:46px;border-radius:50%;color:#fff;font-weight:900;align-items:center;justify-content:center;font-size:19px;cursor:pointer;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.25);flex:none}
-.row{display:flex;gap:14px;align-items:flex-start}.row h3{margin:2px 0 6px;font-size:23px}.time{color:#61708c;font-weight:800;font-size:16px}
-.desc{font-size:17px;line-height:1.45;color:#33415e}
-button.act,label.act{padding:13px 17px;border:0;border-radius:14px;background:#13294f;color:#fff;font-size:16px;font-weight:800;margin:8px 6px 0 0;cursor:pointer;display:inline-block}
-button.ghost,label.ghost{background:#e8eef7;color:#17233b}button.done{background:#1a9e4b}
-input,textarea,select{width:100%;padding:14px;border:1.5px solid #cbd6e6;border-radius:14px;font-size:17px;margin:6px 0;background:#fff}
+.row{display:flex;gap:14px;align-items:flex-start}.row h3{margin:2px 0 6px;font-size:23px;line-height:1.2}
+.time{color:#61708c;font-weight:800;font-size:16px}
+.desc{font-size:17px;line-height:1.5;color:#33415e}
+.tip{background:#fff7e8;border:1px solid #f3dfae;border-radius:14px;padding:12px 14px;font-size:16px;line-height:1.45;margin-top:10px}
+button.act,label.act,a.act{padding:13px 17px;border:0;border-radius:14px;background:#13294f;color:#fff;font-size:16px;font-weight:800;margin:8px 6px 0 0;cursor:pointer;display:inline-block;font-family:inherit;text-decoration:none}
+button.ghost,label.ghost{background:#e8eef7;color:#17233b}button.done{background:#1a9e4b}button.danger{background:#fdecec;color:#b3261e}
+input,textarea,select{width:100%;padding:14px;border:1.5px solid #cbd6e6;border-radius:14px;font-size:17px;margin:6px 0;background:#fff;font-family:inherit}
 #map{position:relative;height:64vh;border-radius:24px;overflow:hidden;background:#bfe3f5;touch-action:none;box-shadow:0 8px 28px rgba(20,40,80,.15)}
 #map img.tile{position:absolute;width:256px;height:256px;pointer-events:none}.pin{position:absolute;transform:translate(-50%,-50%);z-index:5}
-#sheet{position:fixed;inset:auto 0 0 0;background:#fff;border-radius:28px 28px 0 0;padding:24px;box-shadow:0 -8px 40px rgba(0,0,0,.25);z-index:50;max-height:84vh;overflow:auto;display:none}
+#sheet{position:fixed;inset:auto 0 0 0;background:#fff;border-radius:28px 28px 0 0;padding:24px;box-shadow:0 -8px 40px rgba(0,0,0,.25);z-index:50;max-height:86vh;overflow:auto;display:none;max-width:800px;margin:auto}
 .photos{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.photos img{width:112px;height:112px;object-fit:cover;border-radius:16px}
-footer{text-align:center;padding:34px 10px 10px;font-size:34px;font-weight:900;color:#13294f;letter-spacing:-.5px}
-.ver{text-align:center;color:#8a97ad;font-size:13px;font-weight:600;margin-top:6px}
-h2{font-size:32px;margin:18px 0 8px}</style></head><body>
-<div class="hero"><div><h1>Κωνσταντινούπολη</h1><p>1–4 Ιανουαρίου 2027 • οικογενειακό ταξίδι</p></div></div>
+.checkrow{display:flex;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid #edf1f7;font-size:18px}
+.checkrow input{width:28px;height:28px;flex:none;margin:0}.checkrow .done-txt{text-decoration:line-through;color:#8a97ad}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mini{border:1px solid #e3eaf4;border-radius:20px;background:#fff;padding:18px;text-align:left;cursor:pointer;font-family:inherit;color:#17233b;box-shadow:0 8px 28px rgba(20,40,80,.07)}
+.mini .ic{font-size:28px}.mini b{display:block;font-size:19px;margin-top:6px}.mini small{color:#61708c;font-size:14px}
+footer{text-align:center;margin-top:56px;border-top:2px solid #d7dfea;padding:24px 10px 8px;color:#1b1f2a}footer .mb{font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:.35em;color:#c9920a}footer .gb{font-size:34px;font-weight:800;letter-spacing:-.5px;line-height:1.1;margin-top:4px}footer .sub{color:#5c6270;font-weight:600;margin-top:8px}
+.ver{text-align:center;color:#8a97ad;font-size:13px;font-weight:600;margin-top:8px}
+h2{font-size:32px;margin:18px 0 8px}h3.sec{font-size:22px;margin:22px 0 4px}
+.muted{color:#61708c;font-size:16px;line-height:1.45}
+.sos{background:#d92b3a;color:#fff;border-radius:24px;padding:22px;margin:14px 0}
+.sos a{color:#fff;font-weight:900;font-size:22px}
+</style></head><body>
+<header class="hero"><div class="hero-in">
+<h1>Κωνσταντινούπολη</h1>
+<p><b>1 – 4 Ιανουαρίου 2027 · οικογενειακό ταξίδι</b></p>
+<div class="hchips">
+<span class="hchip" style="background:#fff;color:#000">✈ ΠΑΡ 1/1 · 07:00 από Αθήνα</span>
+<span class="hchip" style="background:#fff;color:#000">✈ ΔΕΥ 4/1 · 10:30 επιστροφή</span>
+<span class="hchip" style="background:rgba(0,0,0,.45)">Ξενοδοχείο δίπλα στην Αγία Σοφία</span>
+</div></div></header>
 <main id="app"></main>
-<footer>Made by George Bourneles<div class="ver">έκδοση 2</div></footer>
+<footer><div class="mb">Made by</div><div class="gb">George Bourneles</div><div class="sub">Κωνσταντινούπολη · 1 – 4 Ιανουαρίου 2027</div><div class="ver">έκδοση 3</div></footer>
 <div id="sheet"></div>
 <script>
-const VERSION=2, WORKER='https://ta-panta-ola-push.55jt89wjj4.workers.dev';
-const SEED=[[1, "11:00", "Ξενοδοχείο", 41.0086, 28.9802, "Άφιξη, αφήνετε βαλίτσες δίπλα στην Αγία Σοφία.", ""], [1, "12:00", "Πύργος Γαλατά", 41.0257, 28.9744, "Παλιός πύργος με θέα όλη την πόλη.", "Ανέβα νωρίς, ουρά."], [1, "13:00", "Ιστικλάλ", 41.0335, 28.977, "Κεντρικός πεζόδρομος με μαγαζιά και κόσμο.", "Κόκκινο τραμ."], [1, "14:30", "Πλατεία Ταξίμ", 41.0369, 28.985, "Η πιο γνωστή πλατεία, Μνημείο Δημοκρατίας.", ""], [1, "15:30", "Ντολμά Μπαχτσέ (απ' έξω)", 41.0392, 29.0007, "Πολυτελές παλάτι δίπλα στη θάλασσα.", "Φωτό στην πύλη."], [1, "16:30", "Ορτάκιοϊ", 41.055, 29.027, "Γειτονιά κάτω από τη γέφυρα του Βοσπόρου.", "Γεμιστή πατάτα."], [1, "17:30", "Καραβάκι Βόσπορο", 41.0165, 28.973, "Βόλτα θάλασσα ανάμεσα Ευρώπη και Ασία.", "Από Εμίνονου."], [1, "20:00", "Βράδυ Καράκιοϊ / Μπεσίκτας", 41.024, 28.977, "Εμπορικοί δρόμοι με κόσμο, καφέ και φαγητό.", ""], [2, "09:00", "Τοπ Καπί", 41.0115, 28.9819, "Παλάτι των σουλτάνων, θησαυρός, θέα Βόσπορο.", "Πήγαινε 09:00."], [2, "11:00", "Αγία Σοφία", 41.0086, 28.9802, "Μεγάλη βυζαντινή εκκλησία, τώρα τζαμί, μπαίνεις εξώστη.", "Περίπου 25-30€, κάλυψη ώμων/γονάτων."], [2, "12:15", "Μπλε Τζαμί", 41.0054, 28.9768, "Μεγάλο τζαμί με μπλε πλακάκια.", "Δωρεάν, βγάζεις παπούτσια."], [2, "13:00", "Βασιλική Κινστέρνα", 41.0084, 28.9779, "Υπόγεια βυζαντινή δεξαμενή, κεφαλές Μέδουσας.", ""], [2, "14:00", "Ιππόδρομος", 41.006, 28.975, "Πλατεία με αρχαίους οβελίσκους.", ""], [2, "14:30", "Μικρή Αγία Σοφία", 41.0028, 28.972, "Μικρή ήσυχη βυζαντινή εκκλησία.", "Προαιρετικά."], [2, "15:00", "Αρχαιολογικό Μουσείο", 41.0118, 28.981, "Αρχαία αγάλματα και σαρκοφάγοι.", "Προαιρετικά."], [2, "15:45", "Καπαλί Τσαρσί (Μεγάλο Παζάρι)", 41.0107, 28.968, "Τεράστια σκεπαστή αγορά 4.000 μαγαζιά.", "Βόλτα, όχι ψώνια εδώ."], [2, "16:30", "Fake: Μαχμούτ Πασά", 41.013, 28.97, "Δρόμος με fake ρούχα και παπούτσια.", "Μιάμιση ώρα σύνολο, στόχος 250€, 10 διαφορετικά, παζάρι, first quality."], [2, "17:00", "Fake: Μερτζάν", 41.012, 28.966, "Σοκάκια γύρω από Μεγάλο Παζάρι, καλύτερες τιμές.", "Μην δείχνεις όλα τα λεφτά."], [2, "17:30", "Fake: Λαλελί", 41.008, 28.955, "Χονδρική, streetwear τύπου Off-White.", "3-5 κομμάτια = τιμή χονδρικής."], [2, "18:15", "Παζάρι Μπαχαρικών", 41.0165, 28.9705, "Μπαχαρικά, τσάγια, λουκούμια.", "Αγόραζε έξω φθηνότερα."], [2, "19:00", "Σουλεϊμανιγιέ", 41.016, 28.964, "Μεγάλο τζαμί σε λόφο με θέα Κεράτιο.", ""], [3, "09:30", "Πατριαρχείο Φανάρι", 41.0297, 28.9519, "Έδρα Οικουμενικού Πατριάρχη, Λειτουργία Αγίου Γεωργίου, ελληνική συνοικία.", "Έλεγχος ασφαλείας στην είσοδο."], [3, "12:00", "Καντίκιοϊ", 41.99, 29.027, "Ασιατική πλευρά, αγορά και φαγητό.", "Φέρι από Εμίνονου."], [3, "14:00", "Ουσκουντάρ Κουζγκουντζούκ", 41.034, 29.03, "Πολύχρωμα ξύλινα σπίτια, καφέ.", ""], [3, "16:00", "Μπαλάτ", 41.029, 28.946, "Πολύχρωμα σπίτια, σκάλες, καφέ.", ""], [3, "17:00", "Μονή Χώρας", 41.0312, 28.939, "Βυζαντινά ψηφιδωτά, τα καλύτερα.", ""], [3, "18:00", "Πιέρ Λοτί", 41.053, 28.933, "Λόφος με καφέ και θέα Κεράτιο.", "Τελεφερίκ."], [4, "07:00", "Αναχώρηση ξενοδοχείο", 41.0086, 28.9802, "Πτήση 10:30.", "Φεύγετε 07:00."]].map((p,i)=>({id:'s'+i,day:p[0],time:p[1],name:p[2],lat:p[3],lon:p[4],desc:p[5],tip:p[6]}));
-const DAYS={1:['Παρασκευή 1/1','#d92b3a'],2:['Σάββατο 2/1','#1e78dc'],3:['Κυριακή 3/1','#f08214'],4:['Δευτέρα 4/1','#7a3fd1']};
-let S=JSON.parse(localStorage.getItem('konst1')||'null')||{name:'',places:SEED,checks:{},notes:{},photos:{}};
-const save=()=>localStorage.setItem('konst1',JSON.stringify(S));
-const app=document.getElementById('app'), sheet=document.getElementById('sheet');
-const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function numOf(p){return S.places.indexOf(p)+1}
-function home(){sheet.style.display='none';
- const done=S.places.filter(p=>(S.checks[p.id]||[]).includes(S.name)).length;
- const pct=S.places.length?Math.round(done/S.places.length*100):0;
- app.innerHTML=`<div class="card"><b style="font-size:22px">Πρόοδος ταξιδιού ${done}/${S.places.length}</b><div class="progress"><i style="width:${pct}%"></i></div>
- <label style="font-weight:700">Το όνομά σου</label><input id="nm" value="${esc(S.name)}" placeholder="π.χ. George"><button class="act" onclick="S.name=document.getElementById('nm').value.trim();save();home()">Αποθήκευση</button></div>
- <button class="menu" onclick="mapView()"><span class="ic">🗺️</span><span><b>Χάρτης</b><small>Αριθμημένες καρφίτσες με χρώμα ανά ημέρα. Πάτα αριθμό για όνομα, ξανά για πληροφορίες και φωτό.</small></span></button>
- <div class="card"><b style="font-size:24px">Πρόγραμμα ανά ημέρα</b><div class="chips">${[1,2,3,4].map(d=>`<button class="chip" style="background:${DAYS[d][1]}" onclick="dayView(${d})">${DAYS[d][0]}</button>`).join('')}</div><small style="color:#61708c;font-size:16px">Πάτα ημέρα και δες όλο το πρόγραμμα με ώρες στη σειρά.</small></div>
- <button class="menu" onclick="photosView()"><span class="ic">📷</span><span><b>Φωτογραφίες</b><small>Όλες οι φωτογραφίες ανά μέρος.</small></span></button>
- <button class="menu" onclick="extraView()"><span class="ic">🌤️</span><span><b>Καιρός & φράσεις</b><small>Καιρός 1–4/1 και τουρκικές φράσεις για δρόμο και παζάρι.</small></span></button>
- <button class="menu" onclick="installView()"><span class="ic">📱</span><span><b>Εγκατάσταση & οικογένεια</b><small>Βάλε την στην αρχική οθόνη και στείλε το link στους δικούς σου.</small></span></button>`}
-function dayView(d){app.innerHTML=`<button class="act ghost" onclick="home()">← Αρχική</button><h2>${DAYS[d][0]}</h2>`+
- S.places.filter(p=>p.day==d).map(p=>card(p)).join('')+
- `<div class="card"><h3>Προσθήκη σημείου</h3><input id="an" placeholder="Όνομα"><input id="at" placeholder="Ώρα π.χ. 18:00"><textarea id="ad" placeholder="Περιγραφή"></textarea><button class="act" onclick="addPlace(${d})">Προσθήκη</button></div>`}
-function card(p){const mine=(S.checks[p.id]||[]).includes(S.name);
- return `<div class="card"><div class="row"><span class="num" style="background:${DAYS[p.day][1]}" onclick="pinTap('${p.id}')">${numOf(p)}</span><div style="flex:1"><span class="time">${esc(p.time)}</span><h3>${esc(p.name)}</h3><div class="desc">${esc(p.desc)}</div>
+const VERSION=3;
+const DAYS={1:['Παρασκευή 1/1','#d92b2b','Γαλατάς & άλλη πλευρά'],2:['Σάββατο 2/1','#1456c8','Σουλταναχμέτ & παζάρια'],3:['Κυριακή 3/1','#e86a00','Φανάρι & ασιατική πλευρά'],4:['Δευτέρα 4/1','#5b5bd6','Αναχώρηση']};
+const SEED=[
+[1,"11:00","Γέφυρα + Πύργος Γαλατά",41.0256,28.97416,"Πρώτη μέρα στην άλλη πλευρά: από το ξενοδοχείο στη Σουλταναχμέτ περνάμε τη Γέφυρα του Γαλατά από το Εμίνονου στο Κάρακοϊ, με θέα στον Βόσπορο, και ανεβαίνουμε στον γενοβέζικο Πύργο του Γαλατά (14ος αιώνας) για πανοραμική θέα σε όλη την πόλη και τον Κεράτιο.","Εισιτήριο πύργου γύρω στα 30€. Μπορεί να έχει ουρά — αν είναι μεγάλη, βόλτα γύρω του και καφέ."],
+[1,"12:30","Ιστικλάλ",41.03378,28.97795,"Ο μεγάλος πεζόδρομος σχεδόν 2 χιλιομέτρων, από τον Γαλατά μέχρι την Ταξίμ: μαγαζιά, καφέ, ζαχαροπλαστεία, ιστορικά κτίρια και εκκλησίες. Τον διασχίζει το μικρό κόκκινο τραμ.","Φαγητό ή γλυκό κάπου εδώ στη διαδρομή. Αν κουράστηκες, πάρε το κόκκινο τραμ για ένα κομμάτι."],
+[1,"14:00","Πλατεία Ταξίμ",41.03699,28.9851,"Η πιο γνωστή και πολυσύχναστη πλατεία της πόλης, με το Μνημείο της Δημοκρατίας και το τζαμί Ταξίμ δίπλα. Σημείο συνάντησης και αφετηρία της Ιστικλάλ.","Πολύς κόσμος και κίνηση — κράτα την τσάντα μπροστά σου."],
+[1,"15:00","Ντολμά Μπαχτσέ — απ' έξω",41.03912,29.00042,"Το πολυτελές παλάτι του 19ου αιώνα δίπλα στη θάλασσα, που αντικατέστησε το Τοπ Καπί — εκεί έζησε και πέθανε ο Ατατούρκ. Το βλέπουμε απ' έξω, με την εμβληματική πύλη του. Από την Ταξίμ με τελεφερίκ μέχρι το Καμπατάς και λίγα λεπτά περπάτημα.","Μέσα το εισιτήριο είναι γύρω στα 45-50€ — γι' αυτό μόνο απ' έξω."],
+[1,"16:00","Ορτάκιοϊ",41.0475,29.02566,"Γειτονιά δίπλα στη γέφυρα του Βοσπόρου, με το τζαμί πάνω στο νερό και γεμιστή πατάτα (kumpir). Από το Ντολμά Μπαχτσέ με λεωφορείο ή ταξί κατά μήκος της ακτής.","Εδώ κοντά είναι η προβλήτα για το καραβάκι στον Βόσπορο."],
+[1,"17:15","Καραβάκι στον Βόσπορο",41.01854,28.97075,"Καραβάκι ανάμεσα σε Ευρώπη και Ασία, παλάτια, γέφυρες και γλάροι, την ώρα που δύει ο ήλιος. Από την προβλήτα στο Ορτάκιοϊ.","Έλεγξε ώρα αναχώρησης και πού σε αφήνει — ιδανικά Εμίνονου/Καράκιοϊ. Ζεστά ρούχα, φυσάει."],
+[1,"18:45","Μπαλίκ εκμέκ στο Εμίνονου",41.0183,28.97126,"Το σάντουιτς με ψητό ψάρι που φτιάχνουν στα καΐκια του Εμίνονου. Το καλύτερο το έχει το Tarihi Eminönü Balık Ekmek.","Ανοιχτό μέχρι τις 22:30."],
+[1,"20:00","Βράδυ με κόσμο — Καράκιοϊ (προαιρετικά)",41.02182,28.97334,"Προαιρετικά: η γειτονιά κάτω από τον Πύργο του Γαλατά, δίπλα στη γέφυρα. Εμπορικά στενά με μαγαζιά, καφέ και κόσμο μέχρι αργά, ιδανικά για βραδινή βόλτα και γλυκό.","Διάλεξε αυτό ή το Μπεσίκτας για απόψε, όχι και τα δύο. Επιστροφή τραμ Τ1 ή με τα πόδια πάνω από τη γέφυρα."],
+[1,"21:00","Βράδυ με κόσμο — Μπεσίκτας (προαιρετικά)",41.04329,29.00628,"Προαιρετικά: η αγορά του Μπεσίκτας με εμπορικά στενά, ψαροταβέρνες, καφέ και πολύ νεαρό κόσμο το βράδυ. Πιο τοπική αίσθηση από την Ταξίμ.","Διάλεξε αυτό ή το Καράκιοϊ. Επιστροφή φέρι/λεωφορείο για Καμπατάς και τραμ Τ1, αλλιώς ταξί με εφαρμογή."],
+[2,"09:00","Τοπ Καπί",41.01151,28.98331,"Το παλάτι των σουλτάνων για περίπου 400 χρόνια: αυλές, Θησαυροφυλάκιο, Ιερά Κειμήλια και θέα στον Βόσπορο. Πρώτο σήμερα, γιατί την Πρωτοχρονιά 1/1 ήταν κλειστό. Σήμερα όλο το Σουλταναχμέτ μαζί και μετά Καπαλί Τσαρσί και fake.","Πήγαινε με το άνοιγμα. Εισιτήριο γύρω στα 50€, με Χαρέμι γύρω στα 70€ — κλείσε από πριν."],
+[2,"11:00","Αγία Σοφία — εξώστης",41.0086,28.98021,"Η μεγάλη βυζαντινή εκκλησία του Ιουστινιανού (537 μ.Χ.), τώρα τζαμί. Οι επισκέπτες μπαίνουν από ξεχωριστή είσοδο και ανεβαίνουν στον εξώστη (γυναικωνίτη) με τα ψηφιδωτά.","Εισιτήριο γύρω στα 25€, κλείσε από πριν. Γυναίκες: καλυμμένοι ώμοι, γόνατα και κεφάλι. Η είσοδος σταματάει στις ώρες προσευχής."],
+[2,"12:15","Μπλε Τζαμί",41.00536,28.97687,"Το μεγάλο τζαμί με τους 6 μιναράδες, απέναντι από την Αγία Σοφία. Μέσα έχει μπλε πλακάκια Ιζνίκ — από εκεί το όνομα.","Είσοδος δωρεάν· σταματάει στις ώρες προσευχής. Βγάζεις παπούτσια, γυναίκες καλύπτουν κεφάλι/ώμους/γόνατα."],
+[2,"13:00","Βασιλική Κινστέρνα",41.00843,28.97787,"Υπόγεια βυζαντινή δεξαμενή νερού του Ιουστινιανού (532 μ.Χ.), με εκατοντάδες μαρμάρινες κολόνες, αντανακλάσεις στο νερό και τις κεφαλές της Μέδουσας στο βάθος. Από τα πιο ατμοσφαιρικά μέρη της πόλης.","Εισιτήριο γύρω στα 30€ — κράτηση από πριν για την ουρά."],
+[2,"14:00","Ιππόδρομος",41.0055,28.9766,"Η μεγάλη πλατεία του παλιού βυζαντινού ιπποδρόμου, με τους αρχαίους οβελίσκους. Περνάμε από εδώ μετά την Κινστέρνα — πάρε κι ένα κουλούρι από τους πλανόδιους και κάνε διάλειμμα για φαγητό/καφέ. Το ξενοδοχείο είναι εδώ δίπλα, στη Σουλταναχμέτ.","Σήμερα όλο το Σουλταναχμέτ μαζί — μετά Καπαλί Τσαρσί και fake."],
+[2,"14:30","Μικρή Αγία Σοφία (προαιρετικά)",41.00289,28.97216,"Προαιρετικά: μικρή, ήσυχη βυζαντινή εκκλησία κοντά στη θάλασσα, λίγα λεπτά από το Μπλε Τζαμί. Διάλεξε αυτό ή το Αρχαιολογικό, όχι και τα δύο, για να προλάβουμε Καπαλί Τσαρσί και fake.","Είναι τζαμί: βγάζεις παπούτσια, γυναίκες καλύπτουν κεφάλι."],
+[2,"15:00","Αρχαιολογικό Μουσείο (προαιρετικά)",41.0117,28.98135,"Προαιρετικά: αρχαία αγάλματα, σαρκοφάγοι και αντικείμενα από όλη την αυτοκρατορία, δίπλα στο Τοπ Καπί. Διάλεξε αυτό ή τη Μικρή Αγία Σοφία, όχι και τα δύο.","Κλείνει 18:30, τελευταία εισιτήρια 17:30."],
+[2,"15:45","Μεγάλο Παζάρι — Καπαλί Τσαρσί",41.01066,28.96829,"Τεράστια σκεπαστή αγορά με 11 εισόδους και περίπου 4.000 μαγαζιά: ρούχα, τσάντες, χαλιά, κοσμήματα, αντίκες. Εδώ πάμε για βόλτα και χάζι.","ΜΗΝ αγοράζεις εδώ μέσα — είναι ακριβά. Τα fake γίνονται στα επόμενα 3 σημεία, έξω από το παζάρι. Κυριακή κλειστό."],
+[2,"16:30","Ψώνια fake 1 — Μαχμούτ Πασά",41.01256,28.97046,"Ο κατηφορικός δρόμος κάτω από το Μεγάλο Παζάρι με τα fake ρούχα και παπούτσια. Ξεκινάμε εδώ τα ψώνια: σύνολο μιάμιση ώρα και στα 3 σημεία (16:30–18:00), στόχος 250€ για 10 διαφορετικά κομμάτια.","Ζήτα «first quality» και έλεγξε ραφές, λογότυπο και ετικέτες. Λίρες μετρητά και παζάρι — ξεκίνα πολύ χαμηλά."],
+[2,"17:00","Ψώνια fake 2 — Μερτζάν",41.01354,28.96753,"Τα στενά της Μερτζάν, δίπλα στη Μαχμούτ Πασά, με χονδρική και fake τσάντες, ρούχα και παπούτσια. Συνέχεια των ψώνιων — σύγκρινε τιμές με το προηγούμενο σημείο πριν αγοράσεις.","First quality μόνο, παζάρι παντού, μετρητά σε λίρες. Στόχος 250€ για 10 διαφορετικά κομμάτια."],
+[2,"17:30","Ψώνια fake 3 — Λαλελί",41.00965,28.95604,"Η Λαλελί, δυτικά των παζαριών, με πολλά μαγαζιά ρούχων και fake. Τελευταίο σημείο ψώνιων — κλείνουμε τη μιάμιση ώρα εδώ, στις 18:00.","Τελευταία ευκαιρία για τον στόχο: first quality, παζάρι, λίρες μετρητά. Όχι αγορές μέσα στο Μεγάλο Παζάρι."],
+[2,"18:15","Παζάρι Μπαχαρικών — Αιγυπτιακό Παζάρι",41.01655,28.97055,"Σκεπαστή αγορά στο Εμίνονου, δίπλα στη Γέφυρα του Γαλατά: μπαχαρικά, τσάγια, λουκούμια, ξηροί καρποί, γλυκά. Παράδεισος γεύσεων και αρωμάτων, μικρότερο από το Μεγάλο Παζάρι.","Οι πωλητές δίνουν δοκιμές. Για αγορές, τα μαγαζιά έξω από το παζάρι έχουν χαμηλότερες τιμές."],
+[2,"Προαιρετ.","Σουλεϊμανιγιέ (προαιρετικά)",41.01605,28.96398,"Προαιρετικά: μεγάλο τζαμί πάνω σε λόφο κοντά στα παζάρια, με θέα στον Κεράτιο. Ήσυχο και επιβλητικό — μπαίνει μετά το Παζάρι Μπαχαρικών αν έχουμε χρόνο και δυνάμεις.","Τζαμί: παπούτσια έξω, σεμνό ντύσιμο. Αξίζει για τη θέα από την αυλή."],
+[2,"19:30","Γέφυρα Γαλατά βράδυ + φαγητό Σουλταναχμέτ",41.02039,28.97339,"Χαλαρό βράδυ μετά τη γεμάτη μέρα: βόλτα μέχρι τη Γέφυρα του Γαλατά να δούμε τα φώτα, και φαγητό πίσω στη Σουλταναχμέτ. Για φαγητό: παραδοσιακό τουρκικό εστιατόριο (Şirvan Sofrası) ή ταράτσα με θέα (Seven Hills).","Η Σουλταναχμέτ δεν έχει μπαρ/νυχτερινή ζωή — βράδυ για φαγητό και ξεκούραση."],
+[2,"Βράδυ","Χαμάμ (προαιρετικά)",41.00853,28.97158,"Προαιρετικά: τουρκικό λουτρό το βράδυ — ζεστό μάρμαρο, μπάνιο και μασάζ. Τέλειο κλείσιμο της ημέρας αν αντέχουμε.","Έλεγξε αν χρειάζεται κράτηση για 4 άτομα και μέχρι τι ώρα δέχεται."],
+[2,"21:00","Βράδυ με κόσμο — Ιστικλάλ & Ταξίμ (προαιρετικά)",41.03699,28.9851,"Προαιρετικά: η Ιστικλάλ το βράδυ είναι άλλος κόσμος — φωτισμένα μαγαζιά, ζαχαροπλαστεία, μουσικοί του δρόμου και πλήθος μέχρι την Ταξίμ. Ο πιο εμπορικός δρόμος της πόλης, ζωντανός μέχρι αργά.","Διάλεξε αυτό ή χαμάμ/ξεκούραση. Επιστροφή μετρό Μ2 από Ταξίμ ή ταξί με εφαρμογή."],
+[3,"09:30","Πατριαρχείο Φανάρι — Λειτουργία",41.02917,28.95179,"Η έδρα του Οικουμενικού Πατριάρχη και η εκκλησία του Αγίου Γεωργίου, στην ελληνική συνοικία Φανάρι. Κυριακή πρωί Λειτουργία στις 09:30 — αυτό το θέλουμε οπωσδήποτε.","Φτάσε από τις 09:00. Ντύσιμο σεμνό για την εκκλησία."],
+[3,"Προαιρετ.","Μονή Χώρας (προαιρετικά)",41.03131,28.93943,"Προαιρετικά: βυζαντινή εκκλησία κοντά στο Φανάρι/Μπαλάτ, με τα καλύτερα ψηφιδωτά και τοιχογραφίες της πόλης. Μόνο αν προλαβαίνουμε πριν το φέρι για Καντίκιοϊ.","Έλεγξε ωράριο πριν πας — λειτουργεί ως τζαμί/μουσείο με συγκεκριμένες ώρες."],
+[3,"12:00","Καντίκιοϊ — αγορά + Μπαχαριγιέ",40.99158,29.02163,"Με φέρι στην ασιατική πλευρά. Παραδοσιακή αγορά του Καντίκιοϊ με ψαράδικα, τυριά, μπαχαρικά και street food, και μετά η Μπαχαριγιέ, ο εμπορικός δρόμος με μαγαζιά, καφέ και τραμ σαν την Ιστικλάλ.","Φέρι για Καντίκιοϊ από Εμίνονου ή Κάρακοϊ. Εδώ και πολλά κεμπαπτζίδικα."],
+[3,"14:30","Ουσκουντάρ — Κουζγκουντζούκ",41.03562,29.03003,"Με φέρι από Καντίκιοϊ στο Ουσκουντάρ. Η γειτονιά Κουζγκουντζούκ με τα πολύχρωμα ξύλινα σπίτια (Kuzguncuk Evleri) — πιο αυθεντική και λιγότερο τουριστική από το Μπαλάτ, με καφέ ευρωπαϊκού στυλ στην ασιατική πλευρά.","Ήσυχη γειτονιά κατοίκων — φωτογραφίες με σεβασμό στα σπίτια."],
+[3,"Προαιρετ.","Πύργος της Κόρης από Ουσκουντάρ (προαιρετικά)",41.02113,29.00413,"Προαιρετικά: ο μικρός πύργος πάνω σε βραχονησίδα στον Βόσπορο, απέναντι από την ακτή του Ουσκουντάρ. Τον βλέπουμε από την παραλία ή πάμε με καραβάκι αν έχουμε χρόνο, πριν το φέρι για Φανάρι/Μπαλάτ.","Από την ακτή η θέα είναι δωρεάν· το καραβάκι και η είσοδος χρεώνονται."],
+[3,"16:30","Μπαλάτ — πολύχρωμα σπίτια",41.02961,28.94985,"Με φέρι από Ουσκουντάρ στο Φανάρι και βόλτα στο Μπαλάτ: πολύχρωμα σπίτια, πολύχρωμες σκάλες, ομπρέλες και φωτιστικά — η πιο ινσταγκραμική γειτονιά. Τελευταίο βράδυ ελεύθερο, όπου μας κάνει κέφι.","Ανηφόρες και πλακόστρωτα — άνετα παπούτσια. Γειτονιά κατοίκων, όχι σκηνικό."],
+[3,"Προαιρετ.","Πιέρ Λοτί (προαιρετικά)",41.05374,28.93315,"Προαιρετικά: λόφος με καφέ και θέα σε όλο τον Κεράτιο κόλπο, μετά το Μπαλάτ για το ηλιοβασίλεμα. Ανεβαίνεις με τελεφερίκ ή με τα πόδια μέσα από το νεκροταφείο.","Το τελεφερίκ μπορεί να έχει ουρά. Αξίζει για τη θέα με τσάι."],
+[3,"19:00","Βράδυ με κόσμο — Καντίκιοϊ Μπαχαριγιέ & Μόντα (προαιρετικά)",40.98391,29.02492,"Προαιρετικά: τελευταίο βράδυ στην ασιατική πλευρά. Η Μπαχαριγιέ με μαγαζιά και κόσμο και η Μόντα με καφέ, ζαχαροπλαστεία και βόλτα δίπλα στη θάλασσα. Η πιο ζωντανή βραδινή γειτονιά των ντόπιων.","Φέρι από Εμίνονου ή Καράκιοϊ. ΕΛΕΓΞΕ το τελευταίο φέρι επιστροφής — αλλιώς ταξί από τη γέφυρα."],
+[4,"07:00","Αναχώρηση για αεροδρόμιο",41.0086,28.9802,"Φεύγουμε από το ξενοδοχείο στις 07:00, πτήση επιστροφής στις 10:30. Έλεγξε στο εισιτήριο ποιο αεροδρόμιο είναι — το IST απέχει 50 χλμ. από το κέντρο.","Havaist λεωφορείο γύρω στα 3€ ή ιδιωτική μεταφορά. Φύγε νωρίς, η κίνηση είναι μεγάλη."]
+].map((p,i)=>({id:'n'+(i+1),day:p[0],time:p[1],name:p[2],lat:p[3],lon:p[4],desc:p[5],tip:p[6]}));
+const CHECK_SEED=[["Έγγραφα","Ταυτότητες νέου τύπου ή διαβατήρια όλων"],["Έγγραφα","Εισιτήρια πτήσης — screenshot στο κινητό"],["Έγγραφα","Κράτηση ξενοδοχείου — screenshot στο κινητό"],["Έγγραφα","Κάρτα τράπεζας + λίρες μετρητά για παζάρια"],["Βαλίτσα","Ζεστά ρούχα — Ιανουάριος, κρύο και αέρας στον Βόσπορο"],["Βαλίτσα","Άνετα παπούτσια για πολύ περπάτημα και ανηφόρες"],["Βαλίτσα","Εσάρπα για τα τζαμιά"],["Βαλίτσα","Φάρμακα που παίρνουμε"],["Βαλίτσα","Οδοντόβουρτσες και μικρά καλλυντικά"],["Βαλίτσα","Άδεια σακούλα/τσάντα για τα ψώνια fake"],["Τελευταία στιγμή","Φορτιστές και power bank φορτισμένο"],["Τελευταία στιγμή","Κατέβασμα offline χάρτη Κωνσταντινούπολης"],["Τελευταία στιγμή","Έλεγχος ώρας και αεροδρομίου πτήσης"]];
+// --- migration από konst1: κρατά όνομα/τσεκ/σημειώσεις/φωτό ---
+function freshState(){return{name:'',places:JSON.parse(JSON.stringify(SEED)),checks:{},notes:{},photos:{},
+ checklist:CHECK_SEED.map((c,i)=>({id:'c'+i,cat:c[0],label:c[1],done:false,by:''})),
+ expenses:[],shopping:[],budget:250,targetPieces:10}}
+let S;
+try{const old=JSON.parse(localStorage.getItem('konst2')||'null');
+ if(old&&old.places){S=Object.assign(freshState(),old)}
+ else{S=freshState();const o1=JSON.parse(localStorage.getItem('konst1')||'null');
+  if(o1){S.name=o1.name||'';
+   const norm=s=>String(s||'').toLowerCase().replace(/[^a-zα-ω0-9]/gi,'');
+   for(const op of (o1.places||[])){
+     let np=S.places.find(p=>norm(p.name)===norm(op.name))||S.places.find(p=>norm(op.name).length>4&&(norm(p.name).includes(norm(op.name).slice(0,8))||norm(op.name).includes(norm(p.name).slice(0,8))));
+     if(!np){np={id:op.id,day:op.day,time:op.time,name:op.name,lat:op.lat,lon:op.lon,desc:op.desc||'',tip:op.tip||''};S.places.push(np)}
+     if(o1.checks&&o1.checks[op.id])S.checks[np.id]=o1.checks[op.id];
+     if(o1.notes&&o1.notes[op.id])S.notes[np.id]=o1.notes[op.id];
+     if(o1.photos&&o1.photos[op.id])S.photos[np.id]=o1.photos[op.id];
+   }
+   S.places.sort((a,b)=>a.day-b.day);
+  }
+ }
+}catch(e){S=freshState()}
+const save=()=>{try{localStorage.setItem('konst2',JSON.stringify(S))}catch(e){alert('Γέμισε η αποθήκευση του κινητού — σβήσε κάποιες φωτό.')}};
+save();
+const app=document.getElementById('app'),sheet=document.getElementById('sheet');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const numOf=p=>S.places.indexOf(p)+1;
+const myDone=p=>!!S.name&&(S.checks[p.id]||[]).includes(S.name);
+const doneCount=list=>list.filter(myDone).length;
+function topBar(title){return `<button class="act ghost" onclick="home()">← Αρχική</button> <b style="font-size:20px">${title}</b> <span class="muted">Έγινε ${doneCount(S.places)}/${S.places.length}</span>`}
+function home(){sheet.style.display='none';document.querySelector('.hero').style.display='';
+ const done=doneCount(S.places),tot=S.places.length,pct=tot?Math.round(done/tot*100):0;
+ const dayBtn=d=>{const list=S.places.filter(p=>p.day==d);return `<button class="chip" style="background:${DAYS[d][1]};padding:12px 4px" onclick="dayView(${d})">${['','ΠΑΡ 1/1','ΣΑΒ 2/1','ΚΥΡ 3/1','ΔΕΥ 4/1'][d]}<br><small>${doneCount(list)}/${list.length} σημεία</small></button>`};
+ app.innerHTML=`
+ <div class="card"><div class="prog-head"><b>Πρόοδος ταξιδιού</b><span style="color:#1456c8">${done}/${tot} σημεία</span></div>
+ <div class="progress"><i style="width:${pct}%;background:#22c55e"></i></div></div>
+ <button class="menu" onclick="mapView()"><span class="ic" style="background:#1456c8;color:#fff">🗺️</span><span><b>Χάρτης</b><small>Όλα τα σημεία αριθμημένα, με οδηγίες</small></span><span style="margin-left:auto;font-size:30px;color:#5c6270;font-weight:800">›</span></button>
+ <div class="card"><button style="display:flex;gap:16px;align-items:center;width:100%;text-align:left;background:none;border:0;cursor:pointer;font-family:inherit;color:inherit;padding:0" onclick="programView()">
+ <span class="ic" style="font-size:32px;width:62px;height:62px;border-radius:18px;display:flex;align-items:center;justify-content:center;flex:none;background:#1b1f2a;color:#f3f5f8">📅</span>
+ <span><b style="font-size:24px;display:block">Πρόγραμμα</b><small style="font-size:16px;color:#5c6270;font-weight:600">Πάτα ημέρα για όλο το πρόγραμμα με τις ώρες</small></span>
+ <span style="margin-left:auto;font-size:30px;color:#5c6270;font-weight:800">›</span></button>
+ <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px">${[1,2,3,4].map(dayBtn).join('')}</div></div>
+ <button class="menu" onclick="photosView()"><span class="ic" style="background:#e86a00;color:#fff">📷</span><span><b>Φωτογραφίες</b><small>Το κοινό άλμπουμ όλης της οικογένειας</small></span><span style="margin-left:auto;font-size:30px;color:#5c6270;font-weight:800">›</span></button>
+ <button class="menu" onclick="familyView()"><span class="ic" style="background:#1a9e4b;color:#fff">👨‍👩‍👦‍👦</span><span><b>Οικογένεια</b><small>Όνομα, πρόοδος, βαλίτσα και έξοδα</small></span><span style="margin-left:auto;font-size:30px;color:#5c6270;font-weight:800">›</span></button>
+ <button class="menu" onclick="extraView()"><span class="ic" style="background:#5b5bd6;color:#fff">🌤️</span><span><b>Καιρός & φράσεις</b><small>Πρόγνωση, τουρκικές φράσεις, πρακτικά και SOS</small></span><span style="margin-left:auto;font-size:30px;color:#5c6270;font-weight:800">›</span></button>`;
+ window.scrollTo(0,0)}
+function sub(html){document.querySelector('.hero').style.display='none';app.innerHTML=html;window.scrollTo(0,0)}
+function programView(){sub(topBar('Πρόγραμμα')+`<h2>Όλο το πρόγραμμα</h2>`+[1,2,3,4].map(d=>`<h3 class="sec" style="color:${DAYS[d][1]}">${DAYS[d][0]} — ${DAYS[d][2]}</h3>`+S.places.filter(p=>p.day==d).map(card).join('')).join(''))}
+function dayView(d){sub(topBar(DAYS[d][0])+`<h2 style="color:${DAYS[d][1]}">${DAYS[d][0]}</h2><p class="muted">${DAYS[d][2]} · ${doneCount(S.places.filter(p=>p.day==d))}/${S.places.filter(p=>p.day==d).length} σημεία</p>`+
+ S.places.filter(p=>p.day==d).map(card).join('')+
+ `<div class="card"><h3>Προσθήκη σημείου</h3><input id="an" placeholder="Όνομα"><input id="at" placeholder="Ώρα π.χ. 18:00"><textarea id="ad" placeholder="Περιγραφή"></textarea><button class="act" onclick="addPlace(${d})">Προσθήκη</button></div>`)}
+function card(p){const mine=myDone(p);
+ return `<div class="card"><div class="row"><span class="num" style="background:${DAYS[p.day][1]}" onclick="pinTap('${p.id}')">${numOf(p)}</span><div style="flex:1;min-width:0"><span class="time">${esc(p.time)}</span><h3>${esc(p.name)}</h3><div class="desc">${esc(p.desc)}</div>
+ ${p.tip?`<div class="tip"><b>Πρόσεξε:</b> ${esc(p.tip)}</div>`:''}
  <button class="act ${mine?'done':''}" onclick="toggleCheck('${p.id}')">${mine?'✓ Πήγα':'Πήγα'}</button>
  <button class="act ghost" onclick="info('${p.id}')">Πληροφορίες</button>
- <label class="act ghost" style="display:inline-block">📷 Φωτό<input type="file" accept="image/*" multiple hidden onchange="addPhotos('${p.id}',this)"></label>
+ <label class="act ghost">📷 Φωτό<input type="file" accept="image/*" multiple hidden onchange="addPhotos('${p.id}',this)"></label>
  <div class="photos">${(S.photos[p.id]||[]).map(u=>`<img src="${u}">`).join('')}</div>
- <div style="color:#5a6b8a">${(S.checks[p.id]||[]).length?'Πήγαν: '+esc((S.checks[p.id]||[]).join(', ')):''}</div></div></div></div>`}
+ ${(S.checks[p.id]||[]).length?`<div class="muted" style="margin-top:8px">Πήγαν: ${esc((S.checks[p.id]||[]).join(', '))}</div>`:''}
+ </div></div></div>`}
 let lastTap='';
-function pinTap(id){const p=S.places.find(x=>x.id==id); if(lastTap==id){lastTap='';info(id);return} lastTap=id;
- sheet.innerHTML=`<b style="font-size:22px">${numOf(p)}. ${esc(p.name)}</b><p>Πάτα ξανά τον αριθμό για πληροφορίες και φωτό.</p><button class="act ghost" onclick="sheet.style.display='none'">Κλείσιμο</button>`;sheet.style.display='block'}
-function info(id){const p=S.places.find(x=>x.id==id);const mine=(S.checks[p.id]||[]).includes(S.name);
+function pinTap(id){const p=S.places.find(x=>x.id==id);if(lastTap==id){lastTap='';info(id);return}lastTap=id;
+ sheet.innerHTML=`<b style="font-size:22px">${numOf(p)}. ${esc(p.name)}</b><p class="muted">${DAYS[p.day][0]} · ${esc(p.time)} — πάτα ξανά τον αριθμό για πληροφορίες και φωτό.</p><button class="act ghost" onclick="sheet.style.display='none'">Κλείσιμο</button>`;sheet.style.display='block'}
+function info(id){const p=S.places.find(x=>x.id==id);const mine=myDone(p);
  sheet.innerHTML=`<span class="num" style="background:${DAYS[p.day][1]}">${numOf(p)}</span> <b style="font-size:24px">${esc(p.name)}</b>
- <p><b>${DAYS[p.day][0]} • ${esc(p.time)}</b></p><p>${esc(p.desc)}</p>${p.tip?`<p><b>Πρόσεξε:</b> ${esc(p.tip)}</p>`:''}
- <a class="act" style="display:inline-block;text-decoration:none" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}">Οδηγίες</a>
- <button class="act ${mine?'done':''}" onclick="toggleCheck('${p.id}');info('${p.id}')">${mine?'✓ Πήγα':'Πήγα'}</button>
- <label class="act ghost" style="display:inline-block">📷 Βάλε φωτό<input type="file" accept="image/*" multiple hidden onchange="addPhotos('${p.id}',this);setTimeout(()=>info('${p.id}'),600)"></label>
- <div class="photos">${(S.photos[p.id]||[]).map(u=>`<img src="${u}">`).join('')}</div>
- <h3>Η σημείωσή μου</h3><textarea id="note">${esc((S.notes[p.id]||{})[S.name]||'')}</textarea>
+ <p><b>${DAYS[p.day][0]} · ${esc(p.time)}</b></p><p class="desc">${esc(p.desc)}</p>${p.tip?`<div class="tip"><b>Πρόσεξε:</b> ${esc(p.tip)}</div>`:''}
+ <a class="act" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}">Οδηγίες</a>
+ <button class="act ${mine?'done':''}" onclick="toggleCheck('${p.id}',true)">${mine?'✓ Πήγα':'Πήγα'}</button>
+ <label class="act ghost">📷 Βάλε φωτό<input type="file" accept="image/*" multiple hidden onchange="addPhotos('${p.id}',this,true)"></label>
+ <div class="photos">${(S.photos[p.id]||[]).map((u,i)=>`<span style="position:relative"><img src="${u}"><button onclick="delPhoto('${p.id}',${i})" style="position:absolute;top:4px;right:4px;border:0;border-radius:50%;width:28px;height:28px;background:rgba(0,0,0,.6);color:#fff;cursor:pointer">×</button></span>`).join('')}</div>
+ <h3 class="sec">Η σημείωσή μου</h3><textarea id="note" placeholder="Τι θυμάμαι από εδώ…">${esc((S.notes[p.id]||{})[S.name]||'')}</textarea>
  <button class="act" onclick="saveNote('${p.id}')">Αποθήκευση σημείωσης</button>
- <div>${Object.entries(S.notes[p.id]||{}).map(([n,t])=>`<p><b>${esc(n)}:</b> ${esc(t)}</p>`).join('')}</div>
- <button class="act ghost" onclick="if(confirm('Διαγραφή σημείου;')){S.places=S.places.filter(x=>x.id!='${p.id}');save();sheet.style.display='none';home()}">Διαγραφή σημείου</button>
- <button class="act ghost" onclick="sheet.style.display='none'">Κλείσιμο</button>`;sheet.style.display='block'}
-function toggleCheck(id){if(!S.name){alert('Βάλε πρώτα το όνομά σου στην αρχική');return}
- S.checks[id]=S.checks[id]||[];const i=S.checks[id].indexOf(S.name); i>=0?S.checks[id].splice(i,1):S.checks[id].push(S.name);save();
- if(sheet.style.display=='block')info(id); else {const d=S.places.find(p=>p.id==id).day;dayView(d)}}
-function saveNote(id){if(!S.name){alert('Βάλε πρώτα όνομα');return}S.notes[id]=S.notes[id]||{};S.notes[id][S.name]=document.getElementById('note').value;save();info(id)}
+ ${Object.entries(S.notes[p.id]||{}).map(([n,t])=>t?`<p><b>${esc(n)}:</b> ${esc(t)}</p>`:'').join('')}
+ <div style="margin-top:14px"><button class="act danger" onclick="if(confirm('Διαγραφή σημείου;')){S.places=S.places.filter(x=>x.id!='${p.id}');save();sheet.style.display='none';home()}">Διαγραφή σημείου</button>
+ <button class="act ghost" onclick="sheet.style.display='none'">Κλείσιμο</button></div>`;sheet.style.display='block'}
+function needName(){if(S.name)return false;alert('Βάλε πρώτα το όνομά σου στην Οικογένεια');familyView();return true}
+function toggleCheck(id,fromSheet){if(needName())return;
+ S.checks[id]=S.checks[id]||[];const i=S.checks[id].indexOf(S.name);i>=0?S.checks[id].splice(i,1):S.checks[id].push(S.name);save();
+ if(fromSheet)info(id);else dayView(S.places.find(p=>p.id==id).day)}
+function saveNote(id){if(needName())return;S.notes[id]=S.notes[id]||{};S.notes[id][S.name]=document.getElementById('note').value;save();info(id)}
 function addPlace(d){const n=document.getElementById('an').value.trim();if(!n)return;
  S.places.push({id:'u'+Date.now(),day:d,time:document.getElementById('at').value||'',name:n,lat:41.01,lon:28.97,desc:document.getElementById('ad').value,tip:''});
- S.places.sort((a,b)=>a.day-b.day||a.time.localeCompare(b.time));save();dayView(d)}
-async function addPhotos(id,input){for(const f of input.files){const url=await downscale(f);S.photos[id]=S.photos[id]||[];S.photos[id].push(url);
- try{const fd=new FormData();fd.append('file',await(await fetch(url)).blob(),'photo.jpg');const r=await fetch(WORKER+'/upload',{method:'POST',body:fd});const j=await r.json();
- if(j.url){S.photos[id][S.photos[id].length-1]=j.url}}catch(e){} save()} alert('Οι φωτό μπήκαν. Σημείωση: φαίνονται σε αυτή τη συσκευή.');}
+ save();dayView(d)}
+async function addPhotos(id,input,fromSheet){for(const f of input.files){const url=await downscale(f);S.photos[id]=S.photos[id]||[];S.photos[id].push(url);save()}
+ if(fromSheet)info(id);else dayView(S.places.find(p=>p.id==id).day)}
+function delPhoto(id,i){S.photos[id].splice(i,1);save();info(id)}
 function downscale(f){return new Promise(res=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');const s=Math.min(1,900/img.width);c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.72))};img.src=URL.createObjectURL(f)})}
-function photosView(){app.innerHTML=`<button class="act ghost" onclick="home()">← Αρχική</button><h2>Φωτογραφίες</h2>`+
- S.places.filter(p=>(S.photos[p.id]||[]).length).map(p=>`<div class="card"><h3>${numOf(p)}. ${esc(p.name)}</h3><div class="photos">${S.photos[p.id].map(u=>`<img src="${u}">`).join('')}</div></div>`).join('')||'<p>Καμία φωτό ακόμα.</p>'}
+function photosView(){const withP=S.places.filter(p=>(S.photos[p.id]||[]).length);
+ sub(topBar('Φωτογραφίες')+`<h2>Φωτογραφίες</h2><p class="muted">Το άλμπουμ ανά μέρος. Οι φωτό μένουν σε αυτό το κινητό.</p>`+
+ (withP.length?withP.map(p=>`<div class="card"><h3 style="margin:0 0 8px">${numOf(p)}. ${esc(p.name)}</h3><div class="photos">${S.photos[p.id].map(u=>`<img src="${u}">`).join('')}</div></div>`).join(''):'<div class="card">Καμία φωτό ακόμα. Βάλε από το πρόγραμμα ή τον χάρτη.</div>'))}
 let mz=12,mc=[41.02,28.98];
-function mapView(){app.innerHTML=`<button class="act ghost" onclick="home()">← Αρχική</button><h2>Χάρτης</h2>
- <p>Πάτα αριθμό: όνομα. Ξανά: πληροφορίες και φωτό.</p><div id="map"></div>
+function mapView(){sub(topBar('Χάρτης')+`<h2>Χάρτης</h2><p class="muted">Πάτα αριθμό: όνομα. Ξανά: πληροφορίες και φωτό.</p>
+ <div class="chips">${[1,2,3,4].map(d=>`<button class="chip" style="background:${DAYS[d][1]}" onclick="dayView(${d})">${DAYS[d][0]}</button>`).join('')}</div>
+ <div id="map"></div>
  <button class="act" onclick="mz=Math.min(16,mz+1);drawMap()">＋ Ζουμ</button><button class="act" onclick="mz=Math.max(10,mz-1);drawMap()">－</button>
- <button class="act" onclick="whereAmI()">📍 Πού είμαστε τώρα</button><div id="where"></div>`;drawMap();
+ <button class="act" onclick="whereAmI()">📍 Πού είμαστε τώρα</button><div id="where"></div>`);drawMap();
  const m=document.getElementById('map');let drag=null;
  m.onpointerdown=e=>drag=[e.clientX,e.clientY,mc[0],mc[1]];
  m.onpointermove=e=>{if(!drag)return;const s=360/Math.pow(2,mz)/256;mc=[drag[2]+(e.clientY-drag[1])*s*1.4,drag[3]-(e.clientX-drag[0])*s];drawMap()};
@@ -100,23 +203,77 @@ function drawMap(){const m=document.getElementById('map');if(!m)return;const W=m
  const n=Math.pow(2,mz),cx=(mc[1]+180)/360*n*256,cy=(1-Math.asinh(Math.tan(mc[0]*Math.PI/180))/Math.PI)/2*n*256;
  let h='';for(let x=Math.floor((cx-W/2)/256);x<=Math.floor((cx+W/2)/256);x++)for(let y=Math.floor((cy-H/2)/256);y<=Math.floor((cy+H/2)/256);y++)
   h+=`<img class="tile" src="https://tile.openstreetmap.org/${mz}/${x}/${y}.png" style="left:${x*256-cx+W/2}px;top:${y*256-cy+H/2}px">`;
- for(const p of S.places){const px=(p.lon+180)/360*n*256-cx+W/2,py=(1-Math.asinh(Math.tan(p.lat*Math.PI/180))/Math.PI)/2*n*256-cy+H/2;
+ for(const p of S.places){if(p.lat==null)continue;const px=(p.lon+180)/360*n*256-cx+W/2,py=(1-Math.asinh(Math.tan(p.lat*Math.PI/180))/Math.PI)/2*n*256-cy+H/2;
   if(px>-40&&px<W+40&&py>-40&&py<H+40)h+=`<span class="num pin" style="left:${px}px;top:${py}px;background:${DAYS[p.day][1]}" onclick="pinTap('${p.id}')">${numOf(p)}</span>`}
  m.innerHTML=h}
 function whereAmI(){navigator.geolocation.getCurrentPosition(pos=>{const{latitude:la,longitude:lo}=pos.coords;mc=[la,lo];mz=14;drawMap();
  let best=null,bd=1e9;for(const p of S.places){const d=(p.lat-la)**2+(p.lon-lo)**2;if(d<bd){bd=d;best=p}}
- document.getElementById('where').innerHTML=`<div class="card">Πιο κοντινό σημείο: <b>${numOf(best)}. ${esc(best.name)}</b></div>`},
+ document.getElementById('where').innerHTML=`<div class="card">Πιο κοντινό σημείο: <b>${numOf(best)}. ${esc(best.name)}</b> · ${DAYS[best.day][0]} ${esc(best.time)}</div>`},
  ()=>alert('Δεν δόθηκε άδεια τοποθεσίας'))}
-async function extraView(){app.innerHTML=`<button class="act ghost" onclick="home()">← Αρχική</button><h2>Καιρός Κωνσταντινούπολη</h2><div id="wx" class="card">Φορτώνει…</div>
- <h2>Φράσεις τουρκικά</h2><div class="card">${[['Γεια','Merhaba'],['Ευχαριστώ','Teşekkür ederim'],['Πόσο κάνει;','Ne kadar?'],['Πολύ ακριβό','Çok pahalı'],['Τελευταία τιμή;','Son fiyat?'],['Παίρνω 10 κομμάτια, μετρητά','10 tane alıyorum, nakit'],['First quality;','Birinci kalite'],['Πού είναι…;','… nerede?'],['Λογαριασμό','Hesap lütfen'],['Νερό','Su']].map(x=>`<p><b>${x[0]}</b> — ${x[1]}</p>`).join('')}</div>
- <div class="card"><b>Πρακτικά:</b> ταυτότητα νέου τύπου, κάρτα μετακινήσεων, λίρες μετρητά για παζάρι. Μεγάλο Παζάρι κλειστό Κυριακή.</div>`;
+function familyView(){
+ const members={};S.places.forEach(p=>(S.checks[p.id]||[]).forEach(n=>members[n]=(members[n]||0)+1));
+ const expTot=S.expenses.reduce((a,e)=>a+(+e.amount||0),0);
+ const shopSpent=S.shopping.filter(i=>i.bought).reduce((a,i)=>a+(+i.price||0)*(+i.qty||1),0);
+ const shopPieces=S.shopping.filter(i=>i.bought).reduce((a,i)=>a+(+i.qty||1),0);
+ sub(topBar('Οικογένεια')+`<h2>Οικογένεια</h2>
+ <div class="card"><label style="font-weight:800;font-size:18px">Το όνομά σου</label>
+ <input id="nm" value="${esc(S.name)}" placeholder="π.χ. George">
+ <button class="act" onclick="S.name=document.getElementById('nm').value.trim();save();familyView()">Αποθήκευση</button>
+ <p class="muted">Ο καθένας βάζει το δικό του όνομα στο κινητό του. Τσεκ και σημειώσεις είναι ανά όνομα· οι φωτό μένουν σε αυτό το κινητό.</p>
+ ${Object.keys(members).length?`<h3 class="sec">Πρόοδος ανά μέλος</h3>`+Object.entries(members).map(([n,c])=>`<p><b>${esc(n)}</b> — ${c}/${S.places.length} σημεία</p>`).join(''):''}
+ </div>
+ <div class="grid2">
+ <button class="mini" onclick="checklistView()"><span class="ic">🧳</span><b>Βαλίτσα & έγγραφα</b><small>${S.checklist.filter(i=>i.done).length}/${S.checklist.length} έτοιμα</small></button>
+ <button class="mini" onclick="expensesView()"><span class="ic">💶</span><b>Έξοδα</b><small>Σύνολο ${expTot.toFixed(2)}€</small></button>
+ <button class="mini" onclick="shoppingView()"><span class="ic">🛍️</span><b>Ψώνια fake</b><small>${shopPieces}/${S.targetPieces} κομμάτια · ${shopSpent.toFixed(0)}/${S.budget}€</small></button>
+ <button class="mini" onclick="installView()"><span class="ic">📱</span><b>Εγκατάσταση</b><small>Αρχική οθόνη & link οικογένειας</small></button>
+ </div>`)}
+function checklistView(){const cats=[...new Set(S.checklist.map(i=>i.cat))];
+ sub(topBar('Βαλίτσα')+`<h2>Βαλίτσα & έγγραφα</h2>`+cats.map(c=>`<div class="card"><h3 style="margin:0 0 6px">${esc(c)}</h3>`+
+ S.checklist.filter(i=>i.cat==c).map(i=>`<div class="checkrow"><input type="checkbox" ${i.done?'checked':''} onchange="toggleCheckItem('${i.id}')">
+ <span class="${i.done?'done-txt':''}" style="flex:1">${esc(i.label)}${i.done&&i.by?` <small class="muted">(${esc(i.by)})</small>`:''}</span>
+ <button class="act danger" style="margin:0;padding:8px 12px" onclick="S.checklist=S.checklist.filter(x=>x.id!='${i.id}');save();checklistView()">×</button></div>`).join('')+`</div>`).join('')+
+ `<div class="card"><h3>Προσθήκη</h3><input id="cl" placeholder="Τι άλλο χρειάζεται;"><button class="act" onclick="addCheckItem()">Προσθήκη</button></div>`)}
+function toggleCheckItem(id){const i=S.checklist.find(x=>x.id==id);i.done=!i.done;i.by=i.done?S.name:'';save();checklistView()}
+function addCheckItem(){const v=document.getElementById('cl').value.trim();if(!v)return;S.checklist.push({id:'c'+Date.now(),cat:'Βαλίτσα',label:v,done:false,by:''});save();checklistView()}
+function expensesView(){const tot=S.expenses.reduce((a,e)=>a+(+e.amount||0),0);
+ sub(topBar('Έξοδα')+`<h2>Έξοδα</h2><div class="card"><div class="prog-head"><b>Σύνολο</b><span>${tot.toFixed(2)}€</span></div>
+ ${S.expenses.length?S.expenses.map(e=>`<div class="checkrow"><span style="flex:1"><b>${esc(e.label)}</b> <small class="muted">${esc(e.by||'')}</small></span><b>${(+e.amount).toFixed(2)}€</b>
+ <button class="act danger" style="margin:0;padding:8px 12px" onclick="S.expenses=S.expenses.filter(x=>x.id!='${e.id}');save();expensesView()">×</button></div>`).join(''):'<p class="muted">Κανένα έξοδο ακόμα.</p>'}</div>
+ <div class="card"><h3>Νέο έξοδο</h3><input id="el" placeholder="Τι πληρώσαμε"><input id="ea" type="number" step="0.01" placeholder="Ποσό €">
+ <button class="act" onclick="addExpense()">Προσθήκη</button></div>`)}
+function addExpense(){const l=document.getElementById('el').value.trim(),a=parseFloat(document.getElementById('ea').value);if(!l||!(a>0))return;
+ S.expenses.push({id:'e'+Date.now(),label:l,amount:a,by:S.name});save();expensesView()}
+function shoppingView(){const spent=S.shopping.filter(i=>i.bought).reduce((a,i)=>a+(+i.price||0)*(+i.qty||1),0);
+ const pieces=S.shopping.filter(i=>i.bought).reduce((a,i)=>a+(+i.qty||1),0);
+ const pct=Math.min(100,Math.round(spent/S.budget*100));
+ sub(topBar('Ψώνια')+`<h2>Ψώνια fake</h2>
+ <div class="card"><div class="prog-head"><b>Στόχος ${S.budget}€ · ${S.targetPieces} κομμάτια</b><span>${spent.toFixed(0)}€</span></div>
+ <div class="progress"><i style="width:${pct}%;background:#e86a00"></i></div>
+ <p class="muted">${pieces}/${S.targetPieces} κομμάτια · μένουν ${(S.budget-spent).toFixed(0)}€ · Σάββατο μιάμιση ώρα Μαχμούτ Πασά → Μερτζάν → Λαλελί, first quality, παζάρι, λίρες μετρητά.</p>
+ ${S.shopping.length?S.shopping.map(i=>`<div class="checkrow"><input type="checkbox" ${i.bought?'checked':''} onchange="toggleShop('${i.id}')">
+ <span class="${i.bought?'done-txt':''}" style="flex:1"><b>${esc(i.name)}</b> ×${i.qty||1} <small class="muted">${i.price?i.price+'€':''}</small></span>
+ <button class="act danger" style="margin:0;padding:8px 12px" onclick="S.shopping=S.shopping.filter(x=>x.id!='${i.id}');save();shoppingView()">×</button></div>`).join(''):'<p class="muted">Λίστα άδεια — γράψε τι θες να πάρεις.</p>'}</div>
+ <div class="card"><h3>Προσθήκη</h3><input id="sn" placeholder="Κομμάτι π.χ. hoodie Off-White">
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><input id="sq" type="number" value="1" placeholder="Ποσότητα"><input id="sp" type="number" step="0.01" placeholder="Τιμή €"></div>
+ <button class="act" onclick="addShop()">Προσθήκη</button></div>`)}
+function toggleShop(id){const i=S.shopping.find(x=>x.id==id);i.bought=!i.bought;save();shoppingView()}
+function addShop(){const n=document.getElementById('sn').value.trim();if(!n)return;
+ S.shopping.push({id:'sh'+Date.now(),name:n,qty:+document.getElementById('sq').value||1,price:parseFloat(document.getElementById('sp').value)||0,bought:false});save();shoppingView()}
+async function extraView(){sub(topBar('Καιρός & φράσεις')+`<h2>Καιρός Κωνσταντινούπολη</h2><div id="wx" class="card">Φορτώνει…</div>
+ <h2>Φράσεις τουρκικά</h2><div class="card">${[['Γεια','Merhaba'],['Ευχαριστώ','Teşekkür ederim'],['Πόσο κάνει;','Ne kadar?'],['Πολύ ακριβό','Çok pahalı'],['Τελευταία τιμή;','Son fiyat?'],['Παίρνω 10 κομμάτια, μετρητά','10 tane alıyorum, nakit'],['First quality','Birinci kalite'],['Πού είναι…;','… nerede?'],['Λογαριασμό','Hesap lütfen'],['Νερό','Su'],['Βοήθεια','Yardım edin']].map(x=>`<p><b>${x[0]}</b> — ${x[1]}</p>`).join('')}</div>
+ <div class="card"><b>Πρακτικά:</b> ταυτότητα νέου τύπου, κάρτα μετακινήσεων (Istanbulkart), λίρες μετρητά για παζάρι. Μεγάλο Παζάρι κλειστό Κυριακή, Τοπ Καπί κλειστό Τρίτη και 1/1.</div>
+ <div class="sos"><h2 style="margin:0 0 8px;color:#fff">SOS</h2>
+ <p>Επείγοντα στην Τουρκία: <a href="tel:112">112</a></p>
+ <p>Αστυνομία: <a href="tel:155">155</a> · Ασθενοφόρο: <a href="tel:112">112</a></p>
+ <p>Ξενοδοχείο δίπλα στην Αγία Σοφία, Σουλταναχμέτ. Κράτα screenshot κράτησης και εισιτηρίων στο κινητό.</p></div>`);
  try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=41.01&longitude=28.98&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FIstanbul&start_date=2027-01-01&end_date=2027-01-04');
- const j=await r.json();document.getElementById('wx').innerHTML=j.daily.time.map((t,i)=>`<p><b>${t}</b> ${Math.round(j.daily.temperature_2m_min[i])}°–${Math.round(j.daily.temperature_2m_max[i])}° βροχή ${j.daily.precipitation_probability_max[i]??'-'}%</p>`).join('')}
+ const j=await r.json();document.getElementById('wx').innerHTML=j.daily.time.map((t,i)=>`<p><b>${t}</b> ${Math.round(j.daily.temperature_2m_min[i])}°–${Math.round(j.daily.temperature_2m_max[i])}° · βροχή ${j.daily.precipitation_probability_max[i]??'-'}%</p>`).join('')}
  catch(e){document.getElementById('wx').textContent='Ο καιρός δεν φόρτωσε, δοκίμασε ξανά.'}}
-function installView(){app.innerHTML=`<button class="act ghost" onclick="home()">← Αρχική</button><h2>Εγκατάσταση</h2>
+function installView(){sub(topBar('Εγκατάσταση')+`<h2>Εγκατάσταση</h2>
  <div class="card"><h3>iPhone</h3><p>Άνοιξε το link στο <b>Safari</b> → πάτα <b>Share</b> → <b>Add to Home Screen</b> → <b>Add</b>.</p></div>
  <div class="card"><h3>Android</h3><p>Άνοιξε το link στο <b>Chrome</b> → πάτα <b>⋮</b> → <b>Add to Home screen</b> / <b>Install app</b>.</p></div>
- <div class="card">Στείλε το ίδιο link στην οικογένεια. Ο καθένας βάζει το όνομά του. Τσεκ και σημειώσεις είναι ανά όνομα σε κάθε κινητό. Οι φωτό αποθηκεύονται στη συσκευή που τις έβαλε.</div>`}
+ <div class="card">Στείλε το ίδιο link στην οικογένεια. Ο καθένας βάζει το όνομά του. Τσεκ, σημειώσεις και φωτό μένουν στο κινητό που τα έβαλε.</div>`)}
 home();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
