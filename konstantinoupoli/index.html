@@ -1,32 +1,37 @@
 <!DOCTYPE html><html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Κωνσταντινούπολη 1-4 Ιανουαρίου</title><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f2347">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Κων/πολη"><link rel="apple-touch-icon" href="icon.svg">
-<style>
-*{box-sizing:border-box}body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f7fb;color:#14213d;padding-bottom:90px}
-header{background:#0f2347;color:#fff;padding:22px 18px}header h1{margin:0;font-size:28px}header p{margin:6px 0 0;opacity:.85}
-main{padding:16px;max-width:760px;margin:auto}.btn{display:block;width:100%;padding:20px;margin:12px 0;border:0;border-radius:18px;background:#fff;font-size:22px;font-weight:700;text-align:left;box-shadow:0 2px 10px #0001;cursor:pointer}
-.btn small{display:block;font-size:15px;font-weight:400;color:#5a6b8a;margin-top:4px}
-.day{color:#fff}.d1{background:#d92b3a}.d2{background:#1e78dc}.d3{background:#f08214}.d4{background:#7a3fd1}
-.card{background:#fff;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 2px 10px #0001}
-.num{display:inline-flex;width:42px;height:42px;border-radius:50%;color:#fff;font-weight:800;align-items:center;justify-content:center;font-size:18px;cursor:pointer;border:3px solid #fff;box-shadow:0 1px 6px #0004}
-.row{display:flex;gap:12px;align-items:flex-start}.row h3{margin:2px 0}.time{color:#5a6b8a;font-weight:700}
-button.act{padding:12px 16px;border:0;border-radius:12px;background:#0f2347;color:#fff;font-size:16px;font-weight:700;margin:6px 6px 0 0;cursor:pointer}
-button.ghost{background:#e8eef7;color:#14213d}button.done{background:#1a9e4b}
-input,textarea,select{width:100%;padding:13px;border:1px solid #cbd6e6;border-radius:12px;font-size:17px;margin:6px 0}
-#map{position:relative;height:62vh;border-radius:18px;overflow:hidden;background:#bfe3f5;touch-action:none}
-#map img.tile{position:absolute;width:256px;height:256px;pointer-events:none}
-.pin{position:absolute;transform:translate(-50%,-50%);z-index:5}
-#sheet{position:fixed;inset:auto 0 0 0;background:#fff;border-radius:24px 24px 0 0;padding:20px;box-shadow:0 -4px 30px #0003;z-index:50;max-height:82vh;overflow:auto;display:none}
-.photos{display:flex;gap:8px;flex-wrap:wrap}.photos img{width:104px;height:104px;object-fit:cover;border-radius:12px}
-footer{text-align:center;padding:28px 10px;font-size:30px;font-weight:900;color:#0f2347}
-.ver{text-align:center;color:#8a97ad;font-size:13px}
-</style></head><body>
-<header><h1>Κωνσταντινούπολη</h1><p>1–4 Ιανουαρίου 2027 • οικογενειακό ταξίδι</p></header>
+<style>*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#eef2f7;color:#17233b;padding-bottom:110px}
+.hero{position:relative;height:300px;background:url('https://www.geografikoi.gr/wp-content/uploads/2026/01/sultanahmet-1024x649.jpg') center/cover}
+.hero:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 35%,rgba(10,25,55,.88))}
+.hero div{position:absolute;z-index:2;left:22px;right:22px;bottom:24px;color:#fff}
+.hero h1{margin:0;font-size:42px;letter-spacing:-.5px}.hero p{margin:6px 0 0;font-size:19px;opacity:.92}
+main{padding:18px;max-width:760px;margin:auto}
+.card{background:#fff;border-radius:24px;padding:20px;margin:14px 0;box-shadow:0 8px 28px rgba(20,40,80,.10);border:1px solid #e3eaf4}
+.progress{height:14px;background:#e6edf7;border-radius:99px;overflow:hidden;margin:12px 0}.progress i{display:block;height:100%;background:linear-gradient(90deg,#1e78dc,#1a9e4b);border-radius:99px}
+.menu{display:flex;gap:16px;align-items:center;width:100%;text-align:left;padding:20px;margin:14px 0;border:1px solid #e3eaf4;border-radius:24px;background:#fff;box-shadow:0 8px 28px rgba(20,40,80,.10);cursor:pointer;color:#17233b}
+.menu .ic{font-size:34px;width:62px;height:62px;border-radius:18px;background:#eef4ff;display:flex;align-items:center;justify-content:center;flex:none}
+.menu b{font-size:24px;display:block}.menu small{font-size:16px;color:#61708c;display:block;margin-top:4px;line-height:1.35}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.chip{border:0;color:#fff;font-weight:800;font-size:17px;padding:14px 16px;border-radius:16px;cursor:pointer;box-shadow:0 6px 18px rgba(20,40,80,.18)}
+.num{display:inline-flex;width:46px;height:46px;border-radius:50%;color:#fff;font-weight:900;align-items:center;justify-content:center;font-size:19px;cursor:pointer;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.25);flex:none}
+.row{display:flex;gap:14px;align-items:flex-start}.row h3{margin:2px 0 6px;font-size:23px}.time{color:#61708c;font-weight:800;font-size:16px}
+.desc{font-size:17px;line-height:1.45;color:#33415e}
+button.act,label.act{padding:13px 17px;border:0;border-radius:14px;background:#13294f;color:#fff;font-size:16px;font-weight:800;margin:8px 6px 0 0;cursor:pointer;display:inline-block}
+button.ghost,label.ghost{background:#e8eef7;color:#17233b}button.done{background:#1a9e4b}
+input,textarea,select{width:100%;padding:14px;border:1.5px solid #cbd6e6;border-radius:14px;font-size:17px;margin:6px 0;background:#fff}
+#map{position:relative;height:64vh;border-radius:24px;overflow:hidden;background:#bfe3f5;touch-action:none;box-shadow:0 8px 28px rgba(20,40,80,.15)}
+#map img.tile{position:absolute;width:256px;height:256px;pointer-events:none}.pin{position:absolute;transform:translate(-50%,-50%);z-index:5}
+#sheet{position:fixed;inset:auto 0 0 0;background:#fff;border-radius:28px 28px 0 0;padding:24px;box-shadow:0 -8px 40px rgba(0,0,0,.25);z-index:50;max-height:84vh;overflow:auto;display:none}
+.photos{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.photos img{width:112px;height:112px;object-fit:cover;border-radius:16px}
+footer{text-align:center;padding:34px 10px 10px;font-size:34px;font-weight:900;color:#13294f;letter-spacing:-.5px}
+.ver{text-align:center;color:#8a97ad;font-size:13px;font-weight:600;margin-top:6px}
+h2{font-size:32px;margin:18px 0 8px}</style></head><body>
+<div class="hero"><div><h1>Κωνσταντινούπολη</h1><p>1–4 Ιανουαρίου 2027 • οικογενειακό ταξίδι</p></div></div>
 <main id="app"></main>
-<footer>Made by George Bourneles<div class="ver">έκδοση 1</div></footer>
+<footer>Made by George Bourneles<div class="ver">έκδοση 2</div></footer>
 <div id="sheet"></div>
 <script>
-const VERSION=1, WORKER='https://ta-panta-ola-push.55jt89wjj4.workers.dev';
+const VERSION=2, WORKER='https://ta-panta-ola-push.55jt89wjj4.workers.dev';
 const SEED=[[1, "11:00", "Ξενοδοχείο", 41.0086, 28.9802, "Άφιξη, αφήνετε βαλίτσες δίπλα στην Αγία Σοφία.", ""], [1, "12:00", "Πύργος Γαλατά", 41.0257, 28.9744, "Παλιός πύργος με θέα όλη την πόλη.", "Ανέβα νωρίς, ουρά."], [1, "13:00", "Ιστικλάλ", 41.0335, 28.977, "Κεντρικός πεζόδρομος με μαγαζιά και κόσμο.", "Κόκκινο τραμ."], [1, "14:30", "Πλατεία Ταξίμ", 41.0369, 28.985, "Η πιο γνωστή πλατεία, Μνημείο Δημοκρατίας.", ""], [1, "15:30", "Ντολμά Μπαχτσέ (απ' έξω)", 41.0392, 29.0007, "Πολυτελές παλάτι δίπλα στη θάλασσα.", "Φωτό στην πύλη."], [1, "16:30", "Ορτάκιοϊ", 41.055, 29.027, "Γειτονιά κάτω από τη γέφυρα του Βοσπόρου.", "Γεμιστή πατάτα."], [1, "17:30", "Καραβάκι Βόσπορο", 41.0165, 28.973, "Βόλτα θάλασσα ανάμεσα Ευρώπη και Ασία.", "Από Εμίνονου."], [1, "20:00", "Βράδυ Καράκιοϊ / Μπεσίκτας", 41.024, 28.977, "Εμπορικοί δρόμοι με κόσμο, καφέ και φαγητό.", ""], [2, "09:00", "Τοπ Καπί", 41.0115, 28.9819, "Παλάτι των σουλτάνων, θησαυρός, θέα Βόσπορο.", "Πήγαινε 09:00."], [2, "11:00", "Αγία Σοφία", 41.0086, 28.9802, "Μεγάλη βυζαντινή εκκλησία, τώρα τζαμί, μπαίνεις εξώστη.", "Περίπου 25-30€, κάλυψη ώμων/γονάτων."], [2, "12:15", "Μπλε Τζαμί", 41.0054, 28.9768, "Μεγάλο τζαμί με μπλε πλακάκια.", "Δωρεάν, βγάζεις παπούτσια."], [2, "13:00", "Βασιλική Κινστέρνα", 41.0084, 28.9779, "Υπόγεια βυζαντινή δεξαμενή, κεφαλές Μέδουσας.", ""], [2, "14:00", "Ιππόδρομος", 41.006, 28.975, "Πλατεία με αρχαίους οβελίσκους.", ""], [2, "14:30", "Μικρή Αγία Σοφία", 41.0028, 28.972, "Μικρή ήσυχη βυζαντινή εκκλησία.", "Προαιρετικά."], [2, "15:00", "Αρχαιολογικό Μουσείο", 41.0118, 28.981, "Αρχαία αγάλματα και σαρκοφάγοι.", "Προαιρετικά."], [2, "15:45", "Καπαλί Τσαρσί (Μεγάλο Παζάρι)", 41.0107, 28.968, "Τεράστια σκεπαστή αγορά 4.000 μαγαζιά.", "Βόλτα, όχι ψώνια εδώ."], [2, "16:30", "Fake: Μαχμούτ Πασά", 41.013, 28.97, "Δρόμος με fake ρούχα και παπούτσια.", "Μιάμιση ώρα σύνολο, στόχος 250€, 10 διαφορετικά, παζάρι, first quality."], [2, "17:00", "Fake: Μερτζάν", 41.012, 28.966, "Σοκάκια γύρω από Μεγάλο Παζάρι, καλύτερες τιμές.", "Μην δείχνεις όλα τα λεφτά."], [2, "17:30", "Fake: Λαλελί", 41.008, 28.955, "Χονδρική, streetwear τύπου Off-White.", "3-5 κομμάτια = τιμή χονδρικής."], [2, "18:15", "Παζάρι Μπαχαρικών", 41.0165, 28.9705, "Μπαχαρικά, τσάγια, λουκούμια.", "Αγόραζε έξω φθηνότερα."], [2, "19:00", "Σουλεϊμανιγιέ", 41.016, 28.964, "Μεγάλο τζαμί σε λόφο με θέα Κεράτιο.", ""], [3, "09:30", "Πατριαρχείο Φανάρι", 41.0297, 28.9519, "Έδρα Οικουμενικού Πατριάρχη, Λειτουργία Αγίου Γεωργίου, ελληνική συνοικία.", "Έλεγχος ασφαλείας στην είσοδο."], [3, "12:00", "Καντίκιοϊ", 41.99, 29.027, "Ασιατική πλευρά, αγορά και φαγητό.", "Φέρι από Εμίνονου."], [3, "14:00", "Ουσκουντάρ Κουζγκουντζούκ", 41.034, 29.03, "Πολύχρωμα ξύλινα σπίτια, καφέ.", ""], [3, "16:00", "Μπαλάτ", 41.029, 28.946, "Πολύχρωμα σπίτια, σκάλες, καφέ.", ""], [3, "17:00", "Μονή Χώρας", 41.0312, 28.939, "Βυζαντινά ψηφιδωτά, τα καλύτερα.", ""], [3, "18:00", "Πιέρ Λοτί", 41.053, 28.933, "Λόφος με καφέ και θέα Κεράτιο.", "Τελεφερίκ."], [4, "07:00", "Αναχώρηση ξενοδοχείο", 41.0086, 28.9802, "Πτήση 10:30.", "Φεύγετε 07:00."]].map((p,i)=>({id:'s'+i,day:p[0],time:p[1],name:p[2],lat:p[3],lon:p[4],desc:p[5],tip:p[6]}));
 const DAYS={1:['Παρασκευή 1/1','#d92b3a'],2:['Σάββατο 2/1','#1e78dc'],3:['Κυριακή 3/1','#f08214'],4:['Δευτέρα 4/1','#7a3fd1']};
 let S=JSON.parse(localStorage.getItem('konst1')||'null')||{name:'',places:SEED,checks:{},notes:{},photos:{}};
@@ -36,17 +41,19 @@ const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 function numOf(p){return S.places.indexOf(p)+1}
 function home(){sheet.style.display='none';
  const done=S.places.filter(p=>(S.checks[p.id]||[]).includes(S.name)).length;
- app.innerHTML=`<div class="card"><b>Πρόοδος: ${done}/${S.places.length}</b><br><label>Το όνομά σου</label><input id="nm" value="${esc(S.name)}" placeholder="π.χ. George"><button class="act" onclick="S.name=document.getElementById('nm').value.trim();save();home()">Αποθήκευση</button></div>
- <button class="btn" onclick="mapView()">🗺️ Χάρτης<small>Αριθμημένες καρφίτσες, χρώμα ανά ημέρα</small></button>
- ${[1,2,3,4].map(d=>`<button class="btn day d${d}" onclick="dayView(${d})">${DAYS[d][0]}<small style="color:#fff">${S.places.filter(p=>p.day==d).length} σημεία, ώρες στη σειρά</small></button>`).join('')}
- <button class="btn" onclick="photosView()">📷 Φωτογραφίες<small>Όλες οι φωτό ανά μέρος</small></button>
- <button class="btn" onclick="extraView()">🌤️ Καιρός & φράσεις<small>Τουρκικά για παζάρι και δρόμο</small></button>
- <button class="btn" onclick="installView()">📱 Εγκατάσταση<small>iPhone και Android</small></button>`}
+ const pct=S.places.length?Math.round(done/S.places.length*100):0;
+ app.innerHTML=`<div class="card"><b style="font-size:22px">Πρόοδος ταξιδιού ${done}/${S.places.length}</b><div class="progress"><i style="width:${pct}%"></i></div>
+ <label style="font-weight:700">Το όνομά σου</label><input id="nm" value="${esc(S.name)}" placeholder="π.χ. George"><button class="act" onclick="S.name=document.getElementById('nm').value.trim();save();home()">Αποθήκευση</button></div>
+ <button class="menu" onclick="mapView()"><span class="ic">🗺️</span><span><b>Χάρτης</b><small>Αριθμημένες καρφίτσες με χρώμα ανά ημέρα. Πάτα αριθμό για όνομα, ξανά για πληροφορίες και φωτό.</small></span></button>
+ <div class="card"><b style="font-size:24px">Πρόγραμμα ανά ημέρα</b><div class="chips">${[1,2,3,4].map(d=>`<button class="chip" style="background:${DAYS[d][1]}" onclick="dayView(${d})">${DAYS[d][0]}</button>`).join('')}</div><small style="color:#61708c;font-size:16px">Πάτα ημέρα και δες όλο το πρόγραμμα με ώρες στη σειρά.</small></div>
+ <button class="menu" onclick="photosView()"><span class="ic">📷</span><span><b>Φωτογραφίες</b><small>Όλες οι φωτογραφίες ανά μέρος.</small></span></button>
+ <button class="menu" onclick="extraView()"><span class="ic">🌤️</span><span><b>Καιρός & φράσεις</b><small>Καιρός 1–4/1 και τουρκικές φράσεις για δρόμο και παζάρι.</small></span></button>
+ <button class="menu" onclick="installView()"><span class="ic">📱</span><span><b>Εγκατάσταση & οικογένεια</b><small>Βάλε την στην αρχική οθόνη και στείλε το link στους δικούς σου.</small></span></button>`}
 function dayView(d){app.innerHTML=`<button class="act ghost" onclick="home()">← Αρχική</button><h2>${DAYS[d][0]}</h2>`+
  S.places.filter(p=>p.day==d).map(p=>card(p)).join('')+
  `<div class="card"><h3>Προσθήκη σημείου</h3><input id="an" placeholder="Όνομα"><input id="at" placeholder="Ώρα π.χ. 18:00"><textarea id="ad" placeholder="Περιγραφή"></textarea><button class="act" onclick="addPlace(${d})">Προσθήκη</button></div>`}
 function card(p){const mine=(S.checks[p.id]||[]).includes(S.name);
- return `<div class="card"><div class="row"><span class="num" style="background:${DAYS[p.day][1]}" onclick="pinTap('${p.id}')">${numOf(p)}</span><div style="flex:1"><span class="time">${esc(p.time)}</span><h3>${esc(p.name)}</h3><div>${esc(p.desc)}</div>
+ return `<div class="card"><div class="row"><span class="num" style="background:${DAYS[p.day][1]}" onclick="pinTap('${p.id}')">${numOf(p)}</span><div style="flex:1"><span class="time">${esc(p.time)}</span><h3>${esc(p.name)}</h3><div class="desc">${esc(p.desc)}</div>
  <button class="act ${mine?'done':''}" onclick="toggleCheck('${p.id}')">${mine?'✓ Πήγα':'Πήγα'}</button>
  <button class="act ghost" onclick="info('${p.id}')">Πληροφορίες</button>
  <label class="act ghost" style="display:inline-block">📷 Φωτό<input type="file" accept="image/*" multiple hidden onchange="addPhotos('${p.id}',this)"></label>
